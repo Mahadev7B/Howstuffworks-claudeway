@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Owl Pairs: Hoot's Fact Hunt — Ask Lil Owl</title>
+  <meta name="description" content="A matching game. Flip leaf cards, find a pair, and hear a short fact from the lesson library.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pairs.css') }}">
+</head>
+<body class="pairs-page">
+  <header class="pairs-bar">
+    <a class="pairs-brand" href="{{ url_for('home') }}">
+      <img src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="">
+      <img src="{{ url_for('static', filename='brand/wordmark.png') }}" alt="Ask Lil Owl home">
+    </a>
+    <nav class="pairs-nav" aria-label="Game">
+      <a href="{{ url_for('explore') }}">Explore lessons</a>
+      <button type="button" id="mute-toggle" class="mute-toggle" aria-pressed="false" aria-label="Mute Hoot">Mute</button>
+    </nav>
+  </header>
+
+  <main class="pairs-main">
+    <div class="pairs-intro">
+      <img class="hoot" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="Hoot the owl">
+      <div>
+        <p class="pairs-kicker">Hoot's Fact Hunt</p>
+        <h1>Owl Pairs</h1>
+        <p>Hoot drops fact cards onto a leaf grid. Flip two. If they match, Hoot reads a short fact and pins the card in the nest. There is no timer and no losing — just a flip count. For kids about 5 to 10, playing with a grown-up.</p>
+      </div>
+    </div>
+
+    <p id="fact-caption" class="fact-caption" role="status" aria-live="polite">Hoot will read a fact here.</p>
+    <p id="speech-note" class="speech-note" hidden>This browser cannot read aloud. The words will still show here.</p>
+
+    <form id="game-setup" class="game-setup">
+      <fieldset>
+        <legend>How many cards?</legend>
+        <div class="choice-row">
+          <label class="choice"><input type="radio" name="size" value="6" checked> Younger kids · 6 cards</label>
+          <label class="choice"><input type="radio" name="size" value="12"> Older kids · 12 cards</label>
+          <label class="choice"><input type="radio" name="size" value="16"> Older kids · 16 cards</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Which facts?</legend>
+        <div class="choice-row">
+          <label class="choice"><input type="radio" name="theme" value="" checked> All facts</label>
+          {% for category in pairs.categories %}
+          <label class="choice"><input type="radio" name="theme" value="{{ category }}"> {{ category }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <label class="choice tricky-choice"><input type="checkbox" id="tricky-mode" name="tricky"> Tricky mode: match a picture to its fact</label>
+      <button type="submit" id="start-game" class="start-game">Start the hunt</button>
+    </form>
+
+    <section id="board-section" class="board-section" hidden>
+      <div class="board-status">
+        <p class="flip-count">Flips: <span id="flip-count">0</span></p>
+        <p id="round-note" class="round-note" hidden></p>
+        <p id="round-status" role="status"></p>
+      </div>
+      <div id="leaf-grid" class="leaf-grid" role="group" aria-label="Leaf cards"></div>
+      <button type="button" id="play-again" class="play-again" hidden>Play again</button>
+    </section>
+
+    <section class="fact-nest" aria-labelledby="nest-heading">
+      <h2 id="nest-heading">Hoot's fact nest</h2>
+      <p id="nest-empty" class="nest-empty">Match a pair and Hoot will pin the fact here. Tap a pinned fact to hear it again.</p>
+      <div id="fact-nest" class="nest-list"></div>
+    </section>
+  </main>
+
+  <script id="pairs-data" type="application/json">{{ pairs | tojson }}</script>
+  <script src="{{ url_for('static', filename='pairs.js') }}"></script>
+</body>
+</html>
