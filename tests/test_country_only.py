@@ -275,6 +275,6 @@ def test_privacy_page_estimates_country_only():
     assert "country, region and city" not in page
     assert "Older feedback and activity records may still hold a city and a region until we remove them." in page
     assert "may still hold a raw IP address" not in page
-    assert "November 27, 2026" in page
+    assert "November 30, 2026" in page
     source = Path(__file__).resolve().parents[1].joinpath("templates", "privacy.html").read_text(encoding="utf-8")
     assert "{# Removed only after the legacy city/region wipe is approved and verified. #}" in source
