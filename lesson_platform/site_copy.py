@@ -17,8 +17,8 @@ PLACEHOLDER_PREFIX = "A four-slide private lesson about"
 
 HOME_TITLE = "Ask Lil Owl — Illustrated lessons for curious kids"
 HOME_DESCRIPTION = (
-    "How-it-works lessons, illustrated and narrated. The 30-lesson library is free to watch; "
-    "families get 3 free custom lessons. Subscriptions aren't open yet."
+    "Illustrated, narrated how-it-works lessons. The 30-lesson library is free to watch, "
+    "and you can ask up to 3 new questions free. Subscriptions aren't open yet."
 )
 HOME_H1 = "Ask how it works, and watch a short lesson together"
 BRAND_IMAGE_PATH = "/static/brand/owl-cutout.png"
