@@ -432,8 +432,9 @@ def test_sitemap_lists_public_pages_and_active_lessons_with_lastmod(site, monkey
         "https://www.asklilowl.com/explore/why-do-flowers-exist",
     ]
     assert "https://www.asklilowl.com/lesson" not in body
+    from app import PRIVACY_UPDATED
     assert lastmods[0] == app_module.deploy_lastmod()
-    assert lastmods[2] == "2026-11-26"
+    assert lastmods[2] == datetime.strptime(PRIVACY_UPDATED, "%B %d, %Y").date().isoformat()
     assert lastmods[3] == "2026-11-20T15:04:05Z"
     assert lastmods[4] == app_module.deploy_lastmod()
     assert all(W3C_DATE.fullmatch(value) for value in lastmods)
