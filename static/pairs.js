@@ -40,21 +40,24 @@
     try { window.localStorage.setItem(key, value); } catch (err) { /* private mode */ }
   }
 
+  function stopSpeaking() {
+    if (!window.speechSynthesis) return;
+    try { window.speechSynthesis.cancel(); } catch (err) { /* already quiet */ }
+  }
+
   function setMuted(next) {
     muted = !!next;
     muteButton.setAttribute("aria-pressed", muted ? "true" : "false");
     muteButton.textContent = muted ? "Unmute" : "Mute";
     muteButton.setAttribute("aria-label", muted ? "Unmute Hoot" : "Mute Hoot");
-    if (muted && window.speechSynthesis) {
-      try { window.speechSynthesis.cancel(); } catch (err) { /* already quiet */ }
-    }
+    if (muted) stopSpeaking();
   }
 
   function speak(text) {
     caption.textContent = text;
     if (muted || !canSpeak) return;
     try {
-      window.speechSynthesis.cancel();
+      stopSpeaking();
       var utterance = new window.SpeechSynthesisUtterance(text);
       utterance.lang = "en-US";
       utterance.rate = 0.92;
@@ -335,8 +338,10 @@
     setMuted(!muted);
     storageSet(MUTE_KEY, muted ? "1" : "0");
   });
-  form.addEventListener("submit", function (event) {
-    event.preventDefault();
+  document.getElementById("stop-speech").addEventListener("click", stopSpeaking);
+  window.addEventListener("pagehide", stopSpeaking);
+  window.addEventListener("beforeunload", stopSpeaking);
+  document.getElementById("start-game").addEventListener("click", function () {
     saveSettings();
     deal();
   });

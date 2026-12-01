@@ -17,6 +17,7 @@
     </a>
     <nav class="pairs-nav" aria-label="Game">
       <a href="{{ url_for('explore') }}">Explore lessons</a>
+      <button type="button" id="stop-speech" class="stop-speech">Stop</button>
       <button type="button" id="mute-toggle" class="mute-toggle" aria-pressed="false" aria-label="Mute Hoot">Mute</button>
     </nav>
   </header>
@@ -34,7 +35,7 @@
     <p id="fact-caption" class="fact-caption" role="status" aria-live="polite">Hoot will read a fact here.</p>
     <p id="speech-note" class="speech-note" hidden>This browser cannot read aloud. The words will still show here.</p>
 
-    <form id="game-setup" class="game-setup">
+    <div id="game-setup" class="game-setup">
       <fieldset>
         <legend>How many cards?</legend>
         <div class="choice-row">
@@ -53,8 +54,8 @@
         </div>
       </fieldset>
       <label class="choice tricky-choice"><input type="checkbox" id="tricky-mode" name="tricky"> Tricky mode: match a picture to its fact</label>
-      <button type="submit" id="start-game" class="start-game">Start the hunt</button>
-    </form>
+      <button type="button" id="start-game" class="start-game">Start the hunt</button>
+    </div>
 
     <section id="board-section" class="board-section" hidden>
       <div class="board-status">

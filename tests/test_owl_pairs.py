@@ -2,6 +2,7 @@
 
 import ast
 import json
+import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -141,6 +142,113 @@ def test_facts_cover_every_library_lesson_and_links_resolve(site, monkeypatch):
 def test_no_fact_mentions_360():
     for slug, entry in _facts().items():
         assert "360" not in entry["fact"], slug
+
+
+REVIEWED_FACTS = {
+    "the-biggest-countries-on-earth": (
+        "Russia is the biggest country by land area. The order of other big countries, "
+        "like Canada, the United States, and China, can change if lakes and rivers "
+        "inside their borders are counted."
+    ),
+    "what-is-taekwondo": (
+        "Taekwondo is a martial art that developed in Korea. It uses kicks, blocks, and patterns. "
+        "Colored belts can mark progress, and many classes teach control and respect."
+    ),
+    "what-makes-pigeons-special": (
+        "A pigeon is a familiar city bird that comes from the wild rock dove. "
+        "Pigeons can find their way home using more than one clue."
+    ),
+    "solve-a-2x2-rubiks-cube": "This lesson shows a move-by-move way to solve a 2×2 Rubik's Cube.",
+    "why-is-the-sky-blue": (
+        "Air scatters blue sunlight across the sky more than red light. "
+        "That is part of why the daytime sky looks blue and sunsets can look red."
+    ),
+    "where-jumping-spiders-live": (
+        "Jumping spiders are tiny, sharp-eyed hunters. "
+        "You can look for them (without touching) in gardens, forests, and on sunny walls."
+    ),
+    "indias-amazing-languages": (
+        "Many languages are spoken across India. The Constitution lists 22 of them, "
+        "many more are spoken too, and different scripts are used to write them."
+    ),
+}
+
+
+def test_reviewed_fact_wording_is_exact():
+    facts = _facts()
+    catalog = _catalog()
+    for slug, fact in REVIEWED_FACTS.items():
+        assert facts[slug]["fact"] == fact
+        assert slug in catalog
+    cube = facts["solve-a-2x2-rubiks-cube"]["fact"]
+    assert "2×2" in cube
+    assert "2x2" not in cube.lower()
+    joined = "\n".join(entry["fact"] for entry in facts.values())
+    for stale in (
+        "the training builds control and respect",
+        "a relative of the wild rock dove",
+        "move-by-move draft",
+        "Constitution's list of 22",
+    ):
+        assert stale not in joined
+
+
+def test_speech_stops_immediately():
+    js = (ROOT / "static" / "pairs.js").read_text(encoding="utf-8")
+    template = TEMPLATE_PATH.read_text(encoding="utf-8")
+    stop = js[js.index("function stopSpeaking"):js.index("function setMuted")]
+    assert "speechSynthesis.cancel()" in stop
+    assert "setTimeout" not in stop
+    muted = js[js.index("function setMuted"):js.index("function speak")]
+    assert "if (muted) stopSpeaking();" in muted
+    assert "setTimeout" not in muted
+    speak = js[js.index("function speak"):js.index("function shuffle")]
+    assert speak.index("stopSpeaking()") < speak.index("speechSynthesis.speak(")
+    assert 'addEventListener("pagehide", stopSpeaking)' in js
+    assert 'addEventListener("beforeunload", stopSpeaking)' in js
+    assert 'getElementById("stop-speech").addEventListener("click", stopSpeaking)' in js
+    assert 'id="stop-speech"' in template
+    assert ">Stop</button>" in template
+
+
+def test_pairs_js_does_not_send_game_state():
+    js = (ROOT / "static" / "pairs.js").read_text(encoding="utf-8")
+    template = TEMPLATE_PATH.read_text(encoding="utf-8")
+    for banned in ("fetch(", "XMLHttpRequest", "sendBeacon"):
+        assert banned not in js
+    for banned in ("URLSearchParams", "location.href", "location.search", ".submit(", "navigator.sendBeacon"):
+        assert banned not in js
+    assert "<form" not in template.lower()
+    assert 'type="submit"' not in template
+
+
+def test_game_ships_no_minecraft_or_rubiks_artwork():
+    mark = re.compile(
+        r"(minecraft|rubik\w*|creeper|mojang).{0,40}\.(?:png|jpe?g|webp|gif|svg|ico)",
+        re.IGNORECASE,
+    )
+    game_files = [
+        TEMPLATE_PATH,
+        ROOT / "static" / "pairs.css",
+        ROOT / "static" / "pairs.js",
+        ROOT / "lesson_platform" / "owl_pairs.py",
+        FACTS_PATH,
+    ]
+    for path in game_files:
+        text = path.read_text(encoding="utf-8")
+        assert mark.search(text) is None, path.name
+        assert "data:image" not in text
+    css = (ROOT / "static" / "pairs.css").read_text(encoding="utf-8")
+    assert re.findall(r"url\(([^)]+)\)", css) == [
+        '"fonts/Inter-Regular.ttf"',
+        '"fonts/Inter-SemiBold.ttf"',
+        '"fonts/Inter-Bold.ttf"',
+    ]
+    images = [
+        name for name in re.findall(r"filename='([^']+)'", TEMPLATE_PATH.read_text(encoding="utf-8"))
+        if re.search(r"\.(?:png|svg|jpe?g|webp|gif|ico)$", name)
+    ]
+    assert set(images) == {"favicon.svg", "brand/owl-cutout.png", "brand/wordmark.png"}
 
 
 def test_template_includes_mute_caption_and_noindex():

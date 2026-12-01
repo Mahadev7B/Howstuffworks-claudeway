@@ -57,7 +57,7 @@
   border-radius: 10px;
   padding: 7px 11px;
 }
-.pairs-nav { display: flex; align-items: center; gap: 0.8rem; }
+.pairs-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.8rem; }
 .pairs-nav a { font-weight: 700; text-decoration: none; min-height: 3rem; display: inline-flex; align-items: center; }
 
 .mute-toggle {
@@ -74,6 +74,19 @@
   cursor: pointer;
 }
 .mute-toggle[aria-pressed="true"] { background: transparent; color: #FAC775; }
+.stop-speech {
+  min-width: 5.5rem;
+  min-height: 3rem;
+  padding: 0.55rem 1rem;
+  border: 2px solid #FAC775;
+  border-radius: 999px;
+  background: transparent;
+  color: #FAC775;
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
 
 .pairs-main { width: min(1080px, calc(100% - 2rem)); margin: 0 auto; padding: 1.5rem 0 3rem; }
 .pairs-intro { display: flex; gap: 1.25rem; align-items: center; margin-bottom: 1.25rem; }

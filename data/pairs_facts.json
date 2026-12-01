@@ -1,6 +1,6 @@
 {
   "why-is-the-sky-blue": {
-    "fact": "Sunlight travels through the air. That path is part of why the daytime sky can look blue, and why sunsets can look red.",
+    "fact": "Air scatters blue sunlight across the sky more than red light. That is part of why the daytime sky looks blue and sunsets can look red.",
     "lesson_url": "/explore/why-is-the-sky-blue"
   },
   "how-do-rockets-fly": {
@@ -40,7 +40,7 @@
     "lesson_url": "/explore/platypuses-lay-eggs"
   },
   "where-jumping-spiders-live": {
-    "fact": "Jumping spiders are tiny, sharp-eyed hunters. You can look for them in gardens, forests, and on sunny walls.",
+    "fact": "Jumping spiders are tiny, sharp-eyed hunters. You can look for them (without touching) in gardens, forests, and on sunny walls.",
     "lesson_url": "/explore/where-jumping-spiders-live"
   },
   "how-plants-eat-sunlight": {
@@ -68,7 +68,7 @@
     "lesson_url": "/explore/what-is-a-dosa"
   },
   "what-is-taekwondo": {
-    "fact": "Taekwondo is a martial art that developed in Korea. It uses kicks, blocks, and patterns. Colored belts can mark progress, and the training builds control and respect.",
+    "fact": "Taekwondo is a martial art that developed in Korea. It uses kicks, blocks, and patterns. Colored belts can mark progress, and many classes teach control and respect.",
     "lesson_url": "/explore/what-is-taekwondo"
   },
   "why-do-owls-say-hoo": {
@@ -80,7 +80,7 @@
     "lesson_url": "/explore/why-do-flowers-exist"
   },
   "what-makes-pigeons-special": {
-    "fact": "A pigeon is a familiar city bird and a relative of the wild rock dove. Pigeons can find their way home using more than one clue.",
+    "fact": "A pigeon is a familiar city bird that comes from the wild rock dove. Pigeons can find their way home using more than one clue.",
     "lesson_url": "/explore/what-makes-pigeons-special"
   },
   "how-do-aeroplanes-fly": {
@@ -108,15 +108,15 @@
     "lesson_url": "/explore/how-reading-and-writing-began"
   },
   "solve-a-2x2-rubiks-cube": {
-    "fact": "This lesson is a move-by-move draft for solving a 2×2 Rubik’s Cube.",
+    "fact": "This lesson shows a move-by-move way to solve a 2×2 Rubik's Cube.",
     "lesson_url": "/explore/solve-a-2x2-rubiks-cube"
   },
   "indias-amazing-languages": {
-    "fact": "Many languages are spoken across India. The Constitution's list of 22 includes some languages and leaves others out, and different scripts write them.",
+    "fact": "Many languages are spoken across India. The Constitution lists 22 of them, many more are spoken too, and different scripts are used to write them.",
     "lesson_url": "/explore/indias-amazing-languages"
   },
   "the-biggest-countries-on-earth": {
-    "fact": "“Biggest country” can mean the largest land area. Russia is one of the large countries, and a list can change if water inside the borders is counted too.",
+    "fact": "Russia is the biggest country by land area. The order of other big countries, like Canada, the United States, and China, can change if lakes and rivers inside their borders are counted.",
     "lesson_url": "/explore/the-biggest-countries-on-earth"
   }
 }
