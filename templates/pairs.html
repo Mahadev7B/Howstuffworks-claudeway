@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Owl Pairs: Hoot's Fact Hunt — Ask Lil Owl</title>
   <meta name="description" content="A matching game. Flip leaf cards, find a pair, and hear a short fact from the lesson library.">
   <meta name="robots" content="noindex, nofollow">
@@ -12,30 +12,31 @@
 <body class="pairs-page">
   <header class="pairs-bar">
     <a class="pairs-brand" href="{{ url_for('home') }}">
-      <img src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="">
-      <img src="{{ url_for('static', filename='brand/wordmark.png') }}" alt="Ask Lil Owl home">
+      <img class="logo-owl" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="">
+      <span class="logo-word"><img src="{{ url_for('static', filename='brand/wordmark.png') }}" alt="Ask Lil Owl home"></span>
     </a>
-    <nav class="pairs-nav" aria-label="Game">
-      <a href="{{ url_for('explore') }}">Explore lessons</a>
-      <button type="button" id="stop-speech" class="stop-speech">Stop</button>
-      <button type="button" id="mute-toggle" class="mute-toggle" aria-pressed="false" aria-label="Mute Hoot">Mute</button>
-    </nav>
+    <h1 class="game-title">Owl Pairs</h1>
+    <div class="stats" aria-label="Game counts">
+      <p class="stat">Flips <b id="flip-count">0</b></p>
+      <p class="stat">Pairs <b id="pair-count">0 of 0</b></p>
+    </div>
+    <div class="voice">
+      <button type="button" id="stop-speech" class="stop-speech" aria-label="Stop voice">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"></rect></svg>
+        <span>Stop voice</span>
+      </button>
+      <button type="button" id="mute-toggle" class="mute-toggle" aria-pressed="false" aria-label="Mute">
+        <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"></path><path d="M15.5 8.5c1.8 1.8 1.8 5.2 0 7M18.2 5.8c3.4 3.4 3.4 8.6 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg>
+        <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"></path><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg>
+        <span class="btn-label">Mute</span>
+      </button>
+    </div>
   </header>
 
   <main class="pairs-main">
-    <div class="pairs-intro">
-      <img class="hoot" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="Hoot the owl">
-      <div>
-        <p class="pairs-kicker">Hoot's Fact Hunt</p>
-        <h1>Owl Pairs</h1>
-        <p>Hoot drops fact cards onto a leaf grid. Flip two. If they match, Hoot reads a short fact and pins the card in the nest. There is no timer and no losing — just a flip count. For kids about 5 to 10, playing with a grown-up.</p>
-      </div>
-    </div>
-
-    <p id="fact-caption" class="fact-caption" role="status" aria-live="polite">Hoot will read a fact here.</p>
-    <p id="speech-note" class="speech-note" hidden>This browser cannot read aloud. The words will still show here.</p>
-
     <div id="game-setup" class="game-setup">
+      <p class="pairs-kicker">Hoot's Fact Hunt</p>
+      <p class="setup-lead">Hoot drops fact cards onto a leaf grid. Flip two. If they match, Hoot reads a short fact and pins the card in the nest. There is no timer and no losing — just a flip count. For kids about 5 to 10, playing with a grown-up.</p>
       <fieldset>
         <legend>How many cards?</legend>
         <div class="choice-row">
@@ -54,25 +55,79 @@
         </div>
       </fieldset>
       <label class="choice tricky-choice"><input type="checkbox" id="tricky-mode" name="tricky"> Tricky mode: match a picture to its fact</label>
-      <button type="button" id="start-game" class="start-game">Start the hunt</button>
+      <div class="setup-actions">
+        <button type="button" id="start-game" class="start-game">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"></path></svg>
+          <span>Start the hunt</span>
+        </button>
+        <a class="explore-link" href="{{ url_for('explore') }}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          <span>Explore lessons</span>
+        </a>
+      </div>
     </div>
 
-    <section id="board-section" class="board-section" hidden>
-      <div class="board-status">
-        <p class="flip-count">Flips: <span id="flip-count">0</span></p>
-        <p id="round-note" class="round-note" hidden></p>
-        <p id="round-status" role="status"></p>
-      </div>
-      <div id="leaf-grid" class="leaf-grid" role="group" aria-label="Leaf cards"></div>
-      <button type="button" id="play-again" class="play-again" hidden>Play again</button>
-    </section>
+    <div id="play-layout" class="play-layout" hidden>
+      <aside class="hoot-col">
+        <div class="bubble">
+          <div class="who"><img class="who-owl" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt=""> Hoot says</div>
+          <p id="fact-caption" class="fact-caption" role="status" aria-live="polite">Hoot will read a fact here.</p>
+          <p id="speech-note" class="speech-note" hidden>This browser cannot read aloud. The words will still show here.</p>
+        </div>
+        <img class="hoot" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="Hoot the owl">
+      </aside>
 
-    <section class="fact-nest" aria-labelledby="nest-heading">
-      <h2 id="nest-heading">Hoot's fact nest</h2>
-      <p id="nest-empty" class="nest-empty">Match a pair and Hoot will pin the fact here. Tap a pinned fact to hear it again.</p>
-      <div id="fact-nest" class="nest-list"></div>
-    </section>
+      <section id="board-section" class="board-section">
+        <p id="round-note" class="round-note" hidden></p>
+        <p id="round-status" class="round-status" role="status"></p>
+        <div id="leaf-grid" class="leaf-grid" role="group" aria-label="Leaf cards"></div>
+        <button type="button" id="play-again" class="play-again" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path><path d="M20 12a8 8 0 0 1-13.7 5.6L4 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          <span>Play again</span>
+        </button>
+      </section>
+
+      <section class="fact-nest" id="fact-nest-panel" aria-labelledby="nest-heading">
+        <h2 id="nest-heading">Hoot's fact nest</h2>
+        <button type="button" id="nest-toggle" class="nest-toggle" aria-expanded="false" aria-controls="nest-body">
+          <span>Hoot's fact nest</span>
+          <b id="nest-count">0</b>
+        </button>
+        <div id="nest-body" class="nest-body">
+          <div id="fact-nest" class="nest-list"></div>
+          <p id="nest-empty" class="nest-hint">Tap Hear to listen again.</p>
+        </div>
+      </section>
+    </div>
   </main>
+
+  <template id="icon-check">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+  </template>
+  <template id="icon-hear">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"></path><path d="M15.5 8.5c1.8 1.8 1.8 5.2 0 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg>
+  </template>
+  <template id="icon-lesson">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"></path><path d="M4 5.5A2.5 2.5 0 0 1 6.5 8H20" fill="none" stroke="currentColor" stroke-width="2.2"></path></svg>
+  </template>
+  <template id="leaf-back-svg">
+    <svg viewBox="0 0 140 186" class="leaf-svg" aria-hidden="true">
+      <path d="M70 4 C110 18, 134 52, 130 108 C126 158, 94 180, 70 180 C46 180, 14 158, 10 108 C6 52, 30 18, 70 4 Z" fill="#246B52" stroke="#FFD56A" stroke-width="4"></path>
+      <path d="M70 28 Q78 95 70 164" fill="none" stroke="#D4EFB0" stroke-width="3" stroke-linecap="round"></path>
+      <path d="M70 58 Q98 72 110 96" fill="none" stroke="#D4EFB0" stroke-width="2" stroke-linecap="round"></path>
+      <path d="M70 88 Q44 102 28 122" fill="none" stroke="#D4EFB0" stroke-width="2" stroke-linecap="round"></path>
+    </svg>
+  </template>
+  <template id="leaf-ring-solid">
+    <svg viewBox="0 0 140 186" class="leaf-ring" aria-hidden="true">
+      <path d="M70 4 C110 18, 134 52, 130 108 C126 158, 94 180, 70 180 C46 180, 14 158, 10 108 C6 52, 30 18, 70 4 Z" fill="none" stroke="#FFD56A" stroke-width="5"></path>
+    </svg>
+  </template>
+  <template id="leaf-ring-dashed">
+    <svg viewBox="0 0 140 186" class="leaf-ring" aria-hidden="true">
+      <path d="M70 4 C110 18, 134 52, 130 108 C126 158, 94 180, 70 180 C46 180, 14 158, 10 108 C6 52, 30 18, 70 4 Z" fill="none" stroke="#FFF6D8" stroke-width="7" stroke-dasharray="14 8"></path>
+    </svg>
+  </template>
 
   <script id="pairs-data" type="application/json">{{ pairs | tojson }}</script>
   <script src="{{ url_for('static', filename='pairs.js') }}"></script>

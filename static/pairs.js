@@ -48,8 +48,8 @@
   function setMuted(next) {
     muted = !!next;
     muteButton.setAttribute("aria-pressed", muted ? "true" : "false");
-    muteButton.textContent = muted ? "Unmute" : "Mute";
-    muteButton.setAttribute("aria-label", muted ? "Unmute Hoot" : "Mute Hoot");
+    muteButton.querySelector(".btn-label").textContent = muted ? "Unmute" : "Mute";
+    muteButton.setAttribute("aria-label", muted ? "Unmute" : "Mute");
     if (muted) stopSpeaking();
   }
 
@@ -139,25 +139,54 @@
     storageSet(NEST_KEY, JSON.stringify(slugs));
   }
 
+  function cloneTemplate(id) {
+    return document.getElementById(id).content.cloneNode(true).firstElementChild;
+  }
+
+  function updateCounts() {
+    flipCount.textContent = String(flips);
+    document.getElementById("pair-count").textContent = matchedPairs + " of " + pairCount;
+    var nestCount = document.getElementById("nest-count");
+    if (nestCount) nestCount.textContent = String(nestSlugs().length);
+  }
+
   function renderNest() {
     var slugs = nestSlugs();
     nestList.replaceChildren();
-    nestEmpty.hidden = slugs.length > 0;
+    updateCounts();
+    var latest = slugs.length ? slugs[slugs.length - 1] : "";
     slugs.forEach(function (slug) {
       var lesson = bySlug.get(slug);
       var card = document.createElement("article");
-      card.className = "nest-card";
+      card.className = "nest-card" + (slug === latest ? " is-latest" : "");
+      var head = document.createElement("div");
+      head.className = "nest-head";
+      var thumb = document.createElement("img");
+      thumb.className = "nest-thumb";
+      thumb.alt = lesson.image_alt;
+      thumb.src = lesson.thumbnail_url;
+      thumb.addEventListener("error", function () {
+        if (thumb.getAttribute("src") !== data.fallback_image) thumb.src = data.fallback_image;
+      });
+      var title = document.createElement("p");
+      title.className = "nest-title";
+      title.textContent = lesson.title;
+      head.append(thumb, title);
+      var actions = document.createElement("div");
+      actions.className = "nest-actions";
       var hear = document.createElement("button");
       hear.type = "button";
       hear.className = "nest-hear";
-      hear.textContent = lesson.title;
+      hear.append(cloneTemplate("icon-hear"), document.createTextNode("Hear"));
       hear.setAttribute("aria-label", "Hear the fact about " + lesson.title);
       hear.addEventListener("click", function () { speak(lesson.fact); });
       var link = document.createElement("a");
+      link.className = "nest-lesson";
       link.href = lesson.lesson_url;
-      link.textContent = "Full lesson";
-      link.setAttribute("aria-label", "Full lesson: " + lesson.title);
-      card.append(hear, link);
+      link.append(cloneTemplate("icon-lesson"), document.createTextNode("Lesson"));
+      link.setAttribute("aria-label", "Lesson: " + lesson.title);
+      actions.append(hear, link);
+      card.append(head, actions);
       nestList.appendChild(card);
     });
   }
@@ -171,8 +200,8 @@
 
   function labelFor(button, lesson) {
     if (!button.classList.contains("is-up")) return "Face-down leaf card";
-    if (button.classList.contains("is-matched")) return "Matched. " + lesson.title + ". " + lesson.fact;
-    if (button.dataset.kind === "fact") return "Fact card. " + lesson.fact;
+    if (button.classList.contains("is-matched")) return "Matched. " + lesson.title;
+    if (button.dataset.kind === "fact") return "Fact card. " + lesson.title;
     return "Picture card. " + lesson.title;
   }
 
@@ -188,6 +217,9 @@
       button.setAttribute("aria-pressed", "false");
       face.setAttribute("aria-hidden", "true");
     }
+    var matched = button.classList.contains("is-matched");
+    button.querySelector(".ring-solid").hidden = !matched;
+    button.querySelector(".ring-dashed").hidden = !button.classList.contains("is-up") || matched;
     button.setAttribute("aria-label", labelFor(button, lesson));
   }
 
@@ -200,12 +232,12 @@
     button.setAttribute("aria-pressed", "false");
     button.setAttribute("aria-label", "Face-down leaf card");
 
+    var shape = document.createElement("span");
+    shape.className = "leaf-shape";
     var back = document.createElement("span");
     back.className = "leaf-back";
     back.setAttribute("aria-hidden", "true");
-    var vein = document.createElement("span");
-    vein.className = "leaf-vein";
-    back.appendChild(vein);
+    back.appendChild(cloneTemplate("leaf-back-svg"));
 
     var face = document.createElement("span");
     face.className = "leaf-face";
@@ -213,7 +245,7 @@
     if (kind === "fact") {
       var text = document.createElement("span");
       text.className = "fact-card-text";
-      text.textContent = lesson.fact;
+      text.textContent = lesson.title;
       face.appendChild(text);
     } else {
       var img = document.createElement("img");
@@ -222,15 +254,20 @@
       img.addEventListener("error", function () {
         if (img.getAttribute("src") !== data.fallback_image) img.src = data.fallback_image;
       });
-      var title = document.createElement("span");
-      title.className = "card-title";
-      title.textContent = lesson.title;
-      face.append(img, title);
+      face.appendChild(img);
     }
-    var inner = document.createElement("span");
-    inner.className = "leaf-inner";
-    inner.append(back, face);
-    button.appendChild(inner);
+    shape.append(back, face);
+    var solid = cloneTemplate("leaf-ring-solid");
+    solid.classList.add("ring-solid");
+    solid.hidden = true;
+    var dashed = cloneTemplate("leaf-ring-dashed");
+    dashed.classList.add("ring-dashed");
+    dashed.hidden = true;
+    var badge = document.createElement("span");
+    badge.className = "match-badge";
+    badge.setAttribute("aria-hidden", "true");
+    badge.appendChild(cloneTemplate("icon-check"));
+    button.append(shape, solid, dashed, badge);
     button.addEventListener("click", function () { flipCard(button); });
     return button;
   }
@@ -246,7 +283,7 @@
     }
     showFace(button, true);
     flips += 1;
-    flipCount.textContent = String(flips);
+    updateCounts();
     openCards.push(button);
     if (openCards.length < 2) return;
 
@@ -258,10 +295,11 @@
       showFace(first, true);
       showFace(second, true);
       var lesson = bySlug.get(first.dataset.slug);
+      matchedPairs += 1;
       pin(lesson);
       speak(lesson.fact);
       openCards = [];
-      matchedPairs += 1;
+      updateCounts();
       if (matchedPairs === pairCount) {
         roundStatus.textContent = "You found every pair. Hoot's nest is full. Tap a fact to hear it again.";
         playAgain.hidden = false;
@@ -301,8 +339,11 @@
     flips = 0;
     lock = false;
     openCards = [];
-    flipCount.textContent = "0";
     playAgain.hidden = true;
+    document.getElementById("game-setup").hidden = true;
+    document.getElementById("play-layout").hidden = false;
+    grid.dataset.board = String(selectedSize());
+    updateCounts();
     grid.replaceChildren();
 
     if (!chosen.length) {
@@ -345,9 +386,20 @@
     saveSettings();
     deal();
   });
-  playAgain.addEventListener("click", function () {
+  form.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
     saveSettings();
     deal();
+  });
+  playAgain.addEventListener("click", function () {
+    stopSpeaking();
+    saveSettings();
+    deal();
+  });
+  document.getElementById("nest-toggle").addEventListener("click", function () {
+    var open = document.getElementById("fact-nest-panel").classList.toggle("is-open");
+    this.setAttribute("aria-expanded", open ? "true" : "false");
   });
   grid.addEventListener("keydown", function (event) {
     var cards = Array.prototype.slice.call(grid.querySelectorAll(".leaf-card"));

@@ -7,6 +7,8 @@ in data/pairs_facts.json so it can be reviewed on its own.
 import json
 from pathlib import Path
 
+from lesson_platform.library import PUBLISH_ALL_HOLD
+
 
 ROOT = Path(__file__).resolve().parents[1]
 QUEUE_PATH = ROOT / "assets" / "editorial" / "lesson-queue.json"
@@ -85,6 +87,12 @@ def pairs_page() -> dict:
             "thumbnail_url": "/explore/" + lesson["slug"] + "/thumbnail.webp",
             "image_alt": "Illustration for " + lesson["title"],
         })
+    # Held lessons stay in the facts file for review, but they are not published.
+    lessons = [lesson for lesson in lessons if lesson["slug"] not in PUBLISH_ALL_HOLD]
+    categories = []
+    for lesson in lessons:
+        if lesson["category"] not in categories:
+            categories.append(lesson["category"])
     return {
         "lessons": lessons,
         "categories": categories,

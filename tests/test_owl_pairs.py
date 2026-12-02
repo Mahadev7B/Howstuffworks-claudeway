@@ -112,7 +112,11 @@ def test_facts_cover_every_library_lesson_and_links_resolve(site, monkeypatch):
     assert len(catalog) == 30
     assert set(facts) == set(catalog)
 
+    held = set(app_module.library.PUBLISH_ALL_HOLD)
+
     def publication(slug):
+        if slug in held:
+            return None
         item = catalog.get(slug)
         return _publication(item["title"]) if item else None
 
@@ -121,13 +125,15 @@ def test_facts_cover_every_library_lesson_and_links_resolve(site, monkeypatch):
     page = client.get("/play/pairs")
     assert page.status_code == 200
     body = page.get_data(as_text=True)
+    deck = {lesson["slug"] for lesson in app_module.owl_pairs.pairs_page()["lessons"]}
+    assert deck.isdisjoint(held)
+    assert len(deck) == len(catalog) - len(held & set(catalog))
 
     for slug, entry in facts.items():
         assert isinstance(entry, dict)
         fact = entry.get("fact")
         assert isinstance(fact, str) and fact.strip()
         assert entry.get("lesson_url") == f"/explore/{slug}"
-        assert f"/explore/{slug}" in body
         endpoint, args = adapter.match(entry["lesson_url"])
         assert endpoint == "explore_lesson"
         assert args == {"slug": slug}
@@ -135,8 +141,35 @@ def test_facts_cover_every_library_lesson_and_links_resolve(site, monkeypatch):
         assert thumb_endpoint == "explore_thumbnail"
         assert thumb_args == {"slug": slug}
         lesson = client.get(entry["lesson_url"])
-        assert lesson.status_code == 200
-        assert slug in lesson.get_data(as_text=True)
+        if slug in held:
+            assert lesson.status_code == 404
+            assert f"/explore/{slug}" not in body
+            assert slug not in deck
+        else:
+            assert lesson.status_code == 200
+            assert slug in lesson.get_data(as_text=True)
+            assert f"/explore/{slug}" in body
+
+
+def test_held_slugs_never_enter_the_deck_nest_or_links(site):
+    app_module, client = site
+    held = set(app_module.library.PUBLISH_ALL_HOLD)
+    assert "solve-a-2x2-rubiks-cube" in held
+    assert "solve-a-2x2-rubiks-cube" in _facts()
+    page = app_module.owl_pairs.pairs_page()
+    slugs = [lesson["slug"] for lesson in page["lessons"]]
+    assert len(slugs) == 29
+    assert set(slugs).isdisjoint(held)
+    body = client.get("/play/pairs").get_data(as_text=True)
+    from html import unescape
+    payload = json.loads(unescape(re.search(r'id="pairs-data"[^>]*>(.*?)</script>', body).group(1)))
+    for lesson in payload["lessons"]:
+        assert lesson["slug"] not in held
+        assert lesson["lesson_url"] == "/explore/" + lesson["slug"]
+        assert lesson["lesson_url"] not in {f"/explore/{slug}" for slug in held}
+    for slug in held:
+        assert slug not in body
+        assert f"/explore/{slug}" not in body
 
 
 def test_no_fact_mentions_360():
@@ -208,7 +241,9 @@ def test_speech_stops_immediately():
     assert 'addEventListener("beforeunload", stopSpeaking)' in js
     assert 'getElementById("stop-speech").addEventListener("click", stopSpeaking)' in js
     assert 'id="stop-speech"' in template
-    assert ">Stop</button>" in template
+    assert "Stop voice" in template
+    assert 'playAgain.addEventListener("click", function () {\n    stopSpeaking();' in js
+    assert 'if (event.key !== "Enter") return;' in js
 
 
 def test_pairs_js_does_not_send_game_state():
@@ -254,7 +289,8 @@ def test_game_ships_no_minecraft_or_rubiks_artwork():
 def test_template_includes_mute_caption_and_noindex():
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     assert 'id="mute-toggle"' in template
-    assert ">Mute</button>" in template
+    assert 'class="btn-label">Mute</span>' in template
+    assert "Stop voice" in template
     assert 'id="fact-caption"' in template
     assert 'aria-live="polite"' in template
     assert '<meta name="robots" content="noindex, nofollow">' in template
@@ -287,7 +323,7 @@ def test_new_pairs_code_makes_no_outbound_calls():
             modules.update(alias.name.split(".", 1)[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
             modules.add(node.module.split(".", 1)[0])
-    assert modules <= {"json", "pathlib"}
+    assert modules <= {"json", "pathlib", "lesson_platform"}
 
     app_source = (ROOT / "app.py").read_text(encoding="utf-8")
     start = app_source.index("def play_pairs")
