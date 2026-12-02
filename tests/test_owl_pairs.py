@@ -286,6 +286,26 @@ def test_game_ships_no_minecraft_or_rubiks_artwork():
     assert set(images) == {"favicon.svg", "brand/owl-cutout.png", "brand/wordmark.png"}
 
 
+def test_face_down_leaves_are_solid_and_the_phone_nest_starts_collapsed():
+    template = TEMPLATE_PATH.read_text(encoding="utf-8")
+    back = template.split('id="leaf-back-svg"', 1)[1].split("</template>", 1)[0]
+    assert "stroke-dasharray" not in back
+    assert 'stroke="#17694F"' in back
+    assert 'stroke-width="3"' in back
+    dashed = template.split('id="leaf-ring-dashed"', 1)[1].split("</template>", 1)[0]
+    assert 'stroke="#FFF6D8"' in dashed
+    assert 'stroke-dasharray="14 8"' in dashed
+    solid = template.split('id="leaf-ring-solid"', 1)[1].split("</template>", 1)[0]
+    assert "stroke-dasharray" not in solid
+    assert 'stroke="#FFD56A"' in solid
+    assert 'id="nest-toggle"' in template
+    assert 'aria-expanded="false"' in template
+    css = (ROOT / "static" / "pairs.css").read_text(encoding="utf-8")
+    assert ".fact-nest:not(.is-open) .nest-body { display: none; }" in css
+    assert ".nest-card" in css and "width: 100%" in css
+    assert "box-sizing: border-box" in css
+
+
 def test_template_includes_mute_caption_and_noindex():
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     assert 'id="mute-toggle"' in template
