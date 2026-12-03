@@ -1,0 +1,47 @@
+{
+  "title": "Hoot's Way Home",
+  "facts": [
+    {
+      "level": 1,
+      "text": "Owls have huge eyes that soak up tiny bits of light, so they can see when it's very dark for us."
+    }
+  ],
+  "levels": [
+    {
+      "id": 1,
+      "name": "The Fall",
+      "interaction": "tap",
+      "startsDark": true,
+      "wrongLine": "Try again, you've got this!",
+      "reward": {
+        "id": "golden-feather",
+        "name": "Golden feather badge"
+      },
+      "captions": {
+        "start": "The woods are dark, and Pip's eyes are shut. Tap Pip to open them.",
+        "choose": "The woods are bright. Three paths wait. Tap the path with Mama's feather.",
+        "reward": "That's Mama's feather. You earned the golden feather badge."
+      },
+      "paths": [
+        {
+          "id": "left",
+          "label": "Leaf path",
+          "marker": "leaf",
+          "correct": false
+        },
+        {
+          "id": "middle",
+          "label": "Mama's feather",
+          "marker": "feather",
+          "correct": true
+        },
+        {
+          "id": "right",
+          "label": "Pinecone path",
+          "marker": "pinecone",
+          "correct": false
+        }
+      ]
+    }
+  ]
+}
