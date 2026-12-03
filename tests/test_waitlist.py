@@ -1,6 +1,7 @@
 """3 free lessons, then a subscription waitlist question; saved copies and repeats stay free."""
 
 import importlib
+from pathlib import Path
 
 import pytest
 from flask import g, render_template
@@ -145,6 +146,49 @@ def test_limit_screen_has_the_ask_for_more_button(site, monkeypatch):
     monkeypatch.setattr(app_module.library, "list_published_cards", lambda: [])
     page = site.get("/").data
     assert b'id="moreBtn"' in page and b"Ask for 2 more free lessons" in page
+
+
+WAITLIST_COPY = (
+    "Want more new lessons? Join the waitlist.",
+    "A note for grown-ups: subscriptions aren't open yet, so nothing is charged and no card is needed. "
+    "We're planning a subscription with more new lessons for about $4.99 a month (details and price may change). "
+    "Tell us which sounds like you, and we'll keep you posted.",
+    "I want more new lessons for about $4.99 a month. Add me to the waitlist.",
+    "I am just trying it out and may not come back.",
+    "I like it, but $4.99 a month is more than I would pay.",
+    "Join the waitlist (no payment)",
+    "We'll only email this parent address about the waitlist or a subscription, never general marketing. "
+    "To be removed, email Asklilowl@gmail.com or use the unsubscribe link in any email.",
+    "We'll email you when subscriptions open.",
+)
+OLD_SUBSCRIBE_TEXT = "Subscribe for $4.99"
+
+
+def test_new_waitlist_copy_renders_and_old_subscribe_text_is_gone(site, monkeypatch):
+    app_module = importlib.import_module("app")
+    monkeypatch.setattr(app_module.library, "list_published_cards", lambda: [])
+    page = site.get("/").get_data(as_text=True)
+    script_response = site.get("/static/waitlist.js")
+    assert script_response.status_code == 200
+    script = script_response.get_data(as_text=True)
+    rendered = page + "\n" + script
+    for text in WAITLIST_COPY:
+        assert text in rendered
+    assert "Join the waitlist (no payment)" in page
+    assert OLD_SUBSCRIBE_TEXT not in page
+    assert OLD_SUBSCRIBE_TEXT not in script
+    assert "{ id: 'subscribe', label: 'I want more new lessons for about $4.99 a month. Add me to the waitlist.' }" in script
+    assert "{ id: 'browsing', label: 'I am just trying it out and may not come back.' }" in script
+    assert "{ id: 'price', label: 'I like it, but $4.99 a month is more than I would pay.' }" in script
+    with app_module.app.test_request_context("/"):
+        lesson = render_template("lesson.html", question="Why?", lesson={"title": "T", "slides": [
+            {"title": "S", "explanation": "E", "fun_fact": "F", "narration": "N", "image_data_url": "data:image/png;base64,aA=="}]})
+    assert "waitlist.js" in lesson and OLD_SUBSCRIBE_TEXT not in lesson
+    root = Path(__file__).resolve().parents[1]
+    for folder in ("templates", "static"):
+        for path in (root / folder).rglob("*"):
+            if path.is_file() and path.suffix in {".html", ".js", ".css"}:
+                assert OLD_SUBSCRIBE_TEXT not in path.read_text(encoding="utf-8"), path
 
 
 def test_question_box_has_a_minus_button_to_close_it(site, monkeypatch):

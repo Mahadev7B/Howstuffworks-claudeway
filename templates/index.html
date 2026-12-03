@@ -417,7 +417,7 @@
       <p id="loadingMsg">Drawing your lesson…</p>
       <div class="loading-actions">
         <button type="button" id="openLessonBtn" class="primary big-btn" hidden>Open Lesson →</button>
-        <button type="button" id="subscribeBtn" class="primary big-btn" hidden>Subscribe for $4.99 a month</button>
+        <button type="button" id="subscribeBtn" class="primary big-btn" hidden>Join the waitlist (no payment)</button>
         <button type="button" id="cancelBtn" class="secondary">Stop</button>
       </div>
       <div class="waitlist" id="waitlistBox" hidden></div>
@@ -579,7 +579,7 @@
         loadingMsg.textContent = 'Network error. Please try again.';
       }
       subscribeBtn.disabled = false;
-      subscribeBtn.textContent = 'Subscribe for $4.99 a month';
+      subscribeBtn.textContent = 'Join the waitlist (no payment)';
     });
     let activeAbort = null;
     let activeTimer = null;
