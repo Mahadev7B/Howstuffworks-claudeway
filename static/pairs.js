@@ -104,6 +104,11 @@
     stopSpeaking();
     storageSet(INTRO_KEY, "1");
     intro.hidden = true;
+    if (window.HootRounds.leavingIntro(roundNumber) === "resume") {
+      form.hidden = true;
+      document.getElementById("play-layout").hidden = false;
+      return;
+    }
     beginSeries();
   }
 

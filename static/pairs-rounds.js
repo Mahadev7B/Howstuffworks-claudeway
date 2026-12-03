@@ -16,6 +16,10 @@
     return String(value) === "4" ? 4 : 2;
   }
 
+  function leavingIntro(roundNumber) {
+    return roundNumber > 0 ? "resume" : "begin";
+  }
+
   function drawLessons(deck, pool, count, random, avoidSlug) {
     var roll = random || Math.random;
     var queue = deck.slice();
@@ -52,7 +56,7 @@
     return { lessons: picked, deck: queue };
   }
 
-  var api = { rememberedSize: rememberedSize, drawLessons: drawLessons };
+  var api = { rememberedSize: rememberedSize, drawLessons: drawLessons, leavingIntro: leavingIntro };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.HootRounds = api;
 })(typeof window !== "undefined" ? window : global);

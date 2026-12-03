@@ -506,6 +506,31 @@ def test_intro_is_local_and_cancels_speech_on_the_way_out():
     assert "fetch(" not in js
 
 
+def test_leaving_the_intro_keeps_an_in_progress_round():
+    js = (ROOT / "static" / "pairs.js").read_text(encoding="utf-8")
+    leave = js[js.index("function leaveIntro"):js.index("function selectedSize")]
+    assert "HootRounds.leavingIntro(roundNumber)" in leave
+    resume_at = leave.index('=== "resume"')
+    begin_at = leave.index("beginSeries()")
+    assert resume_at < begin_at
+    resume = leave[resume_at:begin_at]
+    assert "return" in resume
+    assert "beginSeries" not in resume
+    assert "deal(" not in resume
+    assert "roundNumber =" not in leave
+    assert "lessonDeck" not in leave
+    import subprocess
+    script = r"""
+const rounds = require("./static/pairs-rounds.js");
+if (rounds.leavingIntro(0) !== "begin") process.exit(2);
+if (rounds.leavingIntro(1) !== "resume") process.exit(3);
+if (rounds.leavingIntro(4) !== "resume") process.exit(4);
+console.log("ok");
+"""
+    result = subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
 def test_template_includes_mute_caption_and_noindex():
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     assert 'id="mute-toggle"' in template
