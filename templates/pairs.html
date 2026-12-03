@@ -35,7 +35,31 @@
   </header>
 
   <main class="pairs-main">
-    <div id="game-setup" class="game-setup">
+    <section id="how-to-play" class="how-to-play">
+      <img class="intro-hoot" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="Hoot the owl">
+      <div class="intro-panel">
+        <p id="intro-caption" class="intro-caption" role="status" aria-live="polite">Welcome to Hoot's Fact Hunt! Hoot found some fun facts. Flip two cards to find the matching pair. When they match, the fact goes in Hoot's nest. Ready? Let's go!</p>
+        <p id="intro-speech-note" class="speech-note" hidden>This browser cannot read aloud. The words will still show here.</p>
+      </div>
+      <div class="intro-actions">
+        <button type="button" id="intro-start" class="intro-start">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"></path></svg>
+          <span>Start</span>
+        </button>
+        <div class="intro-secondary">
+          <button type="button" id="intro-replay" class="intro-replay">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path><path d="M20 12a8 8 0 0 1-13.7 5.6L4 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            <span>Replay</span>
+          </button>
+          <button type="button" id="intro-skip" class="intro-skip">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            <span>Skip</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div id="game-setup" class="game-setup" hidden>
       <p class="pairs-kicker">Hoot's Fact Hunt</p>
       <p class="setup-lead">Each round is a tiny match. Flip the cards. When they match, Hoot reads a short fact and pins it in the nest. Tap Next round for another one. You can stop after any round. There is no timer and no losing — just a flip count. For kids about 5 to 10, playing with a grown-up.</p>
       <fieldset>
@@ -60,7 +84,7 @@
     <div id="play-layout" class="play-layout" hidden>
       <aside class="hoot-col">
         <div class="bubble">
-          <div class="who"><img class="who-owl" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt=""> Hoot says</div>
+          <div class="who"><img class="who-owl" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt=""> Fun fact</div>
           <p id="fact-caption" class="fact-caption" role="status" aria-live="polite">Hoot will read a fact here.</p>
           <p id="speech-note" class="speech-note" hidden>This browser cannot read aloud. The words will still show here.</p>
         </div>
@@ -79,6 +103,10 @@
           <button type="button" id="show-setup" class="show-setup">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"></rect><rect x="14" y="4" width="7" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"></rect></svg>
             <span>Choose cards</span>
+          </button>
+          <button type="button" id="show-intro" class="show-intro">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            <span>Replay</span>
           </button>
         </div>
       </section>

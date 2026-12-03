@@ -81,7 +81,7 @@
 .stat b { color: #FFD56A; margin-left: 8px; font-weight: 700; }
 .voice { margin-left: auto; display: flex; gap: 12px; }
 
-.stop-speech, .mute-toggle, .start-game, .next-round, .show-setup, .explore-link, .nest-hear, .nest-lesson, .nest-toggle {
+.stop-speech, .mute-toggle, .start-game, .next-round, .show-setup, .show-intro, .intro-start, .intro-replay, .intro-skip, .explore-link, .nest-hear, .nest-lesson, .nest-toggle {
   min-height: 3.75rem;
   min-width: 3.75rem;
   padding: 0 18px;
@@ -98,17 +98,17 @@
   cursor: pointer;
   box-sizing: border-box;
 }
-.stop-speech svg, .mute-toggle svg, .start-game svg, .next-round svg, .show-setup svg, .explore-link svg, .nest-hear svg, .nest-lesson svg {
+.stop-speech svg, .mute-toggle svg, .start-game svg, .next-round svg, .show-setup svg, .show-intro svg, .intro-start svg, .intro-replay svg, .intro-skip svg, .explore-link svg, .nest-hear svg, .nest-lesson svg {
   width: 28px;
   height: 28px;
   flex: 0 0 auto;
 }
-.stop-speech, .show-setup, .explore-link, .nest-lesson {
+.stop-speech, .show-setup, .show-intro, .intro-replay, .intro-skip, .explore-link, .nest-lesson {
   background: transparent;
   color: #FFD56A;
   border: 3px solid #FFD56A;
 }
-.mute-toggle, .start-game, .next-round, .nest-hear {
+.mute-toggle, .start-game, .next-round, .intro-start, .nest-hear {
   background: #F4B942;
   color: #1A1240;
   border: 3px solid #F4B942;
@@ -117,8 +117,32 @@
 .mute-toggle[aria-pressed="true"] { background: transparent; color: #FFD56A; }
 .mute-toggle[aria-pressed="true"] .icon-on { display: none; }
 .mute-toggle[aria-pressed="true"] .icon-off { display: block; }
-.next-round { min-height: 60px; }
+.next-round, .intro-start, .intro-replay, .intro-skip, .show-intro { min-height: 60px; }
+.intro-start:active, .intro-replay:active, .intro-skip:active, .show-intro:active { transform: scale(0.98); }
 .board-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 16px; width: 100%; }
+
+.how-to-play {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 8px 0 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+.intro-hoot { width: 140px; height: auto; display: block; }
+.intro-panel {
+  width: 100%;
+  background: #FFF6D8;
+  color: #1A1240;
+  border: 3px solid #F4B942;
+  border-radius: 24px;
+  padding: 20px 24px 24px;
+}
+.intro-caption { margin: 0; font-size: 1.75rem; line-height: 1.3; font-weight: 600; }
+.intro-actions { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; }
+.intro-start { min-width: 12rem; }
+.intro-secondary { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 
 .pairs-main { padding-top: 16px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
 .game-setup {
@@ -373,6 +397,13 @@ legend { margin-bottom: 8px; color: #FFD56A; font-weight: 700; }
   .fact-nest { order: 3; width: 100%; }
   .bubble { width: 100%; padding: 10px 12px 12px; }
   .hoot { display: none; }
+  .how-to-play { gap: 12px; padding-top: 0; }
+  .intro-hoot { width: 72px; }
+  .intro-panel { padding: 12px 14px; }
+  .intro-caption { font-size: 1.5rem; line-height: 1.25; }
+  .intro-actions { gap: 10px; }
+  .intro-start, .intro-replay, .intro-skip, .intro-secondary { width: 100%; }
+  .intro-secondary { flex-direction: column; }
   .who-owl { display: block; }
   .leaf-grid, .leaf-grid[data-board="4"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));

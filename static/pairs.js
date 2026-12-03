@@ -9,10 +9,14 @@
   var MUTE_KEY = "hoot-pairs-muted";
   var NEST_KEY = "hoot-pairs-nest";
   var SETTINGS_KEY = "hoot-pairs-settings";
+  var INTRO_KEY = "hoot-pairs-intro";
 
   var muteButton = document.getElementById("mute-toggle");
   var caption = document.getElementById("fact-caption");
   var speechNote = document.getElementById("speech-note");
+  var intro = document.getElementById("how-to-play");
+  var introCaption = document.getElementById("intro-caption");
+  var introNote = document.getElementById("intro-speech-note");
   var form = document.getElementById("game-setup");
   var boardSection = document.getElementById("board-section");
   var grid = document.getElementById("leaf-grid");
@@ -68,7 +72,39 @@
     } catch (err) {
       canSpeak = false;
       speechNote.hidden = false;
+      introNote.hidden = false;
     }
+  }
+
+  function speakIntro() {
+    var text = introCaption.textContent.trim();
+    if (muted || !canSpeak) return;
+    try {
+      stopSpeaking();
+      var utterance = new window.SpeechSynthesisUtterance(text);
+      utterance.lang = "en-US";
+      utterance.rate = 0.92;
+      window.speechSynthesis.speak(utterance);
+    } catch (err) {
+      canSpeak = false;
+      speechNote.hidden = false;
+      introNote.hidden = false;
+    }
+  }
+
+  function showIntro() {
+    stopSpeaking();
+    form.hidden = true;
+    document.getElementById("play-layout").hidden = true;
+    intro.hidden = false;
+    speakIntro();
+  }
+
+  function leaveIntro() {
+    stopSpeaking();
+    storageSet(INTRO_KEY, "1");
+    intro.hidden = true;
+    beginSeries();
   }
 
   function selectedSize() {
@@ -116,8 +152,11 @@
 
   function updateCounts() {
     flipCount.textContent = String(flips);
-    roundCount.textContent = String(roundNumber);
-    document.getElementById("pair-count").textContent = matchedPairs + " of " + pairCount;
+    var roundLabel = roundNumber || 1;
+    var pairsLabel = roundNumber ? pairCount : selectedSize() / 2;
+    var matchedLabel = roundNumber ? matchedPairs : 0;
+    roundCount.textContent = String(roundLabel);
+    document.getElementById("pair-count").textContent = matchedLabel + " of " + pairsLabel;
     var nestCount = document.getElementById("nest-count");
     if (nestCount) nestCount.textContent = String(nestSlugs().length);
   }
@@ -288,6 +327,7 @@
     openCards = [];
     nextRound.hidden = true;
     form.hidden = true;
+    intro.hidden = true;
     document.getElementById("play-layout").hidden = false;
     grid.dataset.board = String(size);
     updateCounts();
@@ -359,9 +399,14 @@
   });
   document.getElementById("show-setup").addEventListener("click", function () {
     stopSpeaking();
+    intro.hidden = true;
     form.hidden = false;
     document.getElementById("play-layout").hidden = true;
   });
+  document.getElementById("intro-start").addEventListener("click", leaveIntro);
+  document.getElementById("intro-skip").addEventListener("click", leaveIntro);
+  document.getElementById("intro-replay").addEventListener("click", speakIntro);
+  document.getElementById("show-intro").addEventListener("click", showIntro);
   document.getElementById("nest-toggle").addEventListener("click", function () {
     var open = document.getElementById("fact-nest-panel").classList.toggle("is-open");
     this.setAttribute("aria-expanded", open ? "true" : "false");
@@ -382,9 +427,17 @@
     cards[next].focus();
   });
 
-  if (!canSpeak) speechNote.hidden = false;
+  if (!canSpeak) {
+    speechNote.hidden = false;
+    introNote.hidden = false;
+  }
   setMuted(storageGet(MUTE_KEY) === "1");
   restoreSettings();
   renderNest();
-  beginSeries();
+  if (storageGet(INTRO_KEY) === "1") {
+    intro.hidden = true;
+    beginSeries();
+  } else {
+    showIntro();
+  }
 })();

@@ -170,6 +170,42 @@ def test_held_slugs_never_enter_the_deck_nest_or_links(site):
     for slug in held:
         assert slug not in body
         assert f"/explore/{slug}" not in body
+    assert "solve-a-2x2-rubiks-cube" in _catalog()
+    game_js = "\n".join((
+        (ROOT / "static" / "pairs.js").read_text(encoding="utf-8"),
+        (ROOT / "static" / "pairs-rounds.js").read_text(encoding="utf-8"),
+        TEMPLATE_PATH.read_text(encoding="utf-8"),
+    ))
+    assert "solve-a-2x2-rubiks-cube" not in game_js
+    import subprocess
+    pool = json.dumps([{"slug": slug} for slug in slugs])
+    script = f"""
+const rounds = require("./static/pairs-rounds.js");
+const pool = {pool};
+const banned = "solve-a-2x2-rubiks-cube";
+if (pool.some((lesson) => lesson.slug === banned)) process.exit(2);
+let deck = [];
+let last = "";
+for (let n = 0; n < pool.length + 5; n += 1) {{
+  const draw = rounds.drawLessons(deck, pool, 1, Math.random, last);
+  if (draw.lessons.length !== 1) process.exit(3);
+  if (draw.lessons.some((lesson) => lesson.slug === banned)) process.exit(4);
+  last = draw.lessons[0].slug;
+  deck = draw.deck;
+}}
+deck = [];
+last = "";
+for (let n = 0; n < 20; n += 1) {{
+  const draw = rounds.drawLessons(deck, pool, 2, Math.random, last);
+  if (draw.lessons.length !== 2) process.exit(5);
+  if (draw.lessons.some((lesson) => lesson.slug === banned)) process.exit(6);
+  last = draw.lessons[draw.lessons.length - 1].slug;
+  deck = draw.deck;
+}}
+console.log("ok");
+"""
+    result = subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr or result.stdout
 
 
 def test_no_fact_mentions_360():
@@ -369,7 +405,8 @@ def test_setup_offers_two_or_four_cards_only():
     assert "this round has" not in js
     assert "size === 12" not in js
     assert "Play again" not in template
-    assert "Hoot says" in template
+    assert "Hoot says" not in template
+    assert "leaf" not in re.search(r'class="setup-lead">(.*?)</p>', template).group(1).lower()
 
 
 def test_saved_long_boards_are_ignored_and_the_series_continues():
@@ -421,6 +458,52 @@ console.log("ok");
 """
     result = subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr or result.stdout
+
+
+INTRO_COPY = (
+    "Welcome to Hoot's Fact Hunt! Hoot found some fun facts. "
+    "Flip two cards to find the matching pair. When they match, the fact goes in Hoot's nest. "
+    "Ready? Let's go!"
+)
+
+
+def test_caption_label_is_fun_fact(site):
+    _app_module, client = site
+    body = client.get("/play/pairs").get_data(as_text=True)
+    js = (ROOT / "static" / "pairs.js").read_text(encoding="utf-8")
+    assert "Hoot says" not in body
+    assert "Hoot says" not in js
+    label = re.search(r'class="who"[^>]*>(.*?)</div>', body, re.S)
+    text = " ".join(re.sub(r"<[^>]+>", " ", label.group(1)).split())
+    assert text == "Fun fact"
+    assert "Hoot's Fact Hunt" in body
+    assert "Hoot's fact nest" in body
+    assert "speak(lesson.fact)" in js
+
+
+def test_intro_is_local_and_cancels_speech_on_the_way_out():
+    template = TEMPLATE_PATH.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "pairs.js").read_text(encoding="utf-8")
+    css = (ROOT / "static" / "pairs.css").read_text(encoding="utf-8")
+    intro = template[template.index('id="how-to-play"'):template.index('id="game-setup"')]
+    assert INTRO_COPY in intro
+    assert "Hoot says" not in intro
+    assert "Fun fact" not in intro
+    assert ">Start</span>" in intro
+    assert ">Skip</span>" in intro
+    assert ">Replay</span>" in intro
+    assert ".intro-start" in css
+    assert "min-height: 60px" in css
+    leave = js[js.index("function leaveIntro"):js.index("function selectedSize")]
+    assert leave.index("stopSpeaking()") < leave.index("beginSeries()")
+    assert "introCaption.textContent" in js
+    assert 'document.getElementById("intro-replay").addEventListener("click", speakIntro)' in js
+    assert 'document.getElementById("intro-start").addEventListener("click", leaveIntro)' in js
+    assert 'document.getElementById("intro-skip").addEventListener("click", leaveIntro)' in js
+    assert "hoot-pairs-intro" in js
+    assert "localStorage" in js
+    assert "document.cookie" not in js
+    assert "fetch(" not in js
 
 
 def test_template_includes_mute_caption_and_noindex():
