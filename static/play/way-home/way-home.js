@@ -1,7 +1,7 @@
 /* Hoot's Way Home, Level 1 (The Fall).
-   Narration uses the browser speechSynthesis API only.
-   Captions are set before any speech, and they stay on screen when muted
-   or when speechSynthesis is missing. Pip and the paths are buttons, so
+   Narration plays the five pre-generated clips in static/play/way-home/audio.
+   Captions are set before any clip starts, and they stay on screen when
+   muted or when a clip cannot play. Pip and the paths are buttons, so
    Enter and Space activate a tap. */
 (function () {
   var STORAGE_KEY = "hoots-way-home";
@@ -27,12 +27,26 @@
   var stopBtn = document.getElementById("stop-voice");
   var badgeSlot = document.getElementById("badge-slot");
 
+  var CLIPS = {
+    start: "/static/play/way-home/audio/level-1-start.mp3",
+    choose: "/static/play/way-home/audio/level-1-choose.mp3",
+    wrong: "/static/play/way-home/audio/level-1-wrong.mp3",
+    reward: "/static/play/way-home/audio/level-1-reward.mp3",
+    fact: "/static/play/way-home/audio/level-1-fact.mp3"
+  };
+
   var level = null;
   var factText = "";
   var muted = false;
   var progress = { level: 1, eyesOpen: false, complete: false, badges: [] };
-  var speakToken = 0;
+  var playToken = 0;
   var pathsReady = false;
+  var player = null;
+  try {
+    player = new Audio();
+  } catch (err) {
+    player = null;
+  }
 
   function reducedMotion() {
     return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -88,6 +102,26 @@
     badgeSlot.setAttribute("aria-label", level.reward.name);
   }
 
+  function clipFor(line) {
+    if (line === level.captions.start) return CLIPS.start;
+    if (line === level.captions.choose) return CLIPS.choose;
+    if (line === level.wrongLine) return CLIPS.wrong;
+    if (line === level.captions.reward) return CLIPS.reward;
+    if (line === factText) return CLIPS.fact;
+    return "";
+  }
+
+  function haltPlayback() {
+    if (!player) return;
+    player.onended = null;
+    player.onerror = null;
+    try {
+      player.pause();
+    } catch (err) {
+      /* The caption already shows the words. */
+    }
+  }
+
   function say(text) {
     captionEl.textContent = text;
     speakSequence([text]);
@@ -97,44 +131,41 @@
     if (muted) {
       return;
     }
-    if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") {
+    if (!player) {
       return;
     }
-    var token = ++speakToken;
-    var synth = window.speechSynthesis;
-    var queue = lines.filter(function (line) {
-      return typeof line === "string" && line.length > 0;
+    var token = ++playToken;
+    var queue = [];
+    lines.forEach(function (line) {
+      var src = clipFor(line);
+      if (src) queue.push(src);
     });
+    haltPlayback();
     function step() {
-      if (token !== speakToken || muted) return;
-      var line = queue.shift();
-      if (!line) return;
+      if (token !== playToken || muted) return;
+      var src = queue.shift();
+      if (!src) return;
+      player.onended = function () {
+        if (token !== playToken) return;
+        step();
+      };
+      player.onerror = function () {};
       try {
-        var utter = new SpeechSynthesisUtterance(line);
-        utter.lang = "en-US";
-        utter.rate = 0.95;
-        utter.onend = function () { step(); };
-        utter.onerror = function () {};
-        synth.speak(utter);
+        player.src = src;
+        var started = player.play();
+        if (started && typeof started.catch === "function") {
+          started.catch(function () {});
+        }
       } catch (err) {
         /* The caption already shows the words. */
       }
     }
-    try {
-      synth.cancel();
-    } catch (err) {}
-    window.setTimeout(step, 40);
+    step();
   }
 
   function stopVoice() {
-    speakToken += 1;
-    try {
-      if (window.speechSynthesis && typeof window.speechSynthesis.cancel === "function") {
-        window.speechSynthesis.cancel();
-      }
-    } catch (err) {
-      /* Captions stay on screen. */
-    }
+    playToken += 1;
+    haltPlayback();
   }
 
   function renderPaths() {
@@ -176,8 +207,9 @@
     pip.disabled = true;
     pip.setAttribute("aria-label", "Pip, eyes open");
     stage.dataset.scene = "bright";
+    say(level.captions.choose);
     if (reducedMotion()) {
-      showPaths(true);
+      showPaths(false);
       return;
     }
     var revealed = false;
@@ -185,7 +217,7 @@
       if (revealed) return;
       revealed = true;
       veil.removeEventListener("transitionend", onEnd);
-      showPaths(true);
+      showPaths(false);
     }
     function onEnd(event) {
       if (event.target !== veil || event.propertyName !== "opacity") return;
