@@ -1260,10 +1260,13 @@ DAILY_LIMIT_MESSAGE = (
     "Questions other families already asked still work."
 )
 TRIAL_ENDED_MESSAGE = "Your free month has ended. Subscriptions are coming soon."
-WAITLIST_MESSAGE = "That's your {free} free lessons! Subscriptions with unlimited lessons are coming soon."
+WAITLIST_MESSAGE = (
+    "You've used your free new questions for now. The 30-lesson library is still free to watch, "
+    "and subscriptions with more new lessons are coming soon."
+)
 SUBSCRIPTION_MESSAGE = (
-    "You've used your {free} free questions. A $4.99 monthly subscription "
-    "unlocks more questions."
+    "You've used your free new questions for now. The lesson library is still free to watch. "
+    "Subscriptions aren't open yet, but a grown-up can join the waitlist without paying."
 )
 ASKER_UNAVAILABLE_MESSAGE = "We couldn't check your free lessons just now. Please try again."
 

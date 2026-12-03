@@ -7,7 +7,7 @@ main.lesson > .waitlist { max-width: none; margin: 1rem 0 0; }
 .waitlist .waitlist-question { font-weight: 700; }
 .waitlist-choices { display: flex; flex-direction: column; gap: 8px; }
 .waitlist .waitlist-choice { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid #5F5E5A; border-radius: 10px; background: #141414; color: #F1EFE8; font: inherit; font-size: 0.95rem; text-align: left; cursor: pointer; }
-.waitlist .waitlist-choice:hover, .waitlist .waitlist-choice:focus-visible { border-color: #FAC775; }
+.waitlist .waitlist-choice:hover, .waitlist .waitlist-choice:focus, .waitlist .waitlist-choice:focus-visible { border-color: #FAC775; }
 .waitlist .waitlist-choice:disabled { opacity: .6; cursor: wait; }
 .waitlist .waitlist-status { margin: 8px 0 0; color: #FAC775; min-height: 1em; font-size: 0.9rem; }
 .waitlist .waitlist-thanks { margin: 0; font-weight: 700; color: #FAC775; }

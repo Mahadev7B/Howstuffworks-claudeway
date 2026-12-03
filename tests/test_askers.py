@@ -48,7 +48,11 @@ def test_three_free_lessons_then_waitlist(site):
     assert blocked.status_code == 402
     body = blocked.get_json()
     assert body["code"] == "waitlist"
-    assert "free lessons" in body["error"] and "free month" not in body["error"]
+    assert body["error"] == (
+        "You've used your free new questions for now. The 30-lesson library is still free to watch, "
+        "and subscriptions with more new lessons are coming soon."
+    )
+    assert "free month" not in body["error"]
     assert body["free_left"] == 0
     assert len(site.generated) == 3
 

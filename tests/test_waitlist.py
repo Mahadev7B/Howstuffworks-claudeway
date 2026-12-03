@@ -116,7 +116,11 @@ def test_two_more_lessons_after_review_and_the_question_comes_back(site):
     assert body["waitlist_choice"] is None  # Cleared, so the lesson page asks again.
     assert ask(site, "Lesson 5?").get_json()["free_left"] == 0
     blocked = ask(site, "Lesson 6?").get_json()
-    assert blocked["code"] == "waitlist" and "5 free lessons" in blocked["error"]
+    assert blocked["code"] == "waitlist"
+    assert blocked["error"] == (
+        "You've used your free new questions for now. The 30-lesson library is still free to watch, "
+        "and subscriptions with more new lessons are coming soon."
+    )
 
 
 def test_grant_needs_an_existing_email(site):
@@ -189,6 +193,74 @@ def test_new_waitlist_copy_renders_and_old_subscribe_text_is_gone(site, monkeypa
         for path in (root / folder).rglob("*"):
             if path.is_file() and path.suffix in {".html", ".js", ".css"}:
                 assert OLD_SUBSCRIBE_TEXT not in path.read_text(encoding="utf-8"), path
+
+
+WAITLIST_HEADLINE = (
+    "You've used your free new questions for now. The 30-lesson library is still free to watch, "
+    "and subscriptions with more new lessons are coming soon."
+)
+SUBSCRIPTION_REQUIRED_MESSAGE = (
+    "You've used your free new questions for now. The lesson library is still free to watch. "
+    "Subscriptions aren't open yet, but a grown-up can join the waitlist without paying."
+)
+
+
+def test_cap_returns_the_waitlist_headline(site):
+    for n in range(3):
+        assert ask(site, f"Cap {n}?").status_code == 200
+    blocked = ask(site, "Cap 4?")
+    assert blocked.status_code == 402
+    body = blocked.get_json()
+    assert body["code"] == "waitlist"
+    assert body["error"] == WAITLIST_HEADLINE
+
+
+def test_subscription_required_keeps_its_code_and_uses_the_new_message(site, monkeypatch):
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_example")
+    monkeypatch.setenv("STRIPE_PRICE_ID", "price_monthly")
+    monkeypatch.setattr(askers, "WAITLIST_INSTEAD_OF_TRIAL", False)
+    import time
+    askers._memory_trial["mum@example.com"] = time.time() - (askers.TRIAL_DAYS + 1) * 86400
+    for n in range(3):
+        assert ask(site, f"Paid cap {n}?").status_code == 200
+    blocked = ask(site, "Paid cap 4?")
+    assert blocked.status_code == 402
+    body = blocked.get_json()
+    assert body["code"] == "subscription_required"
+    assert body["error"] == SUBSCRIPTION_REQUIRED_MESSAGE
+
+
+def test_old_free_lesson_headlines_are_gone_from_templates_and_static():
+    root = Path(__file__).resolve().parents[1]
+    gone = ("That's your 3 free lessons", "Subscriptions with unlimited lessons")
+    files = list((root / "templates").rglob("*.html")) + list((root / "static").rglob("*.js"))
+    files += list((root / "static").rglob("*.css"))
+    assert files
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        for phrase in gone:
+            assert phrase not in text, path
+
+
+def test_subscribe_button_handler_does_not_open_checkout():
+    """The button only opens the waitlist. Server billing code is out of this check."""
+    root = Path(__file__).resolve().parents[1]
+    forbidden = ("/api/subscribe", "checkout", "Opening secure checkout")
+    client_files = list((root / "templates").rglob("*.html")) + list((root / "static").rglob("*.js"))
+    assert client_files
+    for path in client_files:
+        text = path.read_text(encoding="utf-8")
+        for needle in forbidden:
+            assert needle not in text, path
+    index = (root / "templates" / "index.html").read_text(encoding="utf-8")
+    handler = index.split("subscribeBtn.addEventListener('click'", 1)[1].split("let activeAbort", 1)[0]
+    waitlist = (root / "static" / "waitlist.js").read_text(encoding="utf-8")
+    for needle in forbidden:
+        assert needle not in handler
+        assert needle not in waitlist
+    assert "Waitlist.render" in handler
+    assert "askerEmail" in handler
+    assert ".waitlist-choice" in handler
 
 
 def test_question_box_has_a_minus_button_to_close_it(site, monkeypatch):

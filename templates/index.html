@@ -559,27 +559,28 @@
         moreBtn.disabled = false;
       }
     });
-    // A grown-up's subscription is paid on Stripe's own page; card details never reach this site.
-    subscribeBtn.addEventListener('click', async () => {
-      const asker = window.AskerEmail ? await window.AskerEmail.confirm() : null;
-      if (!asker) { loading.hidden = true; return; }
-      const email = asker.email;
-      subscribeBtn.disabled = true;
-      subscribeBtn.textContent = 'Opening secure checkout…';
-      try {
-        const res = await fetch('/api/subscribe', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, parent_consent: true, email_token: asker.token }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (data.code === 'verify_required' && window.AskerEmail) window.AskerEmail.forgetToken();
-        if (data.ok && data.url) { window.location.href = data.url; return; }
-        loadingMsg.textContent = data.error || 'Payments are unavailable right now. Please try again.';
-      } catch (e) {
-        loadingMsg.textContent = 'Network error. Please try again.';
+    subscribeBtn.addEventListener('click', () => {
+      const opened = window.Waitlist && window.Waitlist.render(waitlistBox, { allowSkip: false });
+      if (!opened) {
+        loading.hidden = true;
+        const panel = document.getElementById('askPanel');
+        const toggle = document.getElementById('owlToggle');
+        if (panel) {
+          panel.hidden = false;
+          if (toggle) toggle.setAttribute('aria-expanded', 'true');
+        }
+        const row = document.getElementById('askerEmailRow');
+        if (row) row.hidden = false;
+        const field = document.getElementById('askerEmail');
+        if (field) {
+          field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          field.focus();
+        }
+        return;
       }
-      subscribeBtn.disabled = false;
-      subscribeBtn.textContent = 'Join the waitlist (no payment)';
+      waitlistBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const first = waitlistBox.querySelector('.waitlist-choice');
+      if (first) first.focus();
     });
     let activeAbort = null;
     let activeTimer = null;
