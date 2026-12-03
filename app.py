@@ -76,6 +76,7 @@ from lesson_platform import mailer
 from lesson_platform import verification
 from lesson_platform import ratelimit
 from lesson_platform import library
+from lesson_platform import owl_pairs
 from lesson_platform import library_audio
 from lesson_platform import library_import
 from lesson_platform.private_api import import_bearer_ok, register_private_api
@@ -1164,12 +1165,18 @@ def explore_audio(slug: str, slide_index: int):
                     headers={"Cache-Control": "no-store"})
 
 
+@app.get("/play/pairs")
+def play_pairs():
+    return render_template("pairs.html", pairs=owl_pairs.pairs_page())
+
+
 _SITEMAP_SKIP = frozenset({
     "/login", "/logout", "/healthz", "/favicon.ico", "/robots.txt", "/sitemap.xml",
     # No question redirects home. ?q= is a private custom lesson, not a public page.
     "/lesson",
 })
-_SITEMAP_SKIP_PREFIXES = ("/admin", "/api", "/debug", "/stripe")
+# /play is an on-site activity, not a public document. robots.txt is unchanged.
+_SITEMAP_SKIP_PREFIXES = ("/admin", "/api", "/debug", "/stripe", "/play")
 _SITEMAP_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
