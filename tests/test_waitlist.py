@@ -118,7 +118,7 @@ def test_two_more_lessons_after_review_and_the_question_comes_back(site):
     blocked = ask(site, "Lesson 6?").get_json()
     assert blocked["code"] == "waitlist"
     assert blocked["error"] == (
-        "You've used your free new questions for now. The 30-lesson library is still free to watch, "
+        "You've used your free new questions for now. The lesson library is still free to watch, "
         "and subscriptions with more new lessons are coming soon."
     )
 
@@ -196,7 +196,7 @@ def test_new_waitlist_copy_renders_and_old_subscribe_text_is_gone(site, monkeypa
 
 
 WAITLIST_HEADLINE = (
-    "You've used your free new questions for now. The 30-lesson library is still free to watch, "
+    "You've used your free new questions for now. The lesson library is still free to watch, "
     "and subscriptions with more new lessons are coming soon."
 )
 SUBSCRIPTION_REQUIRED_MESSAGE = (

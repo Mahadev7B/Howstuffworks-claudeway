@@ -1261,7 +1261,7 @@ DAILY_LIMIT_MESSAGE = (
 )
 TRIAL_ENDED_MESSAGE = "Your free month has ended. Subscriptions are coming soon."
 WAITLIST_MESSAGE = (
-    "You've used your free new questions for now. The 30-lesson library is still free to watch, "
+    "You've used your free new questions for now. The lesson library is still free to watch, "
     "and subscriptions with more new lessons are coming soon."
 )
 SUBSCRIPTION_MESSAGE = (

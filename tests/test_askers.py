@@ -49,7 +49,7 @@ def test_three_free_lessons_then_waitlist(site):
     body = blocked.get_json()
     assert body["code"] == "waitlist"
     assert body["error"] == (
-        "You've used your free new questions for now. The 30-lesson library is still free to watch, "
+        "You've used your free new questions for now. The lesson library is still free to watch, "
         "and subscriptions with more new lessons are coming soon."
     )
     assert "free month" not in body["error"]
