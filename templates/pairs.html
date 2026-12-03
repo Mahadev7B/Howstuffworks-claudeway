@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Owl Pairs: Hoot's Fact Hunt — Ask Lil Owl</title>
-  <meta name="description" content="A matching game. Flip leaf cards, find a pair, and hear a short fact from the lesson library.">
+  <meta name="description" content="A matching game. Flip cards, find a pair, and hear a short fact from the lesson library.">
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pairs.css') }}">
@@ -36,7 +36,7 @@
   <main class="pairs-main">
     <div id="game-setup" class="game-setup">
       <p class="pairs-kicker">Hoot's Fact Hunt</p>
-      <p class="setup-lead">Hoot drops fact cards onto a leaf grid. Flip two. If they match, Hoot reads a short fact and pins the card in the nest. There is no timer and no losing — just a flip count. For kids about 5 to 10, playing with a grown-up.</p>
+      <p class="setup-lead">Hoot drops fact cards onto the board. Flip two. If they match, Hoot reads a short fact and pins the card in the nest. There is no timer and no losing — just a flip count. For kids about 5 to 10, playing with a grown-up.</p>
       <fieldset>
         <legend>How many cards?</legend>
         <div class="choice-row">
@@ -80,7 +80,7 @@
       <section id="board-section" class="board-section">
         <p id="round-note" class="round-note" hidden></p>
         <p id="round-status" class="round-status" role="status"></p>
-        <div id="leaf-grid" class="leaf-grid" role="group" aria-label="Leaf cards"></div>
+        <div id="leaf-grid" class="leaf-grid" role="group" aria-label="Cards"></div>
         <button type="button" id="play-again" class="play-again" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path><path d="M20 12a8 8 0 0 1-13.7 5.6L4 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
           <span>Play again</span>
@@ -110,26 +110,14 @@
   <template id="icon-lesson">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"></path><path d="M4 5.5A2.5 2.5 0 0 1 6.5 8H20" fill="none" stroke="currentColor" stroke-width="2.2"></path></svg>
   </template>
-  <template id="leaf-back-svg">
-    <svg viewBox="0 0 140 186" class="leaf-svg" aria-hidden="true">
-      <path d="M70 12 C106 24, 126 54, 122 108 C118 152, 92 172, 70 172 C48 172, 18 152, 14 108 C10 54, 34 24, 70 12 Z" fill="#246B52" stroke="#17694F" stroke-width="3"></path>
-      <path d="M70 28 Q78 95 70 164" fill="none" stroke="#D4EFB0" stroke-width="3" stroke-linecap="round"></path>
-      <path d="M70 58 Q98 72 110 96" fill="none" stroke="#D4EFB0" stroke-width="2" stroke-linecap="round"></path>
-      <path d="M70 88 Q44 102 28 122" fill="none" stroke="#D4EFB0" stroke-width="2" stroke-linecap="round"></path>
-    </svg>
-  </template>
-  <template id="leaf-ring-solid">
-    <svg viewBox="0 0 140 186" class="leaf-ring" aria-hidden="true">
-      <path d="M70 4 C110 18, 134 52, 130 108 C126 158, 94 180, 70 180 C46 180, 14 158, 10 108 C6 52, 30 18, 70 4 Z" fill="none" stroke="#FFD56A" stroke-width="5"></path>
-    </svg>
-  </template>
-  <template id="leaf-ring-dashed">
-    <svg viewBox="0 0 140 186" class="leaf-ring" aria-hidden="true">
-      <path d="M70 4 C110 18, 134 52, 130 108 C126 158, 94 180, 70 180 C46 180, 14 158, 10 108 C6 52, 30 18, 70 4 Z" fill="none" stroke="#FFF6D8" stroke-width="7" stroke-dasharray="14 8"></path>
-    </svg>
+  <template id="card-back">
+    <span class="card-back">
+      <span class="hoot-badge"><img src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt=""></span>
+    </span>
   </template>
 
   <script id="pairs-data" type="application/json">{{ pairs | tojson }}</script>
+  <script src="{{ url_for('static', filename='pairs-backs.js') }}"></script>
   <script src="{{ url_for('static', filename='pairs.js') }}"></script>
 </body>
 </html>

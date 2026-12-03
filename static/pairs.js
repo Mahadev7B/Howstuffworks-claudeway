@@ -199,7 +199,7 @@
   }
 
   function labelFor(button, lesson) {
-    if (!button.classList.contains("is-up")) return "Face-down leaf card";
+    if (!button.classList.contains("is-up")) return "Face-down card";
     if (button.classList.contains("is-matched")) return "Matched. " + lesson.title;
     if (button.dataset.kind === "fact") return "Fact card. " + lesson.title;
     return "Picture card. " + lesson.title;
@@ -207,7 +207,7 @@
 
   function showFace(button, up) {
     var lesson = bySlug.get(button.dataset.slug);
-    var face = button.querySelector(".leaf-face");
+    var face = button.querySelector(".card-front");
     if (up) {
       button.classList.add("is-up");
       button.setAttribute("aria-pressed", "true");
@@ -217,9 +217,6 @@
       button.setAttribute("aria-pressed", "false");
       face.setAttribute("aria-hidden", "true");
     }
-    var matched = button.classList.contains("is-matched");
-    button.querySelector(".ring-solid").hidden = !matched;
-    button.querySelector(".ring-dashed").hidden = !button.classList.contains("is-up") || matched;
     button.setAttribute("aria-label", labelFor(button, lesson));
   }
 
@@ -230,17 +227,12 @@
     button.dataset.slug = lesson.slug;
     button.dataset.kind = kind;
     button.setAttribute("aria-pressed", "false");
-    button.setAttribute("aria-label", "Face-down leaf card");
+    button.setAttribute("aria-label", "Face-down card");
 
-    var shape = document.createElement("span");
-    shape.className = "leaf-shape";
-    var back = document.createElement("span");
-    back.className = "leaf-back";
+    var back = cloneTemplate("card-back");
     back.setAttribute("aria-hidden", "true");
-    back.appendChild(cloneTemplate("leaf-back-svg"));
-
     var face = document.createElement("span");
-    face.className = "leaf-face";
+    face.className = "card-front";
     face.setAttribute("aria-hidden", "true");
     if (kind === "fact") {
       var text = document.createElement("span");
@@ -248,26 +240,22 @@
       text.textContent = lesson.title;
       face.appendChild(text);
     } else {
+      var art = document.createElement("span");
+      art.className = "art";
       var img = document.createElement("img");
       img.alt = lesson.image_alt;
       img.src = lesson.thumbnail_url;
       img.addEventListener("error", function () {
         if (img.getAttribute("src") !== data.fallback_image) img.src = data.fallback_image;
       });
-      face.appendChild(img);
+      art.appendChild(img);
+      face.appendChild(art);
     }
-    shape.append(back, face);
-    var solid = cloneTemplate("leaf-ring-solid");
-    solid.classList.add("ring-solid");
-    solid.hidden = true;
-    var dashed = cloneTemplate("leaf-ring-dashed");
-    dashed.classList.add("ring-dashed");
-    dashed.hidden = true;
     var badge = document.createElement("span");
     badge.className = "match-badge";
     badge.setAttribute("aria-hidden", "true");
     badge.appendChild(cloneTemplate("icon-check"));
-    button.append(shape, solid, dashed, badge);
+    button.append(back, face, badge);
     button.addEventListener("click", function () { flipCard(button); });
     return button;
   }
@@ -361,14 +349,21 @@
       roundNote.hidden = true;
       roundNote.textContent = "";
     }
-    roundStatus.textContent = "Flip two leaves.";
+    roundStatus.textContent = "Flip two cards.";
 
     var cards = [];
     chosen.forEach(function (lesson) {
       cards.push(makeCard(lesson, "picture"));
       cards.push(makeCard(lesson, trickyOn() ? "fact" : "picture"));
     });
-    shuffle(cards).forEach(function (card) { grid.appendChild(card); });
+    cards = shuffle(cards);
+    var colors = window.HootBacks.assignBacks(cards.map(function (card) {
+      return { slug: card.dataset.slug, card: card };
+    }));
+    cards.forEach(function (card, index) {
+      card.querySelector(".card-back").classList.add("back-" + colors[index]);
+      grid.appendChild(card);
+    });
     boardSection.hidden = false;
     var first = grid.querySelector(".leaf-card");
     if (first) first.focus({ preventScroll: true });

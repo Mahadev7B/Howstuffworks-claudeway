@@ -278,6 +278,7 @@ def test_game_ships_no_minecraft_or_rubiks_artwork():
         '"fonts/Inter-Regular.ttf"',
         '"fonts/Inter-SemiBold.ttf"',
         '"fonts/Inter-Bold.ttf"',
+        '"card-stars.svg"',
     ]
     images = [
         name for name in re.findall(r"filename='([^']+)'", TEMPLATE_PATH.read_text(encoding="utf-8"))
@@ -286,24 +287,68 @@ def test_game_ships_no_minecraft_or_rubiks_artwork():
     assert set(images) == {"favicon.svg", "brand/owl-cutout.png", "brand/wordmark.png"}
 
 
-def test_face_down_leaves_are_solid_and_the_phone_nest_starts_collapsed():
+def test_face_down_cards_are_not_dashed_and_the_phone_nest_starts_collapsed():
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
-    back = template.split('id="leaf-back-svg"', 1)[1].split("</template>", 1)[0]
-    assert "stroke-dasharray" not in back
-    assert 'stroke="#17694F"' in back
-    assert 'stroke-width="3"' in back
-    dashed = template.split('id="leaf-ring-dashed"', 1)[1].split("</template>", 1)[0]
-    assert 'stroke="#FFF6D8"' in dashed
-    assert 'stroke-dasharray="14 8"' in dashed
-    solid = template.split('id="leaf-ring-solid"', 1)[1].split("</template>", 1)[0]
-    assert "stroke-dasharray" not in solid
-    assert 'stroke="#FFD56A"' in solid
     assert 'id="nest-toggle"' in template
     assert 'aria-expanded="false"' in template
+    assert "leaf-back-svg" not in template
     css = (ROOT / "static" / "pairs.css").read_text(encoding="utf-8")
+    assert ".leaf-card.is-up:not(.is-matched)" in css
+    assert "7px dashed #FFF6D8" in css
     assert ".fact-nest:not(.is-open) .nest-body { display: none; }" in css
-    assert ".nest-card" in css and "width: 100%" in css
-    assert "box-sizing: border-box" in css
+    assert "border-radius: 18px" in css
+
+
+def test_no_leaf_in_user_visible_copy():
+    template = TEMPLATE_PATH.read_text(encoding="utf-8")
+    visible = re.findall(r'(?:aria-label|title|alt)="([^"]*)"', template)
+    visible.append(re.sub(r"<[^>]+>", " ", template))
+    for value in visible:
+        assert "leaf" not in value.lower()
+    js = (ROOT / "static" / "pairs.js").read_text(encoding="utf-8")
+    for value in re.findall(r'"([^"\\]*)"', js):
+        cleaned = re.sub(r"leaf-(?:card|grid|face|back|shape)", "", value)
+        assert "leaf" not in cleaned.lower(), value
+
+
+def test_back_colors_never_mark_a_true_pair():
+    import subprocess
+    script = r"""
+const backs = require("./static/pairs-backs.js");
+const allowed = new Set(backs.COLORS);
+function board(size) {
+  const cards = [];
+  for (let i = 0; i < size / 2; i += 1) {
+    cards.push({ slug: "lesson-" + i });
+    cards.push({ slug: "lesson-" + i });
+  }
+  for (let i = cards.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const hold = cards[i];
+    cards[i] = cards[j];
+    cards[j] = hold;
+  }
+  return cards;
+}
+for (const size of [6, 12, 16]) {
+  for (let trial = 0; trial < 40; trial += 1) {
+    const cards = board(size);
+    const colors = backs.assignBacks(cards, Math.random);
+    if (colors.length !== cards.length) process.exit(2);
+    const seen = {};
+    cards.forEach((card, index) => {
+      if (!allowed.has(colors[index])) process.exit(3);
+      (seen[card.slug] = seen[card.slug] || []).push(colors[index]);
+    });
+    Object.keys(seen).forEach((slug) => {
+      if (seen[slug][0] === seen[slug][1]) process.exit(4);
+    });
+  }
+}
+console.log("ok");
+"""
+    result = subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr or result.stdout
 
 
 def test_template_includes_mute_caption_and_noindex():
