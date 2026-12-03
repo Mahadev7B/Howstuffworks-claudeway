@@ -17,8 +17,9 @@
     </a>
     <h1 class="game-title">Owl Pairs</h1>
     <div class="stats" aria-label="Game counts">
+      <p class="stat">Round <b id="round-count">1</b></p>
       <p class="stat">Flips <b id="flip-count">0</b></p>
-      <p class="stat">Pairs <b id="pair-count">0 of 0</b></p>
+      <p class="stat">Pairs <b id="pair-count">0 of 1</b></p>
     </div>
     <div class="voice">
       <button type="button" id="stop-speech" class="stop-speech" aria-label="Stop voice">
@@ -36,25 +37,14 @@
   <main class="pairs-main">
     <div id="game-setup" class="game-setup">
       <p class="pairs-kicker">Hoot's Fact Hunt</p>
-      <p class="setup-lead">Hoot drops fact cards onto the board. Flip two. If they match, Hoot reads a short fact and pins the card in the nest. There is no timer and no losing — just a flip count. For kids about 5 to 10, playing with a grown-up.</p>
+      <p class="setup-lead">Each round is a tiny match. Flip the cards. When they match, Hoot reads a short fact and pins it in the nest. Tap Next round for another one. You can stop after any round. There is no timer and no losing — just a flip count. For kids about 5 to 10, playing with a grown-up.</p>
       <fieldset>
         <legend>How many cards?</legend>
         <div class="choice-row">
-          <label class="choice"><input type="radio" name="size" value="6" checked> Younger kids · 6 cards</label>
-          <label class="choice"><input type="radio" name="size" value="12"> Older kids · 12 cards</label>
-          <label class="choice"><input type="radio" name="size" value="16"> Older kids · 16 cards</label>
+          <label class="choice"><input type="radio" name="size" value="2" checked> 2 cards</label>
+          <label class="choice"><input type="radio" name="size" value="4"> 4 cards · two pairs</label>
         </div>
       </fieldset>
-      <fieldset>
-        <legend>Which facts?</legend>
-        <div class="choice-row">
-          <label class="choice"><input type="radio" name="theme" value="" checked> All facts</label>
-          {% for category in pairs.categories %}
-          <label class="choice"><input type="radio" name="theme" value="{{ category }}"> {{ category }}</label>
-          {% endfor %}
-        </div>
-      </fieldset>
-      <label class="choice tricky-choice"><input type="checkbox" id="tricky-mode" name="tricky"> Tricky mode: match a picture to its fact</label>
       <div class="setup-actions">
         <button type="button" id="start-game" class="start-game">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"></path></svg>
@@ -81,10 +71,16 @@
         <p id="round-note" class="round-note" hidden></p>
         <p id="round-status" class="round-status" role="status"></p>
         <div id="leaf-grid" class="leaf-grid" role="group" aria-label="Cards"></div>
-        <button type="button" id="play-again" class="play-again" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path><path d="M20 12a8 8 0 0 1-13.7 5.6L4 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M4 20v-4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-          <span>Play again</span>
-        </button>
+        <div class="board-actions">
+          <button type="button" id="next-round" class="next-round" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            <span>Next round</span>
+          </button>
+          <button type="button" id="show-setup" class="show-setup">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"></rect><rect x="14" y="4" width="7" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"></rect></svg>
+            <span>Choose cards</span>
+          </button>
+        </div>
       </section>
 
       <section class="fact-nest" id="fact-nest-panel" aria-labelledby="nest-heading">
@@ -118,6 +114,7 @@
 
   <script id="pairs-data" type="application/json">{{ pairs | tojson }}</script>
   <script src="{{ url_for('static', filename='pairs-backs.js') }}"></script>
+  <script src="{{ url_for('static', filename='pairs-rounds.js') }}"></script>
   <script src="{{ url_for('static', filename='pairs.js') }}"></script>
 </body>
 </html>

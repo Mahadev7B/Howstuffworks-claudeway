@@ -17,11 +17,11 @@
   var boardSection = document.getElementById("board-section");
   var grid = document.getElementById("leaf-grid");
   var flipCount = document.getElementById("flip-count");
+  var roundCount = document.getElementById("round-count");
   var roundNote = document.getElementById("round-note");
   var roundStatus = document.getElementById("round-status");
-  var playAgain = document.getElementById("play-again");
+  var nextRound = document.getElementById("next-round");
   var nestList = document.getElementById("fact-nest");
-  var nestEmpty = document.getElementById("nest-empty");
 
   var muted = false;
   var flips = 0;
@@ -30,6 +30,9 @@
   var matchedPairs = 0;
   var pairCount = 0;
   var roundId = 0;
+  var roundNumber = 0;
+  var lessonDeck = [];
+  var lastSlug = "";
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var canSpeak = !!(window.speechSynthesis && typeof window.SpeechSynthesisUtterance === "function");
 
@@ -68,35 +71,14 @@
     }
   }
 
-  function shuffle(items) {
-    var copy = items.slice();
-    for (var i = copy.length - 1; i > 0; i -= 1) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var hold = copy[i];
-      copy[i] = copy[j];
-      copy[j] = hold;
-    }
-    return copy;
-  }
-
   function selectedSize() {
     var chosen = form.querySelector('input[name="size"]:checked');
-    var size = chosen ? Number(chosen.value) : 6;
-    return size === 12 || size === 16 ? size : 6;
-  }
-  function selectedTheme() {
-    var chosen = form.querySelector('input[name="theme"]:checked');
-    return chosen ? chosen.value : "";
-  }
-  function trickyOn() {
-    return document.getElementById("tricky-mode").checked;
+    return window.HootRounds.rememberedSize(chosen ? chosen.value : 2);
   }
 
   function saveSettings() {
     storageSet(SETTINGS_KEY, JSON.stringify({
-      size: String(selectedSize()),
-      theme: selectedTheme(),
-      tricky: trickyOn()
+      size: String(selectedSize())
     }));
   }
   function restoreSettings() {
@@ -105,21 +87,10 @@
     var saved;
     try { saved = JSON.parse(raw); } catch (err) { return; }
     if (!saved || typeof saved !== "object") return;
+    var size = String(window.HootRounds.rememberedSize(saved.size));
     Array.prototype.forEach.call(form.querySelectorAll('input[name="size"]'), function (input) {
-      if (input.value === String(saved.size)) input.checked = true;
+      input.checked = input.value === size;
     });
-    var foundTheme = false;
-    Array.prototype.forEach.call(form.querySelectorAll('input[name="theme"]'), function (input) {
-      if (input.value === saved.theme) {
-        input.checked = true;
-        foundTheme = true;
-      }
-    });
-    if (!foundTheme) {
-      var allFacts = form.querySelector('input[name="theme"][value=""]');
-      if (allFacts) allFacts.checked = true;
-    }
-    document.getElementById("tricky-mode").checked = saved.tricky === true;
   }
 
   function nestSlugs() {
@@ -145,6 +116,7 @@
 
   function updateCounts() {
     flipCount.textContent = String(flips);
+    roundCount.textContent = String(roundNumber);
     document.getElementById("pair-count").textContent = matchedPairs + " of " + pairCount;
     var nestCount = document.getElementById("nest-count");
     if (nestCount) nestCount.textContent = String(nestSlugs().length);
@@ -201,7 +173,6 @@
   function labelFor(button, lesson) {
     if (!button.classList.contains("is-up")) return "Face-down card";
     if (button.classList.contains("is-matched")) return "Matched. " + lesson.title;
-    if (button.dataset.kind === "fact") return "Fact card. " + lesson.title;
     return "Picture card. " + lesson.title;
   }
 
@@ -220,12 +191,11 @@
     button.setAttribute("aria-label", labelFor(button, lesson));
   }
 
-  function makeCard(lesson, kind) {
+  function makeCard(lesson) {
     var button = document.createElement("button");
     button.type = "button";
     button.className = "leaf-card";
     button.dataset.slug = lesson.slug;
-    button.dataset.kind = kind;
     button.setAttribute("aria-pressed", "false");
     button.setAttribute("aria-label", "Face-down card");
 
@@ -234,23 +204,16 @@
     var face = document.createElement("span");
     face.className = "card-front";
     face.setAttribute("aria-hidden", "true");
-    if (kind === "fact") {
-      var text = document.createElement("span");
-      text.className = "fact-card-text";
-      text.textContent = lesson.title;
-      face.appendChild(text);
-    } else {
-      var art = document.createElement("span");
-      art.className = "art";
-      var img = document.createElement("img");
-      img.alt = lesson.image_alt;
-      img.src = lesson.thumbnail_url;
-      img.addEventListener("error", function () {
-        if (img.getAttribute("src") !== data.fallback_image) img.src = data.fallback_image;
-      });
-      art.appendChild(img);
-      face.appendChild(art);
-    }
+    var art = document.createElement("span");
+    art.className = "art";
+    var img = document.createElement("img");
+    img.alt = lesson.image_alt;
+    img.src = lesson.thumbnail_url;
+    img.addEventListener("error", function () {
+      if (img.getAttribute("src") !== data.fallback_image) img.src = data.fallback_image;
+    });
+    art.appendChild(img);
+    face.appendChild(art);
     var badge = document.createElement("span");
     badge.className = "match-badge";
     badge.setAttribute("aria-hidden", "true");
@@ -288,12 +251,8 @@
       speak(lesson.fact);
       openCards = [];
       updateCounts();
-      if (matchedPairs === pairCount) {
-        roundStatus.textContent = "You found every pair. Hoot's nest is full. Tap a fact to hear it again.";
-        playAgain.hidden = false;
-      } else {
-        roundStatus.textContent = "A match. Hoot pinned that fact.";
-      }
+      roundStatus.textContent = "A match. Hoot pinned that fact.";
+      if (matchedPairs === pairCount) nextRound.hidden = false;
       return;
     }
 
@@ -316,50 +275,52 @@
 
   function deal() {
     roundId += 1;
+    roundNumber += 1;
     var size = selectedSize();
-    var theme = selectedTheme();
-    var pool = lessons.filter(function (lesson) { return !theme || lesson.category === theme; });
-    pool = shuffle(pool);
-    var wanted = size / 2;
-    var chosen = pool.slice(0, Math.min(wanted, pool.length));
+    var draw = window.HootRounds.drawLessons(lessonDeck, lessons, size / 2, Math.random, lastSlug);
+    lessonDeck = draw.deck;
+    var chosen = draw.lessons;
+    if (chosen.length) lastSlug = chosen[chosen.length - 1].slug;
     pairCount = chosen.length;
     matchedPairs = 0;
     flips = 0;
     lock = false;
     openCards = [];
-    playAgain.hidden = true;
-    document.getElementById("game-setup").hidden = true;
+    nextRound.hidden = true;
+    form.hidden = true;
     document.getElementById("play-layout").hidden = false;
-    grid.dataset.board = String(selectedSize());
+    grid.dataset.board = String(size);
     updateCounts();
     grid.replaceChildren();
 
     if (!chosen.length) {
       roundNote.hidden = false;
-      roundNote.textContent = "This theme has no facts yet.";
+      roundNote.textContent = "Hoot has no cards for this round yet.";
       roundStatus.textContent = "";
       boardSection.hidden = false;
       return;
     }
-    if (chosen.length < wanted) {
-      roundNote.hidden = false;
-      roundNote.textContent = "This theme has " + chosen.length + (chosen.length === 1 ? " fact" : " facts") +
-        ", so this round has " + (chosen.length * 2) + " cards.";
-    } else {
-      roundNote.hidden = true;
-      roundNote.textContent = "";
-    }
+    roundNote.hidden = true;
+    roundNote.textContent = "";
     roundStatus.textContent = "Flip two cards.";
 
     var cards = [];
     chosen.forEach(function (lesson) {
-      cards.push(makeCard(lesson, "picture"));
-      cards.push(makeCard(lesson, trickyOn() ? "fact" : "picture"));
+      cards.push(makeCard(lesson));
+      cards.push(makeCard(lesson));
     });
-    cards = shuffle(cards);
     var colors = window.HootBacks.assignBacks(cards.map(function (card) {
       return { slug: card.dataset.slug, card: card };
     }));
+    for (var i = cards.length - 1; i > 0; i -= 1) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var hold = cards[i];
+      cards[i] = cards[j];
+      cards[j] = hold;
+      var colorHold = colors[i];
+      colors[i] = colors[j];
+      colors[j] = colorHold;
+    }
     cards.forEach(function (card, index) {
       card.querySelector(".card-back").classList.add("back-" + colors[index]);
       grid.appendChild(card);
@@ -367,7 +328,14 @@
     boardSection.hidden = false;
     var first = grid.querySelector(".leaf-card");
     if (first) first.focus({ preventScroll: true });
-    boardSection.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+  }
+
+  function beginSeries() {
+    lessonDeck = [];
+    lastSlug = "";
+    roundNumber = 0;
+    saveSettings();
+    deal();
   }
 
   muteButton.addEventListener("click", function () {
@@ -378,19 +346,21 @@
   window.addEventListener("pagehide", stopSpeaking);
   window.addEventListener("beforeunload", stopSpeaking);
   document.getElementById("start-game").addEventListener("click", function () {
-    saveSettings();
-    deal();
+    beginSeries();
   });
   form.addEventListener("keydown", function (event) {
     if (event.key !== "Enter") return;
     event.preventDefault();
-    saveSettings();
+    beginSeries();
+  });
+  nextRound.addEventListener("click", function () {
+    stopSpeaking();
     deal();
   });
-  playAgain.addEventListener("click", function () {
+  document.getElementById("show-setup").addEventListener("click", function () {
     stopSpeaking();
-    saveSettings();
-    deal();
+    form.hidden = false;
+    document.getElementById("play-layout").hidden = true;
   });
   document.getElementById("nest-toggle").addEventListener("click", function () {
     var open = document.getElementById("fact-nest-panel").classList.toggle("is-open");
@@ -416,4 +386,5 @@
   setMuted(storageGet(MUTE_KEY) === "1");
   restoreSettings();
   renderNest();
+  beginSeries();
 })();

@@ -81,7 +81,7 @@
 .stat b { color: #FFD56A; margin-left: 8px; font-weight: 700; }
 .voice { margin-left: auto; display: flex; gap: 12px; }
 
-.stop-speech, .mute-toggle, .start-game, .play-again, .explore-link, .nest-hear, .nest-lesson, .nest-toggle {
+.stop-speech, .mute-toggle, .start-game, .next-round, .show-setup, .explore-link, .nest-hear, .nest-lesson, .nest-toggle {
   min-height: 3.75rem;
   min-width: 3.75rem;
   padding: 0 18px;
@@ -98,17 +98,17 @@
   cursor: pointer;
   box-sizing: border-box;
 }
-.stop-speech svg, .mute-toggle svg, .start-game svg, .play-again svg, .explore-link svg, .nest-hear svg, .nest-lesson svg {
+.stop-speech svg, .mute-toggle svg, .start-game svg, .next-round svg, .show-setup svg, .explore-link svg, .nest-hear svg, .nest-lesson svg {
   width: 28px;
   height: 28px;
   flex: 0 0 auto;
 }
-.stop-speech, .explore-link, .nest-lesson {
+.stop-speech, .show-setup, .explore-link, .nest-lesson {
   background: transparent;
   color: #FFD56A;
   border: 3px solid #FFD56A;
 }
-.mute-toggle, .start-game, .nest-hear {
+.mute-toggle, .start-game, .next-round, .nest-hear {
   background: #F4B942;
   color: #1A1240;
   border: 3px solid #F4B942;
@@ -117,7 +117,8 @@
 .mute-toggle[aria-pressed="true"] { background: transparent; color: #FFD56A; }
 .mute-toggle[aria-pressed="true"] .icon-on { display: none; }
 .mute-toggle[aria-pressed="true"] .icon-off { display: block; }
-.play-again { margin-top: 12px; background: #F4B942; color: #1A1240; border: 3px solid #F4B942; }
+.next-round { min-height: 60px; }
+.board-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 16px; width: 100%; }
 
 .pairs-main { padding-top: 16px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
 .game-setup {
@@ -183,16 +184,22 @@ legend { margin-bottom: 8px; color: #FFD56A; font-weight: 700; }
 .speech-note { margin: 8px 0 0; font-size: 1.5rem; line-height: 1.25; color: #1A1240; }
 .hoot { width: 168px; height: auto; margin-top: 12px; }
 
-.board-section { min-width: 0; }
-.round-note, .round-status { margin: 0 0 8px; color: #EADFC8; }
+.board-section { min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.round-note, .round-status { margin: 0 0 8px; color: #EADFC8; width: 100%; text-align: center; }
 .leaf-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 240px));
+  justify-content: center;
+  gap: 28px;
+  width: 100%;
   min-width: 0;
-  padding: 4px 14px 18px 4px;
+  margin: 0 auto;
+  padding: 8px 4px 12px;
 }
-.leaf-grid[data-board="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.leaf-grid[data-board="4"] {
+  grid-template-columns: repeat(2, minmax(0, 200px));
+  gap: 16px;
+}
 .leaf-card {
   position: relative;
   width: 100%;
@@ -351,8 +358,8 @@ legend { margin-bottom: 8px; color: #FFD56A; font-weight: 700; }
   .logo-word { padding: 6px 10px; border-radius: 12px; }
   .logo-word img { width: 96px; height: 20px; }
   .game-title { display: none; }
-  .stats { order: 2; width: 100%; margin-left: 0; min-width: 0; }
-  .stat { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 10px; }
+  .stats { order: 2; width: 100%; margin-left: 0; min-width: 0; flex-wrap: wrap; }
+  .stat { flex: 1 1 auto; min-width: 0; justify-content: center; padding: 0 12px; }
   .voice { order: 3; width: 100%; margin-left: 0; min-width: 0; gap: 8px; }
   .voice .stop-speech, .voice .mute-toggle {
     flex: 1 1 0;
@@ -367,9 +374,12 @@ legend { margin-bottom: 8px; color: #FFD56A; font-weight: 700; }
   .bubble { width: 100%; padding: 10px 12px 12px; }
   .hoot { display: none; }
   .who-owl { display: block; }
-  .leaf-grid, .leaf-grid[data-board="6"] { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 2px 2px 8px; }
-  .leaf-grid[data-board="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .leaf-card { aspect-ratio: 1 / 1.05; }
+  .leaf-grid, .leaf-grid[data-board="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 4px 2px 8px;
+  }
+  .leaf-card { aspect-ratio: 140 / 170; min-height: 60px; }
   .fact-nest { padding: 0; border: 0; background: none; }
   .fact-nest h2 { display: none; }
   .nest-toggle {

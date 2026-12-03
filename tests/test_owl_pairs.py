@@ -235,14 +235,14 @@ def test_speech_stops_immediately():
     muted = js[js.index("function setMuted"):js.index("function speak")]
     assert "if (muted) stopSpeaking();" in muted
     assert "setTimeout" not in muted
-    speak = js[js.index("function speak"):js.index("function shuffle")]
+    speak = js[js.index("function speak"):js.index("function selectedSize")]
     assert speak.index("stopSpeaking()") < speak.index("speechSynthesis.speak(")
     assert 'addEventListener("pagehide", stopSpeaking)' in js
     assert 'addEventListener("beforeunload", stopSpeaking)' in js
     assert 'getElementById("stop-speech").addEventListener("click", stopSpeaking)' in js
     assert 'id="stop-speech"' in template
     assert "Stop voice" in template
-    assert 'playAgain.addEventListener("click", function () {\n    stopSpeaking();' in js
+    assert 'nextRound.addEventListener("click", function () {\n    stopSpeaking();' in js
     assert 'if (event.key !== "Enter") return;' in js
 
 
@@ -330,7 +330,7 @@ function board(size) {
   }
   return cards;
 }
-for (const size of [6, 12, 16]) {
+for (const size of [2, 4]) {
   for (let trial = 0; trial < 40; trial += 1) {
     const cards = board(size);
     const colors = backs.assignBacks(cards, Math.random);
@@ -345,6 +345,78 @@ for (const size of [6, 12, 16]) {
     });
   }
 }
+console.log("ok");
+"""
+    result = subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_setup_offers_two_or_four_cards_only():
+    template = TEMPLATE_PATH.read_text(encoding="utf-8")
+    sizes = re.findall(r'name="size" value="(\d+)"', template)
+    assert sizes == ["2", "4"]
+    assert 'name="size" value="2" checked' in template
+    for banned in ("3 cards", "6 cards", "12 cards", "16 cards"):
+        assert banned not in template
+    assert "Next round" in template
+    assert 'id="next-round"' in template
+    assert "min-height: 60px" in (ROOT / "static" / "pairs.css").read_text(encoding="utf-8")
+    js = (ROOT / "static" / "pairs.js").read_text(encoding="utf-8")
+    assert "HootRounds.rememberedSize" in js
+    assert "HootRounds.drawLessons" in js
+    assert "link.href = lesson.lesson_url" in js
+    assert 'makeCard(lesson, "fact")' not in js
+    assert "this round has" not in js
+    assert "size === 12" not in js
+    assert "Play again" not in template
+    assert "Hoot says" in template
+
+
+def test_saved_long_boards_are_ignored_and_the_series_continues():
+    import subprocess
+    script = r"""
+const rounds = require("./static/pairs-rounds.js");
+["6", "12", "16", "3", "8", "0", "", "2", null, undefined].forEach((value) => {
+  if (rounds.rememberedSize(value) !== 2) process.exit(2);
+});
+if (rounds.rememberedSize("4") !== 4) process.exit(3);
+if (rounds.rememberedSize(4) !== 4) process.exit(3);
+
+const pool = Array.from({ length: 29 }, (_, i) => ({ slug: "lesson-" + i }));
+let deck = [];
+let last = "";
+const firstPass = [];
+for (let i = 0; i < pool.length; i += 1) {
+  const draw = rounds.drawLessons(deck, pool, 1, Math.random, last);
+  if (draw.lessons.length !== 1) process.exit(4);
+  firstPass.push(draw.lessons[0].slug);
+  last = draw.lessons[0].slug;
+  deck = draw.deck;
+}
+if (new Set(firstPass).size !== pool.length) process.exit(5);
+const extra = rounds.drawLessons(deck, pool, 1, Math.random, last);
+if (extra.lessons.length !== 1) process.exit(6);
+if (!pool.some((lesson) => lesson.slug === extra.lessons[0].slug)) process.exit(7);
+if (extra.lessons[0].slug === last) process.exit(8);
+
+deck = [];
+last = "";
+for (let i = 0; i < 20; i += 1) {
+  const draw = rounds.drawLessons(deck, pool, 2, Math.random, last);
+  if (draw.lessons.length !== 2) process.exit(9);
+  if (draw.lessons[0].slug === draw.lessons[1].slug) process.exit(10);
+  last = draw.lessons[1].slug;
+  deck = draw.deck;
+}
+
+const only = [{ slug: "solo" }];
+const short = rounds.drawLessons([], only, 2, Math.random, "");
+if (short.lessons.length !== 1) process.exit(11);
+const again = rounds.drawLessons(short.deck, only, 1, Math.random, "solo");
+if (again.lessons.length !== 1 || again.lessons[0].slug !== "solo") process.exit(12);
+
+const forced = rounds.drawLessons([], [{ slug: "a" }, { slug: "b" }, { slug: "c" }], 1, () => 0, "a");
+if (forced.lessons.length !== 1 || forced.lessons[0].slug === "a") process.exit(13);
 console.log("ok");
 """
     result = subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True, check=False)
@@ -402,6 +474,7 @@ def test_new_pairs_code_makes_no_outbound_calls():
         owl,
         route,
         (ROOT / "static" / "pairs.js").read_text(encoding="utf-8"),
+        (ROOT / "static" / "pairs-rounds.js").read_text(encoding="utf-8"),
         (ROOT / "static" / "pairs.css").read_text(encoding="utf-8"),
         TEMPLATE_PATH.read_text(encoding="utf-8"),
     ))
