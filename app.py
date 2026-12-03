@@ -1169,7 +1169,8 @@ _SITEMAP_SKIP = frozenset({
     # No question redirects home. ?q= is a private custom lesson, not a public page.
     "/lesson",
 })
-_SITEMAP_SKIP_PREFIXES = ("/admin", "/api", "/debug", "/stripe")
+# /play is the game. The whole prefix stays out of the public sitemap.
+_SITEMAP_SKIP_PREFIXES = ("/admin", "/api", "/debug", "/stripe", "/play")
 _SITEMAP_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -1178,7 +1179,8 @@ def public_sitemap_paths() -> list[str]:
 
     Health checks, robots, the favicon, and this sitemap are not documents.
     /lesson is skipped: with no question it redirects home, and with ?q= it is
-    a private custom lesson. Parameterized routes are omitted here; active
+    a private custom lesson. /play is a gated game, not a public page.
+    Parameterized routes are omitted here; active
     library lessons are added from the catalog.
     """
     found = []
@@ -1230,11 +1232,27 @@ def privacy():
                            free_window_hours=askers.free_window_hours())
 
 
+_WAY_HOME_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "way-home.json")
+
+
+def _way_home_json() -> str:
+    """Kid-facing Way Home copy. Escaped so it can sit inside a script tag."""
+    with open(_WAY_HOME_PATH, encoding="utf-8") as handle:
+        return handle.read().replace("<", "\\u003c")
+
+
+@app.get("/play/way-home")
+def play_way_home():
+    """Hoot's Way Home, Level 1. The site-password gate is not exempted."""
+    return render_template("play_way_home.html", game_json=_way_home_json())
+
+
 @app.get("/robots.txt")
 def robots():
     if _site_gate_enabled():
         return Response("User-agent: *\nDisallow: /\n", mimetype="text/plain")
     return Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /debug\n"
+                    "Disallow: /play\n"
                     "Sitemap: " + public_base_url() + "/sitemap.xml\n",
                     mimetype="text/plain")
 

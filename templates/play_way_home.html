@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>The Fall — Pip’s way home</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='play/way-home/way-home.css') }}">
+</head>
+<body>
+  <div class="game" data-level="1">
+    <header class="topbar">
+      <div class="titles">
+        <p class="game-title">Pip’s way home</p>
+        <h1 id="level-name">The Fall</h1>
+      </div>
+      <div class="controls">
+        <button type="button" id="mute" aria-pressed="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/>
+            <path class="sound-waves" d="M16 9c1.2 1 1.2 5 0 6M18.5 7c2 2 2 8 0 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span class="btn-label">Mute</span>
+        </button>
+        <button type="button" id="stop-voice">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>
+          </svg>
+          <span class="btn-label">Stop voice</span>
+        </button>
+        <div id="badge-slot" class="badge-slot" role="img" aria-label="No badge yet"></div>
+      </div>
+    </header>
+
+    <main class="stage" id="stage" data-scene="dark">
+      <div class="sky" aria-hidden="true">
+        <div class="moon"></div>
+        <span class="star" style="top: 12%; left: 14%;"></span>
+        <span class="star" style="top: 22%; left: 28%;"></span>
+        <span class="star" style="top: 10%; left: 46%;"></span>
+        <span class="star" style="top: 18%; left: 62%;"></span>
+        <span class="star" style="top: 8%; left: 78%;"></span>
+        <div class="hill"></div>
+        <div class="tree tree-a"></div>
+        <div class="tree tree-b"></div>
+        <div class="tree tree-c"></div>
+        <div class="tree tree-d"></div>
+        <div class="tree tree-e"></div>
+      </div>
+      <div class="veil" id="veil" aria-hidden="true"></div>
+
+      <div class="play">
+        <button type="button" id="pip" class="pip" aria-label="Pip. Tap to open Pip's eyes.">
+          <svg viewBox="0 0 200 220" aria-hidden="true">
+            <polygon points="48,62 68,18 86,66" fill="#c4844a" stroke="#3a2412" stroke-width="5" stroke-linejoin="round"/>
+            <polygon points="114,66 132,18 152,62" fill="#c4844a" stroke="#3a2412" stroke-width="5" stroke-linejoin="round"/>
+            <ellipse cx="46" cy="128" rx="22" ry="36" fill="#a86b32" stroke="#3a2412" stroke-width="5"/>
+            <ellipse cx="154" cy="128" rx="22" ry="36" fill="#a86b32" stroke="#3a2412" stroke-width="5"/>
+            <ellipse cx="100" cy="118" rx="62" ry="70" fill="#d3924f" stroke="#3a2412" stroke-width="5"/>
+            <ellipse cx="100" cy="132" rx="38" ry="44" fill="#f6ddb8" stroke="#3a2412" stroke-width="4"/>
+            <g class="eyes-shut">
+              <path d="M58 104 Q78 86 98 104" fill="none" stroke="#3a2412" stroke-width="6" stroke-linecap="round"/>
+              <path d="M102 104 Q122 86 142 104" fill="none" stroke="#3a2412" stroke-width="6" stroke-linecap="round"/>
+            </g>
+            <g class="eyes-open">
+              <circle cx="78" cy="102" r="22" fill="#fffaf2" stroke="#3a2412" stroke-width="5"/>
+              <circle cx="122" cy="102" r="22" fill="#fffaf2" stroke="#3a2412" stroke-width="5"/>
+              <circle cx="78" cy="104" r="11" fill="#f0a202"/>
+              <circle cx="122" cy="104" r="11" fill="#f0a202"/>
+              <circle cx="78" cy="104" r="5.5" fill="#1a1208"/>
+              <circle cx="122" cy="104" r="5.5" fill="#1a1208"/>
+            </g>
+            <polygon points="100,118 90,132 110,132" fill="#e8a23a" stroke="#3a2412" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M78 184 l-12 16 M78 184 l0 18 M78 184 l12 16" fill="none" stroke="#e8a23a" stroke-width="4" stroke-linecap="round"/>
+            <path d="M122 184 l-12 16 M122 184 l0 18 M122 184 l12 16" fill="none" stroke="#e8a23a" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+          <span class="branch" aria-hidden="true"></span>
+          <span class="pip-name">Pip</span>
+        </button>
+        <div id="paths" class="paths" hidden></div>
+      </div>
+
+      <div id="reward" class="reward" hidden>
+        <div class="medal-wrap">
+          <div class="medal" aria-hidden="true">
+            <svg viewBox="0 0 80 120">
+              <path d="M40 8 C58 32 62 58 40 112 C18 58 22 32 40 8 Z" fill="#f6c445" stroke="#8a5a10" stroke-width="4"/>
+              <path d="M40 18 L40 108" stroke="#fff6d2" stroke-width="3" stroke-linecap="round"/>
+              <path d="M40 34 L24 46 M40 50 L22 64 M40 66 L24 78 M40 82 L26 92" fill="none" stroke="#8a5a10" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M40 34 L56 46 M40 50 L58 64 M40 66 L56 78 M40 82 L54 92" fill="none" stroke="#8a5a10" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <p id="medal-name" class="medal-name"></p>
+        </div>
+      </div>
+    </main>
+
+    <div class="caption-bar" id="caption-bar" data-tone="start" role="status">
+      <p id="caption"></p>
+      <p id="fact" class="fact" hidden></p>
+    </div>
+  </div>
+  <noscript>
+    <p class="noscript">The words for this game show on the page. Turn on JavaScript to play.</p>
+  </noscript>
+  <script id="way-home-data" type="application/json">{{ game_json | safe }}</script>
+  <script src="{{ url_for('static', filename='play/way-home/way-home.js') }}"></script>
+</body>
+</html>
