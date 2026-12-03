@@ -151,6 +151,67 @@ def test_wrong_path_line_captions_and_no_kokoro(monkeypatch):
     assert "focus-visible" in css
 
 
+def _css_block(css, header):
+    """Return the body of the at-rule or rule that starts with header."""
+    start = css.index(header) + len(header)
+    depth = 0
+    body_start = None
+    for index, char in enumerate(css[start:], start):
+        if char == "{":
+            if depth == 0:
+                body_start = index + 1
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return css[body_start:index]
+    raise AssertionError(header)
+
+
+def _font_px(block, selector):
+    sizes = []
+    cursor = 0
+    while True:
+        brace = block.find("{", cursor)
+        if brace == -1:
+            break
+        end = block.find("}", brace)
+        assert end != -1
+        name = " ".join(block[cursor:brace].split())
+        body = block[brace + 1:end]
+        if name == selector:
+            match = re.search(r"font-size:\s*(\d+(?:\.\d+)?)px", body)
+            assert match, selector + " has no px font-size"
+            sizes.append(float(match.group(1)))
+        cursor = end + 1
+    assert sizes, selector + " is missing"
+    return sizes[-1]
+
+
+def test_kid_facing_text_meets_the_size_minimums():
+    css = (ROOT / "static/play/way-home/way-home.css").read_text(encoding="utf-8")
+    base = css.split("@media", 1)[0]
+    phone = _css_block(css, "@media (max-width: 420px)")
+    titles = {".game-title": (26, 30), "h1": (26, 30)}
+    at_least = {
+        "#caption": 28,
+        ".fact": 24,
+        ".path": 24,
+        ".medal-name": 24,
+        ".pip-name": 24,
+        ".controls button": 24,
+    }
+    for block in (base, phone):
+        for selector, (low, high) in titles.items():
+            size = _font_px(block, selector)
+            assert low <= size <= high
+        for selector, low in at_least.items():
+            assert _font_px(block, selector) >= low
+        for declaration in re.findall(r"font-size:\s*[^;]+", block):
+            assert declaration.strip().endswith("px")
+            assert "rem" not in declaration
+
+
 def test_way_home_route_is_not_exempt_from_the_gate():
     source = (ROOT / "app.py").read_text(encoding="utf-8")
     gate = source[source.index("def _require_site_password"):source.index("app.before_request")]
