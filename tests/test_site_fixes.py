@@ -121,6 +121,53 @@ def test_homepage_has_one_h1_and_the_exact_tags(site, monkeypatch):
     assert ".cine-hero h1" not in css
 
 
+EXACT_HOME_DESCRIPTION = (
+    "Illustrated, narrated how-it-works lessons. The lesson library is free to watch, "
+    "and you can ask up to 3 new questions free. Subscriptions aren't open yet."
+)
+EXACT_WAITLIST_MESSAGE = (
+    "You've used your free new questions for now. The lesson library is still free to watch, "
+    "and subscriptions with more new lessons are coming soon."
+)
+
+
+def test_home_description_and_waitlist_message_are_exact(site):
+    app_module, _client = site
+    assert HOME_DESCRIPTION == EXACT_HOME_DESCRIPTION
+    assert app_module.WAITLIST_MESSAGE.format(free=3) == EXACT_WAITLIST_MESSAGE
+
+
+def test_public_pages_do_not_count_a_thirty_lesson_library(site):
+    _app, client = site
+    forbidden = ("30-lesson", "30 lessons")
+    pages = ["/", "/explore", "/privacy", "/terms", "/explore/what-is-a-dosa"]
+    for path in pages:
+        page = client.get(path).get_data(as_text=True)
+        for phrase in forbidden:
+            assert phrase not in page, path
+        tags = re.findall(
+            r'<meta\b[^>]*(?:name="description"|property="og:description"|name="twitter:description")[^>]*>',
+            page,
+            flags=re.I,
+        )
+        visible = unescape("\n".join(tags))
+        for phrase in forbidden:
+            assert phrase not in visible, path
+    home = client.get("/").get_data(as_text=True)
+    assert f'<meta name="description" content="{EXACT_HOME_DESCRIPTION}">' in home
+    assert f'<meta property="og:description" content="{EXACT_HOME_DESCRIPTION}">' in home
+    assert f'<meta name="twitter:description" content="{EXACT_HOME_DESCRIPTION}">' in home
+    for folder in ("templates", "static"):
+        for path in (ROOT / folder).rglob("*"):
+            if path.is_file() and path.suffix in {".html", ".js", ".css"}:
+                text = path.read_text(encoding="utf-8")
+                for phrase in forbidden:
+                    assert phrase not in text, path
+    copy = (ROOT / "lesson_platform" / "site_copy.py").read_text(encoding="utf-8")
+    for phrase in forbidden:
+        assert phrase not in copy
+
+
 def test_homepage_keeps_one_product_h1_when_no_lesson_is_live(site, monkeypatch):
     app_module, client = site
     monkeypatch.setattr(app_module.library, "list_published_cards", lambda: [])

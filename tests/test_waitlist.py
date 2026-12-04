@@ -1,6 +1,7 @@
 """3 free lessons, then a subscription waitlist question; saved copies and repeats stay free."""
 
 import importlib
+from pathlib import Path
 
 import pytest
 from flask import g, render_template
@@ -115,7 +116,11 @@ def test_two_more_lessons_after_review_and_the_question_comes_back(site):
     assert body["waitlist_choice"] is None  # Cleared, so the lesson page asks again.
     assert ask(site, "Lesson 5?").get_json()["free_left"] == 0
     blocked = ask(site, "Lesson 6?").get_json()
-    assert blocked["code"] == "waitlist" and "5 free lessons" in blocked["error"]
+    assert blocked["code"] == "waitlist"
+    assert blocked["error"] == (
+        "You've used your free new questions for now. The lesson library is still free to watch, "
+        "and subscriptions with more new lessons are coming soon."
+    )
 
 
 def test_grant_needs_an_existing_email(site):
@@ -145,6 +150,117 @@ def test_limit_screen_has_the_ask_for_more_button(site, monkeypatch):
     monkeypatch.setattr(app_module.library, "list_published_cards", lambda: [])
     page = site.get("/").data
     assert b'id="moreBtn"' in page and b"Ask for 2 more free lessons" in page
+
+
+WAITLIST_COPY = (
+    "Want more new lessons? Join the waitlist.",
+    "A note for grown-ups: subscriptions aren't open yet, so nothing is charged and no card is needed. "
+    "We're planning a subscription with more new lessons for about $4.99 a month (details and price may change). "
+    "Tell us which sounds like you, and we'll keep you posted.",
+    "I want more new lessons for about $4.99 a month. Add me to the waitlist.",
+    "I am just trying it out and may not come back.",
+    "I like it, but $4.99 a month is more than I would pay.",
+    "Join the waitlist (no payment)",
+    "We'll only email this parent address about the waitlist or a subscription, never general marketing. "
+    "To be removed, email Asklilowl@gmail.com or use the unsubscribe link in any email.",
+    "We'll email you when subscriptions open.",
+)
+OLD_SUBSCRIBE_TEXT = "Subscribe for $4.99"
+
+
+def test_new_waitlist_copy_renders_and_old_subscribe_text_is_gone(site, monkeypatch):
+    app_module = importlib.import_module("app")
+    monkeypatch.setattr(app_module.library, "list_published_cards", lambda: [])
+    page = site.get("/").get_data(as_text=True)
+    script_response = site.get("/static/waitlist.js")
+    assert script_response.status_code == 200
+    script = script_response.get_data(as_text=True)
+    rendered = page + "\n" + script
+    for text in WAITLIST_COPY:
+        assert text in rendered
+    assert "Join the waitlist (no payment)" in page
+    assert OLD_SUBSCRIBE_TEXT not in page
+    assert OLD_SUBSCRIBE_TEXT not in script
+    assert "{ id: 'subscribe', label: 'I want more new lessons for about $4.99 a month. Add me to the waitlist.' }" in script
+    assert "{ id: 'browsing', label: 'I am just trying it out and may not come back.' }" in script
+    assert "{ id: 'price', label: 'I like it, but $4.99 a month is more than I would pay.' }" in script
+    with app_module.app.test_request_context("/"):
+        lesson = render_template("lesson.html", question="Why?", lesson={"title": "T", "slides": [
+            {"title": "S", "explanation": "E", "fun_fact": "F", "narration": "N", "image_data_url": "data:image/png;base64,aA=="}]})
+    assert "waitlist.js" in lesson and OLD_SUBSCRIBE_TEXT not in lesson
+    root = Path(__file__).resolve().parents[1]
+    for folder in ("templates", "static"):
+        for path in (root / folder).rglob("*"):
+            if path.is_file() and path.suffix in {".html", ".js", ".css"}:
+                assert OLD_SUBSCRIBE_TEXT not in path.read_text(encoding="utf-8"), path
+
+
+WAITLIST_HEADLINE = (
+    "You've used your free new questions for now. The lesson library is still free to watch, "
+    "and subscriptions with more new lessons are coming soon."
+)
+SUBSCRIPTION_REQUIRED_MESSAGE = (
+    "You've used your free new questions for now. The lesson library is still free to watch. "
+    "Subscriptions aren't open yet, but a grown-up can join the waitlist without paying."
+)
+
+
+def test_cap_returns_the_waitlist_headline(site):
+    for n in range(3):
+        assert ask(site, f"Cap {n}?").status_code == 200
+    blocked = ask(site, "Cap 4?")
+    assert blocked.status_code == 402
+    body = blocked.get_json()
+    assert body["code"] == "waitlist"
+    assert body["error"] == WAITLIST_HEADLINE
+
+
+def test_subscription_required_keeps_its_code_and_uses_the_new_message(site, monkeypatch):
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_example")
+    monkeypatch.setenv("STRIPE_PRICE_ID", "price_monthly")
+    monkeypatch.setattr(askers, "WAITLIST_INSTEAD_OF_TRIAL", False)
+    import time
+    askers._memory_trial["mum@example.com"] = time.time() - (askers.TRIAL_DAYS + 1) * 86400
+    for n in range(3):
+        assert ask(site, f"Paid cap {n}?").status_code == 200
+    blocked = ask(site, "Paid cap 4?")
+    assert blocked.status_code == 402
+    body = blocked.get_json()
+    assert body["code"] == "subscription_required"
+    assert body["error"] == SUBSCRIPTION_REQUIRED_MESSAGE
+
+
+def test_old_free_lesson_headlines_are_gone_from_templates_and_static():
+    root = Path(__file__).resolve().parents[1]
+    gone = ("That's your 3 free lessons", "Subscriptions with unlimited lessons")
+    files = list((root / "templates").rglob("*.html")) + list((root / "static").rglob("*.js"))
+    files += list((root / "static").rglob("*.css"))
+    assert files
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        for phrase in gone:
+            assert phrase not in text, path
+
+
+def test_subscribe_button_handler_does_not_open_checkout():
+    """The button only opens the waitlist. Server billing code is out of this check."""
+    root = Path(__file__).resolve().parents[1]
+    forbidden = ("/api/subscribe", "checkout", "Opening secure checkout")
+    client_files = list((root / "templates").rglob("*.html")) + list((root / "static").rglob("*.js"))
+    assert client_files
+    for path in client_files:
+        text = path.read_text(encoding="utf-8")
+        for needle in forbidden:
+            assert needle not in text, path
+    index = (root / "templates" / "index.html").read_text(encoding="utf-8")
+    handler = index.split("subscribeBtn.addEventListener('click'", 1)[1].split("let activeAbort", 1)[0]
+    waitlist = (root / "static" / "waitlist.js").read_text(encoding="utf-8")
+    for needle in forbidden:
+        assert needle not in handler
+        assert needle not in waitlist
+    assert "Waitlist.render" in handler
+    assert "askerEmail" in handler
+    assert ".waitlist-choice" in handler
 
 
 def test_question_box_has_a_minus_button_to_close_it(site, monkeypatch):
