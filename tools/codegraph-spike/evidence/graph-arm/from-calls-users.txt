@@ -1,0 +1,38 @@
+**`get_lesson_from_calls`** (function) — defined at `lesson_platform/db.py:555`; nothing in the index refers to it.
+
+**`lesson_platform/db.py`** — `get_lesson_from_calls`, lines 555-580
+
+```python
+555	def get_lesson_from_calls(question: str) -> dict[str, Any] | None:
+556	    """Return the most recent successfully-generated lesson for this question from api_calls."""
+557	    conn = _direct_connect()
+558	    if conn is None:
+559	        return None
+560	    try:
+561	        with conn, conn.cursor() as cur:
+562	            cur.execute(
+563	                """
+564	                SELECT lesson FROM api_calls
+565	                WHERE question = %s AND lesson IS NOT NULL AND success = true
+566	                ORDER BY created_at DESC
+567	                LIMIT 1
+568	                """,
+569	                (question[:500],),
+570	            )
+571	            row = cur.fetchone()
+572	            return row[0] if row else None
+573	    except Exception:
+574	        logger.exception("get_lesson_from_calls failed — skipping")
+575	        return None
+576	    finally:
+577	        try:
+578	            conn.close()
+579	        except Exception:
+580	            pass
+```
+
+**Imported or re-exported in** `app.py:57`, `lesson_platform/__init__.py:22`
+
+**Calls** `_direct_connect` (`lesson_platform/db.py:95`)
+
+> The index holds no reference to `get_lesson_from_calls` anywhere in the code.

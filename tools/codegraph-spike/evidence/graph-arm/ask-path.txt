@@ -1,0 +1,381 @@
+**Flow (call path among the symbols you queried)**
+
+1. lesson (app.py:1430)
+   ↓ calls (when question && !(len(question) > 200) && !blocked && request.method == "GET")
+2. _lookup_only (app.py:1401)
+   ↓ calls (when recent is None && db_enabled)
+3. get_cached_lesson (lesson_platform/db.py:479)
+   ↓ calls
+4. question_hash (lesson_platform/db.py:475)
+   ↓ calls
+5. _normalize_question (lesson_platform/db.py:468)
+
+> Full source for these symbols is below — the call flow among them, followed by their bodies.
+**Exploration: how a library question is matched to a cached lesson and where duplicate lessons can be generated: _normalize_question question_hash get_cached_lesson _do_save_cached_lesson save_cached_lesson get_lesson_from_calls _recent_key _recent_get _track_lesson _lookup_only _question_is_saved**
+
+Found 66 symbols across 4 files.
+
+**Blast radius — what depends on these (update/verify before editing)**
+
+- `get_cached_lesson` (lesson_platform/db.py:479) — 4 callers in `app.py`, `lesson_platform/__init__.py`; tested via callers: `tests/test_hourly_network_limit.py`, `tests/test_billing.py` +15
+- `save_cached_lesson` (lesson_platform/db.py:691) — 5 callers in `app.py`, `lesson_platform/__init__.py`; tested via callers: `tests/test_hourly_network_limit.py`, `tests/test_billing.py` +15
+- `_do_save_cached_lesson` (lesson_platform/db.py:612) — 1 caller in `lesson_platform/db.py`; tested via callers: `tests/test_hourly_network_limit.py`, `tests/test_billing.py` +15
+- `pin_cached_lesson` (lesson_platform/db.py:548) — 3 callers in `app.py`, `lesson_platform/__init__.py`; tested via callers: `tests/test_billing.py`, `tests/test_blocked_questions.py` +15
+
+**Source Code**
+
+> The code below is the **verbatim, current on-disk source** of these files — re-read from disk on this call and line-numbered, byte-for-byte identical to what the Read tool returns. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.
+
+**`lesson_platform/db.py`** — _direct_connect(calls), _record_write_success(calls), _record_write_failure(calls), _bg(calls), _CONNECT_TIMEOUT_S(variable), +37 more
+
+```python
+383	
+384	
+385	def _do_record_api_call(params: tuple) -> None:
+386	    conn = _direct_connect()
+387	    if conn is None:
+388	        return
+389	    try:
+
+... (gap) ...
+
+398	                """,
+399	                params,
+400	            )
+401	        _record_write_success("record_api_call")
+402	    except Exception as exc:
+403	        logger.exception("Failed to record api_call")
+404	        _record_write_failure("record_api_call", exc)
+405	    finally:
+406	        try:
+407	            conn.close()
+
+... (gap: record_api_call (lesson_platform/db.py:412)) ...
+
+462	        (user_agent or "")[:500] or None,
+463	        Jsonb(lesson_slim) if lesson_slim is not None else None,
+464	    )
+465	    _bg(_do_record_api_call, params)
+466	
+467	
+468	def _normalize_question(q: str) -> str:
+469	    q = q.lower().strip()
+470	    q = re.sub(r"[^\w\s]", "", q)
+471	    q = re.sub(r"\s+", " ", q)
+472	    return q
+473	
+474	
+475	def question_hash(question: str) -> str:
+476	    return hashlib.sha256(_normalize_question(question).encode("utf-8")).hexdigest()
+477	
+478	
+479	def get_cached_lesson(question: str, ttl_days: int = 30) -> dict[str, Any] | None:
+480	    """Return cached lesson if it exists and hasn't expired.
+481	
+482	    Pinned lessons (thumbs-up feedback) ignore TTL and never expire.
+483	    ttl_days=0 disables expiry entirely.
+484	    """
+485	    qhash = question_hash(question)
+486	    conn = _direct_connect()
+487	    if conn is None:
+488	        return None
+489	    try:
+490	        with conn, conn.cursor() as cur:
+491	            if ttl_days > 0:
+492	                cur.execute(
+493	                    """
+494	                    SELECT lesson FROM cached_lessons
+495	                    WHERE question_hash = %s
+496	                      AND (pinned = true OR created_at > NOW() - INTERVAL '1 day' * %s)
+497	                    """,
+498	                    (qhash, ttl_days),
+499	                )
+500	            else:
+501	                cur.execute(
+502	                    "SELECT lesson FROM cached_lessons WHERE question_hash = %s",
+503	                    (qhash,),
+504	                )
+505	            row = cur.fetchone()
+506	            if row is None:
+507	                return None
+508	            cur.execute(
+509	                """
+510	                UPDATE cached_lessons
+511	                SET hit_count = hit_count + 1, last_hit_at = NOW()
+512	                WHERE question_hash = %s
+513	                """,
+514	                (qhash,),
+515	            )
+516	            return row[0]
+517	    except Exception:
+518	        logger.exception("Cache read failed — skipping")
+519	        return None
+520	    finally:
+521	        try:
+522	            conn.close()
+523	        except Exception:
+524	            pass
+525	
+526	
+527	def _do_pin_cached_lesson(qhash: str) -> None:
+528	    conn = _direct_connect()
+529	    if conn is None:
+530	        return
+531	    try:
+532	        with conn, conn.cursor() as cur:
+533	            cur.execute(
+534	                "UPDATE cached_lessons SET pinned = true WHERE question_hash = %s",
+535	                (qhash,),
+536	            )
+537	        _record_write_success("pin_cached_lesson")
+538	    except Exception as exc:
+539	        logger.exception("Pin cached lesson failed — skipping")
+540	        _record_write_failure("pin_cached_lesson", exc)
+541	    finally:
+542	        try:
+543	            conn.close()
+544	        except Exception:
+545	            pass
+546	
+547	
+548	def pin_cached_lesson(question: str) -> None:
+549	    """Mark a cached lesson as pinned (thumbs-up). Fire-and-forget."""
+550	    if _pool is None:
+551	        return
+552	    _bg(_do_pin_cached_lesson, question_hash(question))
+553	
+554	
+555	def get_lesson_from_calls(question: str) -> dict[str, Any] | None:
+556	    """Return the most recent successfully-generated lesson for this question from api_calls."""
+557	    conn = _direct_connect()
+558	    if conn is None:
+559	        return None
+560	    try:
+561	        with conn, conn.cursor() as cur:
+562	            cur.execute(
+563	                """
+564	                SELECT lesson FROM api_calls
+565	                WHERE question = %s AND lesson IS NOT NULL AND success = true
+566	                ORDER BY created_at DESC
+567	                LIMIT 1
+568	                """,
+569	                (question[:500],),
+570	            )
+571	            row = cur.fetchone()
+572	            return row[0] if row else None
+573	    except Exception:
+574	        logger.exception("get_lesson_from_calls failed — skipping")
+575	        return None
+576	    finally:
+577	        try:
+578	            conn.close()
+579	        except Exception:
+580	            pass
+581	
+582	
+583	def _do_delete_cached_lesson(qhash: str, label: str) -> None:
+
+... (gap) ...
+
+602	            pass
+603	
+604	
+605	def delete_cached_lesson(question: str) -> None:
+606	    """Remove a cached lesson so it will be regenerated on next request. Fire-and-forget."""
+607	    if _pool is None:
+608	        return
+609	    _bg(_do_delete_cached_lesson, question_hash(question), question[:80])
+610	
+611	
+612	def _do_save_cached_lesson(qhash: str, question: str, lesson: dict[str, Any]) -> None:
+613	    lesson_slim = lesson
+614	    conn = _direct_connect()
+615	    if conn is None:
+616	        return
+617	    try:
+618	        with conn, conn.cursor() as cur:
+619	            cur.execute(
+620	                """
+621	                INSERT INTO cached_lessons (question_hash, question, lesson)
+622	                VALUES (%s, %s, %s)
+623	                ON CONFLICT (question_hash) DO UPDATE
+624	                  SET lesson = EXCLUDED.lesson
+625	                """,
+626	                (qhash, question, Jsonb(lesson_slim)),
+627	            )
+628	        _record_write_success("save_cached_lesson")
+629	    except Exception as exc:
+630	        logger.exception("Cache write failed — skipping")
+631	        _record_write_failure("save_cached_lesson", exc)
+632	    finally:
+633	        try:
+634	            conn.close()
+635	        except Exception:
+636	            pass
+637	
+638	
+639	def cached_lesson_exists(question: str) -> bool:
+640	    """Cheap check: is there already a saved lesson for this question? False when unsure."""
+641	    if _pool is None:
+642	        return False
+643	    try:
+644	        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+645	            cur.execute("SELECT 1 FROM cached_lessons WHERE question_hash = %s", (question_hash(question),))
+646	            return cur.fetchone() is not None
+647	    except Exception:
+648	        logger.exception("Saved-lesson check failed")
+649	        return False
+650	
+651	
+652	def get_saved_tts(text_hash: str) -> bytes | None:
+
+... (gap) ...
+
+664	
+665	
+666	def _do_save_tts(text_hash: str, audio: bytes) -> None:
+667	    conn = _direct_connect()
+668	    if conn is None:
+669	        return
+670	    try:
+671	        with conn, conn.cursor() as cur:
+672	            cur.execute("INSERT INTO tts_audio (text_hash, audio) VALUES (%s, %s) ON CONFLICT (text_hash) DO NOTHING",
+673	                        (text_hash, audio))
+674	        _record_write_success("save_tts")
+675	    except Exception as exc:
+676	        logger.exception("Saving voice failed — skipping")
+677	        _record_write_failure("save_tts", exc)
+678	    finally:
+679	        try:
+680	            conn.close()
+
+... (gap) ...
+
+685	def save_tts(text_hash: str, audio: bytes) -> None:
+686	    if _pool is None:
+687	        return
+688	    _bg(_do_save_tts, text_hash, audio)
+689	
+690	
+691	def save_cached_lesson(question: str, lesson: dict[str, Any]) -> None:
+692	    """Insert a lesson into the cache. Fire-and-forget so the request thread is not delayed."""
+693	    if _pool is None:
+694	        return
+695	    _bg(_do_save_cached_lesson, question_hash(question), question[:500], lesson)
+696	
+697	
+698	def create_share_link(question: str, slug: str, lesson: dict[str, Any] | None = None) -> bool:
+```
+
+**`app.py`** — calls(calls), _log_refused(calls), _client_context(calls), _track_lesson(calls), _lesson_ip_hash(calls), +58 more
+
+```python
+1427	
+1428	
+1429	@app.route("/lesson", methods=["GET", "POST"])
+1430	def lesson():
+1431	    if request.method == "GET":
+1432	        question = request.args.get("q", "").strip()
+1433	    else:
+1434	        question = request.form.get("question", "").strip()
+1435	    if not question:
+1436	        return redirect(url_for("home"))
+1437	    if len(question) > 200:
+1438	        _log_refused("/lesson", question, "too long")
+1439	        return render_template("error.html", question=question[:200],
+1440	                               error="Your question is a bit too long — try a shorter version!"), 400
+1441	
+1442	    blocked = check_question(question)
+1443	    if blocked:
+1444	        _log_refused("/lesson", question, refusal_reason(blocked))
+1445	        return render_template("error.html", question=question, error=blocked), 400
+1446	
+1447	    ctx = _client_context()
+1448	
+1449	    # GET = navigation (Back, refresh, share link). NEVER regenerate here.
+1450	    # If the lesson isn't cached, send the user back to the home screen with
+1451	    # the question pre-filled so they have to explicitly click Ask.
+1452	    if request.method == "GET":
+1453	        cached = _lookup_only(question, ctx)
+1454	        if cached is None:
+1455	            logger.info("GET /lesson cache miss — redirecting to home: %s", question[:80])
+1456	            return redirect(url_for("home", q=question))
+1457	        resp = app.make_response(render_template("lesson.html", question=question, lesson=cached))
+1458	        # Browser-cache the rendered page for 10 minutes so a Refresh hits the
+1459	        # browser cache and never reaches our server.
+1460	        resp.headers["Cache-Control"] = "private, max-age=600"
+1461	        return resp
+1462	
+1463	    # POST = explicit form submission (no-JS fallback). Generate if needed.
+1464	    if verification.required():
+1465	        return render_template("error.html", question=question,
+1466	                               error="Please turn on JavaScript so we can confirm the grown-up's email."), 400
+1467	    email, allowance, refusal = _asker_gate(request.form.get("email"), question, request.form.get("parent_consent"))
+1468	    if refusal is not None:
+1469	        return render_template("error.html", question=question, error=refusal[1]), refusal[2]
+1470	    data, err = _track_lesson("/lesson", question, ctx)
+1471	    if err is not None:
+1472	        if err == RATE_LIMIT_ERROR:
+1473	            friendly = "Too many questions. Please try again later."
+1474	            return render_template("error.html", question=question, error=friendly), 429
+1475	        return render_template("error.html", question=question, error=err), 500
+1476	    askers.record_question(email, question, generated=bool(getattr(g, "lesson_generated", False)),
+1477	                           ip_hash=None if allowance and allowance.get("subscribed") else _lesson_ip_hash())
+1478	    resp = app.make_response(render_template("lesson.html", question=question, lesson=data))
+1479	    resp.headers["Cache-Control"] = "private, max-age=600"
+1480	    return resp
+1481	
+1482	
+1483	@app.route("/api/lesson", methods=["POST"])
+```
+
+**`lesson_platform/library.py`** — question_hash(calls), _connect(calls), _connect(function), _direct_connect(calls), _insert_publication(calls), +4 more
+
+```python
+143	    return {"slug": slug, "active": False, "thumbnail_mime": prepared.thumbnail_mime}
+144	
+145	
+146	def stage_cached_lesson(question: str, slug: str, title: str, summary: str,
+147	                        category: str, sort_order: int = 0,
+148	                        featured_rank: int | None = None,
+149	                        cover_slide_index: int = 0) -> dict:
+150	    """Copy a fully illustrated cache entry into a private, stable draft."""
+151	    _validate_metadata(question, slug, title, summary, category, sort_order, featured_rank)
+152	    qhash = db.question_hash(question)
+153	    with _connect() as conn, conn.transaction(), conn.cursor() as cur:
+154	        cur.execute("SELECT lesson FROM cached_lessons WHERE question_hash = %s", (qhash,))
+155	        row = cur.fetchone()
+156	        if row is None:
+157	            raise ValueError("Cached lesson was not found")
+158	        prepared = prepare_publication(row[0], cover_slide_index=cover_slide_index)
+159	        return _insert_publication(cur, prepared, question, slug, title, summary,
+160	                                   category, sort_order, featured_rank, cover_slide_index)
+161	
+162	
+```
+
+**`lesson_platform/askers.py`** — allowance(function), calls(calls), question_hash(calls), instantiates(instantiates), record_question(function), +3 more
+
+```python
+67	_PROCESS_IP_SECRET = secrets.token_bytes(32)
+68	
+69	
+70	def _ip_hmac_key() -> bytes:
+71	    secret = os.getenv("FLASK_SECRET_KEY", "").strip()
+72	    if secret and secret != "dev-secret-key":
+73	        return secret.encode("utf-8")
+74	    return _PROCESS_IP_SECRET
+75	
+76	
+77	def ip_hash(ip: str | None) -> str | None:
+78	    """One-way code for a client IP. The address cannot be read back from it."""
+79	    if not ip:
+80	        return None
+81	    return hmac.new(_ip_hmac_key(), b"free-lesson-ip|" + ip.encode("utf-8"), hashlib.sha256).hexdigest()
+82	
+83	
+84	# The hourly lesson count reads api_calls.ip_hash for the past hour. A purge
+```
+
+
+> Some file sections were trimmed for size. Elided symbols are named inside gap markers as `name (file:line)` and preferred in the file header — run another `codegraph_explore` with those exact names for their source.
