@@ -98,6 +98,10 @@ The graph result lists 22 reference sites and does not include `_normalize_quest
 
 Not the recorded before arm. If the file arm had Read all of `app.py`, `db.py`, `library.py`, `library_import.py`, and `tests/test_db_caches.py` once each, plus the same grep: 6 tool calls, 0 re-reads, input 48,628, output 611, total 49,239, retrieval 48,588, estimated cost $0.155049. Against that, the 4 explore calls are about 76% fewer tokens. The win depends on the file arm reading whole files. A ranged read of this small flow does not.
 
+## Caching, compaction, routing
+
+Offline estimates for those three, plus this graph arm, are in `TOKEN_REDUCTION.md`. They reuse the 8,240 and 11,799 token transcripts. No model API is called. Recompute with `estimate_reduction.py`.
+
 ## Tests
 
 `python -m pytest -q -p no:cacheprovider --tb=line` with `DATABASE_URL` and `TEST_DATABASE_URL` unset: **10 failed, 579 passed, 16 warnings, 57 errors** in 49s. Errors and failures are missing editorial sources (`docs/editorial/first-15-lesson-script-revisions.md`) and local media packets under a sibling checkout path. This branch does not change app or test code. No database was used.
