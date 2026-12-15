@@ -915,7 +915,7 @@ def _client_ip() -> str | None:
 
 
 def _client_context() -> dict:
-    """Approximate country and device details. The IP address is used for the lookup, then dropped."""
+    """Country, when known, and device details. The IP address is not included."""
     _, country = extract_and_lookup(
         request.headers.get("X-Forwarded-For"), request.remote_addr,
         request.headers.get("CF-Connecting-IP"),

@@ -1,13 +1,10 @@
-"""Best-effort IP geolocation via ipwho.is (free, no API key, HTTPS)."""
+"""Visitor country, without sending the address to another service.
+
+``lookup_country`` is the seam for an offline, on-server lookup. It returns
+None until that lookup exists, which is the same result as a failed lookup.
+"""
 import ipaddress
-import json
-import logging
-import urllib.request
 from typing import Optional
-
-logger = logging.getLogger(__name__)
-
-_TIMEOUT_S = 2.0
 
 
 def _looks_like_ip(value: str) -> bool:
@@ -46,31 +43,20 @@ def _is_public(ip: str) -> bool:
         return False
 
 
-def lookup(ip: str | None) -> Optional[str]:
-    """Fresh lookup every call — returns the country, or None.
+def lookup_country(ip: str | None) -> Optional[str]:
+    """Return the country for a public address, or None when it is unknown.
 
-    The request asks ipwho.is for success and country only.
+    This does not contact a location service. An offline lookup can replace
+    the return below. Callers already treat None as unknown.
     """
     if not ip or not _is_public(ip):
         return None
-    try:
-        req = urllib.request.Request(
-            f"https://ipwho.is/{ip}?fields=success,country",
-            headers={"User-Agent": "asklilowl/1.0"},
-        )
-        with urllib.request.urlopen(req, timeout=_TIMEOUT_S) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        if data.get("success"):
-            country = data.get("country")
-            return country if isinstance(country, str) else None
-    except Exception:
-        logger.warning("Geo lookup failed", exc_info=False)
     return None
 
 
 def extract_and_lookup(
     forwarded_for: str | None, remote_addr: str | None, cf_connecting_ip: str | None = None,
 ) -> tuple[Optional[str], Optional[str]]:
-    """Returns (ip, country)."""
+    """Returns (ip, country). Country is None until an on-server lookup is added."""
     ip = _client_ip(forwarded_for, remote_addr, cf_connecting_ip)
-    return (ip, lookup(ip))
+    return (ip, lookup_country(ip))
