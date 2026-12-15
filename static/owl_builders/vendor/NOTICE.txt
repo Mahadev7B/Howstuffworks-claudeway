@@ -1,0 +1,8 @@
+three.js r160.1
+Copyright 2010-2023 Three.js Authors
+SPDX-License-Identifier: MIT
+https://github.com/mrdoob/three.js/blob/r160/LICENSE
+
+The classic build is vendored so the game does not load a third-party CDN.
+The one-line deprecation console.warn that shipped in front of this build was
+removed. The library body is unchanged.

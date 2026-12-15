@@ -1,0 +1,620 @@
+/* Owl Builders Level 1. The owl picks every piece. The camera stays guided. */
+(function () {
+  "use strict";
+
+  var TOKEN_KEY = "owl-builders-player";
+  var MUTE_KEY = "owl-builders-muted";
+  var audioBase = document.body.getAttribute("data-audio-base") || "/static/owl_builders/audio";
+  var manifest = {};
+  var memoryToken = "";
+  var state = null;
+  var csrf = "";
+  var busy = false;
+  var playToken = 0;
+  var mode = "guided";
+  var draft = null;
+  var dragging = false;
+  var grab = null;
+  var renderer = null;
+  var scene = null;
+  var camera = null;
+  var lockedGroup = null;
+  var ghostGroup = null;
+  var activeGroup = null;
+  var raycaster = null;
+  var ground = null;
+  var pointer = new THREE.Vector2();
+  var lastPieces = "";
+  var opusOk = null;
+
+  var caption = document.getElementById("caption");
+  var stepLabel = document.getElementById("step-label");
+  var pieceLabel = document.getElementById("piece-label");
+  var homeTitle = document.getElementById("home-title");
+  var canvas = document.getElementById("scene");
+  var beginBtn = document.getElementById("begin");
+  var placeBtn = document.getElementById("place");
+  var ownBtn = document.getElementById("own");
+  var againBtn = document.getElementById("again");
+  var replayBtn = document.getElementById("replay");
+  var muteBtn = document.getElementById("mute");
+  var soon = document.getElementById("coming-soon");
+  var soonBack = document.getElementById("soon-back");
+  var fallback = document.getElementById("webgl-fallback");
+
+  var STEP_LABEL = {
+    intro: "Let's begin",
+    wall_1: "Wall one",
+    wall_2: "Wall two",
+    wall_3: "Wall three",
+    wall_4: "Close the room",
+    floor: "The floor",
+    door: "The door",
+    roof: "The roof",
+    celebrate: "Your home"
+  };
+
+  function readManifest() {
+    try {
+      var node = document.getElementById("owl-builders-manifest");
+      manifest = JSON.parse(node.textContent || "{}");
+    } catch (err) {
+      manifest = {};
+    }
+  }
+
+  function playerToken() {
+    if (memoryToken) return memoryToken;
+    var existing = "";
+    try { existing = localStorage.getItem(TOKEN_KEY) || ""; } catch (err) { existing = ""; }
+    if (/^[A-Za-z0-9_-]{32,128}$/.test(existing)) {
+      memoryToken = existing;
+      return memoryToken;
+    }
+    var bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    var binary = "";
+    for (var i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+    memoryToken = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    try { localStorage.setItem(TOKEN_KEY, memoryToken); } catch (err) { /* keep it in memory */ }
+    return memoryToken;
+  }
+
+  function muted() {
+    try { return localStorage.getItem(MUTE_KEY) === "1"; } catch (err) { return false; }
+  }
+
+  function setMuted(value) {
+    try { localStorage.setItem(MUTE_KEY, value ? "1" : "0"); } catch (err) { /* ignore */ }
+    muteBtn.setAttribute("aria-pressed", value ? "true" : "false");
+    muteBtn.textContent = value ? "Unmute" : "Mute";
+    if (value) stopVoice();
+  }
+
+  function clipText(id) {
+    var clip = manifest.clips && manifest.clips[id];
+    return clip && clip.text ? clip.text : "";
+  }
+
+  function promptsFor(step) {
+    var block = (manifest.steps && manifest.steps[step]) || {};
+    var ids = [];
+    if (block.prompt) ids.push(block.prompt);
+    (block.follow || []).forEach(function (id) { ids.push(id); });
+    return ids;
+  }
+
+  function canOpus() {
+    if (opusOk !== null) return opusOk;
+    var probe = document.createElement("audio");
+    opusOk = probe.canPlayType('audio/ogg; codecs="opus"') !== "";
+    return opusOk;
+  }
+
+  function audioUrl(id, ext) {
+    return audioBase + "/" + encodeURIComponent(id) + "." + ext;
+  }
+
+  function preload(id) {
+    if (!id) return;
+    try {
+      var warm = new Audio(audioUrl(id, canOpus() ? "opus" : "mp3"));
+      warm.preload = "auto";
+      warm.load();
+    } catch (err) { /* text still shows */ }
+  }
+
+  function stopVoice() {
+    playToken += 1;
+  }
+
+  function playList(ids) {
+    var token = ++playToken;
+    var index = 0;
+    function next() {
+      if (token !== playToken) return;
+      if (!ids || index >= ids.length) return;
+      playOne(ids[index], next);
+      index += 1;
+    }
+    if (ids && ids.length > 1) preload(ids[1]);
+    next();
+  }
+
+  function playOne(id, done) {
+    var text = clipText(id);
+    if (text) caption.textContent = text;
+    if (!id || muted()) {
+      if (done) done();
+      return;
+    }
+    var triedMp3 = !canOpus();
+    var audio;
+    try {
+      audio = new Audio(audioUrl(id, triedMp3 ? "mp3" : "opus"));
+    } catch (err) {
+      if (done) done();
+      return;
+    }
+    var settled = false;
+    function finish() {
+      if (settled) return;
+      settled = true;
+      if (done) done();
+    }
+    audio.preload = "auto";
+    audio.onended = finish;
+    audio.onerror = function () {
+      if (triedMp3) {
+        finish();
+        return;
+      }
+      triedMp3 = true;
+      try {
+        var mp3 = new Audio(audioUrl(id, "mp3"));
+        mp3.onended = finish;
+        mp3.onerror = finish;
+        mp3.play().catch(finish);
+      } catch (err) {
+        finish();
+      }
+    };
+    audio.play().catch(function () {
+      finish();
+    });
+  }
+
+  function show(data) {
+    state = data;
+    csrf = data.csrf_token || csrf;
+    mode = data.camera === "inside" ? "inside" : "guided";
+    if (data.free_camera === true) mode = "guided";
+    homeTitle.textContent = data.home_title || "Your first home";
+    stepLabel.textContent = STEP_LABEL[data.step] || "Your home";
+    pieceLabel.textContent = offerWords(data.offer);
+    if (data.caption) caption.textContent = data.caption;
+    var building = data.step && data.step !== "intro" && data.step !== "celebrate";
+    beginBtn.hidden = data.step !== "intro";
+    placeBtn.hidden = !building;
+    ownBtn.hidden = data.build_on_your_own !== true;
+    againBtn.hidden = data.step !== "celebrate";
+    if (data.step !== "celebrate") soon.hidden = true;
+    draft = null;
+    syncHouse();
+    if (data.preload) preload(data.preload);
+  }
+
+  function offerWords(offer) {
+    if (!offer) return "";
+    if (offer.type === "wall") return offer.size_ft + " ft wall";
+    if (offer.type === "floor") return "Floor";
+    if (offer.type === "door") return "Door";
+    if (offer.type === "roof") return "Roof";
+    return "";
+  }
+
+  async function post(path, body) {
+    var headers = {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "X-Owl-Player": playerToken()
+    };
+    if (csrf) headers["X-Owl-Csrf"] = csrf;
+    var response = await fetch(path, {
+      method: "POST",
+      headers: headers,
+      body: JSON.stringify(body),
+      credentials: "same-origin"
+    });
+    var data = await response.json();
+    return { status: response.status, data: data };
+  }
+
+  async function boot() {
+    try {
+      var result = await post("/api/owl-builders/session", { replay: false });
+      if (!result.data || result.data.ok !== true) {
+        caption.textContent = (result.data && result.data.caption) || "The owl blinked. Tap Hear it again.";
+        return;
+      }
+      show(result.data);
+      playList(result.data.playlist || promptsFor(result.data.step));
+    } catch (err) {
+      caption.textContent = "The owl blinked. Tap Hear it again.";
+    }
+  }
+
+  async function send(body) {
+    if (busy || !state) return;
+    busy = true;
+    placeBtn.disabled = true;
+    beginBtn.disabled = true;
+    try {
+      body.session_id = state.session_id;
+      var result = await post("/api/owl-builders/step", body);
+      var data = result.data || {};
+      if (data.caption) caption.textContent = data.caption;
+      if (data.step) show(data);
+      if (data.ok === false) springBack();
+      playList(data.playlist || []);
+    } catch (err) {
+      caption.textContent = "The owl blinked. Tap Place it to try again.";
+    } finally {
+      busy = false;
+      placeBtn.disabled = false;
+      beginBtn.disabled = false;
+    }
+  }
+
+  function currentPiece() {
+    var offer = state && state.offer;
+    if (!offer) return null;
+    if (!draft) {
+      return {
+        type: offer.type,
+        size_ft: offer.size_ft,
+        x: offer.x,
+        y: offer.y,
+        rotation: offer.rotation
+      };
+    }
+    return {
+      type: offer.type,
+      size_ft: offer.size_ft,
+      x: draft.x,
+      y: draft.y,
+      rotation: offer.rotation
+    };
+  }
+
+  function setupScene() {
+    if (typeof THREE === "undefined") {
+      fallback.hidden = false;
+      return;
+    }
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+    } catch (err) {
+      fallback.hidden = false;
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x070b18);
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.touchAction = "none";
+    canvas.replaceWith(renderer.domElement);
+    canvas = renderer.domElement;
+    canvas.id = "scene";
+    canvas.setAttribute("aria-label", "A glowing glass home on a dark night grid");
+    scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x070b18, 50, 140);
+    camera = new THREE.PerspectiveCamera(48, 1, 0.1, 300);
+    scene.add(new THREE.AmbientLight(0xc5d7ff, 0.7));
+    var moonLight = new THREE.DirectionalLight(0xfff1c9, 1.1);
+    moonLight.position.set(-20, 40, -10);
+    scene.add(moonLight);
+    var moon = new THREE.Mesh(
+      new THREE.SphereGeometry(3.2, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+    );
+    moon.position.set(-16, 28, -22);
+    scene.add(moon);
+    addStars();
+    var grid = new THREE.GridHelper(60, 60, 0x1d4e6e, 0x13283a);
+    grid.position.set(10, 0.02, 10);
+    scene.add(grid);
+    ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(10, 0, 10);
+    scene.add(ground);
+    lockedGroup = new THREE.Group();
+    ghostGroup = new THREE.Group();
+    activeGroup = new THREE.Group();
+    scene.add(lockedGroup);
+    scene.add(ghostGroup);
+    scene.add(activeGroup);
+    raycaster = new THREE.Raycaster();
+    resize();
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("resize", resize);
+    requestAnimationFrame(tick);
+  }
+
+  function addStars() {
+    var count = 180;
+    var positions = new Float32Array(count * 3);
+    var seed = 7;
+    function rnd() {
+      seed = (seed * 16807) % 2147483647;
+      return (seed & 2147483647) / 2147483647;
+    }
+    for (var i = 0; i < count; i += 1) {
+      positions[i * 3] = (rnd() - 0.5) * 120;
+      positions[i * 3 + 1] = 12 + rnd() * 46;
+      positions[i * 3 + 2] = (rnd() - 0.5) * 120;
+    }
+    var points = new THREE.BufferGeometry();
+    points.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    scene.add(new THREE.Points(points, new THREE.PointsMaterial({ color: 0xd7e6ff, size: 0.35 })));
+  }
+
+  function resize() {
+    if (!renderer || !camera) return;
+    var parent = renderer.domElement.parentElement;
+    var width = parent.clientWidth || window.innerWidth;
+    var height = parent.clientHeight || 400;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / Math.max(1, height);
+    camera.updateProjectionMatrix();
+  }
+
+  function glass(color, opacity) {
+    return new THREE.MeshStandardMaterial({
+      color: color,
+      emissive: color,
+      emissiveIntensity: 0.45,
+      transparent: true,
+      opacity: opacity,
+      roughness: 0.18,
+      metalness: 0.04,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+  }
+
+  function pieceGroup(piece, kind) {
+    var group = new THREE.Group();
+    var color = kind === "ghost" ? 0x7af7ff : lockedColor(piece.type);
+    var opacity = kind === "ghost" ? 0.28 : (kind === "active" ? 0.62 : 0.5);
+    var material = glass(color, opacity);
+    var mesh = new THREE.Mesh(geometryFor(piece), material);
+    placeMesh(mesh, piece);
+    group.add(mesh);
+    var edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(mesh.geometry),
+      new THREE.LineBasicMaterial({ color: kind === "ghost" ? 0xe8fdff : 0xfff6d0 })
+    );
+    edges.position.copy(mesh.position);
+    edges.rotation.copy(mesh.rotation);
+    group.add(edges);
+    if (piece.type === "roof") {
+      var ridge = new THREE.Mesh(
+        new THREE.BoxGeometry(piece.size_ft * 0.55, 1.1, 0.8),
+        glass(color, opacity)
+      );
+      ridge.position.set(piece.x + piece.size_ft / 2, 9.1, piece.y + piece.size_ft / 2);
+      group.add(ridge);
+    }
+    return group;
+  }
+
+  function lockedColor(type) {
+    if (type === "floor") return 0x5eead4;
+    if (type === "door") return 0xff8a1e;
+    if (type === "roof") return 0xc4b5fd;
+    return 0xf0c36a;
+  }
+
+  function geometryFor(piece) {
+    if (piece.type === "floor") return new THREE.BoxGeometry(piece.size_ft, 0.22, piece.size_ft);
+    if (piece.type === "roof") return new THREE.BoxGeometry(piece.size_ft + 1.2, 0.34, piece.size_ft + 1.2);
+    if (piece.type === "door") return new THREE.BoxGeometry(piece.size_ft, 6.6, 0.7);
+    return new THREE.BoxGeometry(piece.size_ft, 8, 0.55);
+  }
+
+  function placeMesh(mesh, piece) {
+    var rad = (piece.rotation || 0) * Math.PI / 180;
+    if (piece.type === "floor") {
+      mesh.position.set(piece.x + piece.size_ft / 2, 0.12, piece.y + piece.size_ft / 2);
+      return;
+    }
+    if (piece.type === "roof") {
+      mesh.position.set(piece.x + piece.size_ft / 2, 8.15, piece.y + piece.size_ft / 2);
+      return;
+    }
+    var x2 = piece.x + Math.cos(rad) * piece.size_ft;
+    var y2 = piece.y + Math.sin(rad) * piece.size_ft;
+    var height = piece.type === "door" ? 3.3 : 4;
+    mesh.position.set((piece.x + x2) / 2, height, (piece.y + y2) / 2);
+    mesh.rotation.y = -rad;
+  }
+
+  function clearGroup(group) {
+    if (!group) return;
+    while (group.children.length) {
+      group.remove(group.children[0]);
+    }
+  }
+
+  function syncHouse() {
+    if (!lockedGroup) return;
+    var pieces = (state && state.pieces) || [];
+    var key = JSON.stringify(pieces);
+    if (key !== lastPieces) {
+      lastPieces = key;
+      clearGroup(lockedGroup);
+      pieces.forEach(function (piece) {
+        lockedGroup.add(pieceGroup(piece, "locked"));
+      });
+    }
+    clearGroup(ghostGroup);
+    clearGroup(activeGroup);
+    if (state && state.offer && mode !== "inside") {
+      ghostGroup.add(pieceGroup(state.offer, "ghost"));
+      if (draft) activeGroup.add(pieceGroup(shownPiece(), "active"));
+    }
+  }
+
+  function shownPiece() {
+    var offer = state.offer;
+    if (!draft) return offer;
+    return {
+      type: offer.type,
+      size_ft: offer.size_ft,
+      x: draft.x,
+      y: draft.y,
+      rotation: offer.rotation
+    };
+  }
+
+  function springBack() {
+    draft = null;
+    syncHouse();
+  }
+
+  function feetAt(event) {
+    if (!renderer || !camera || !ground) return null;
+    var rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    var hits = raycaster.intersectObject(ground);
+    if (!hits.length) return null;
+    return { x: hits[0].point.x, y: hits[0].point.z };
+  }
+
+  function onPointerDown(event) {
+    if (mode !== "guided" || !state || !state.offer || busy) return;
+    var point = feetAt(event);
+    if (!point) return;
+    var origin = draft || { x: state.offer.x, y: state.offer.y };
+    grab = { dx: point.x - origin.x, dy: point.y - origin.y };
+    dragging = true;
+    if (renderer && renderer.domElement.setPointerCapture) {
+      try { renderer.domElement.setPointerCapture(event.pointerId); } catch (err) { /* ignore */ }
+    }
+  }
+
+  function onPointerMove(event) {
+    if (!dragging || !grab || !state || !state.offer) return;
+    var point = feetAt(event);
+    if (!point) return;
+    draft = { x: point.x - grab.dx, y: point.y - grab.dy };
+    clearGroup(activeGroup);
+    activeGroup.add(pieceGroup(shownPiece(), "active"));
+  }
+
+  function onPointerUp() {
+    dragging = false;
+    grab = null;
+  }
+
+  function frameCamera(now) {
+    if (!camera) return;
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (mode === "inside") {
+      var sway = reduced ? 0 : Math.sin(now / 1800) * 0.35;
+      camera.position.set(10, 4.4, 11);
+      camera.lookAt(10, 4.2, 0.2 + sway);
+      return;
+    }
+    var angle = reduced ? 0.8 : now / 4200;
+    var radius = 46;
+    camera.position.set(10 + Math.cos(angle) * radius, 26, 10 + Math.sin(angle) * radius);
+    camera.lookAt(10, 3, 10);
+  }
+
+  function tick(now) {
+    frameCamera(now);
+    if (ghostGroup && mode !== "inside") {
+      var pulse = 0.42 + Math.sin(now / 280) * 0.14;
+      ghostGroup.traverse(function (child) {
+        if (child.isMesh && child.material && child.material.transparent) {
+          child.material.opacity = pulse;
+        }
+      });
+    }
+    if (renderer && scene && camera) renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+  }
+
+  beginBtn.addEventListener("click", function () {
+    send({ action: "continue" });
+  });
+
+  placeBtn.addEventListener("click", function () {
+    var piece = currentPiece();
+    if (!piece) return;
+    send({ action: "place", piece: piece });
+  });
+
+  replayBtn.addEventListener("click", function () {
+    if (!state) {
+      boot();
+      return;
+    }
+    playList(promptsFor(state.step));
+  });
+
+  muteBtn.addEventListener("click", function () {
+    setMuted(!muted());
+  });
+
+  ownBtn.addEventListener("click", function () {
+    soon.hidden = false;
+    var block = (manifest.steps && manifest.steps.celebrate) || {};
+    var id = block.coming_soon || (state && state.coming_soon_audio_id);
+    if (id) playList([id]);
+    else caption.textContent = "Building on your own is coming soon. For now, enjoy this home you made.";
+  });
+
+  soonBack.addEventListener("click", function () {
+    soon.hidden = true;
+  });
+
+  againBtn.addEventListener("click", async function () {
+    if (busy) return;
+    busy = true;
+    try {
+      var result = await post("/api/owl-builders/session", { replay: true });
+      var data = result.data || {};
+      if (data.ok !== true) {
+        caption.textContent = data.caption || "Let's finish this home first.";
+        return;
+      }
+      soon.hidden = true;
+      show(data);
+      playList(data.playlist || promptsFor(data.step));
+    } catch (err) {
+      caption.textContent = "The owl blinked. Tap Build with Owl again.";
+    } finally {
+      busy = false;
+    }
+  });
+
+  readManifest();
+  setMuted(muted());
+  try {
+    setupScene();
+  } catch (err) {
+    fallback.hidden = false;
+  }
+  boot();
+})();

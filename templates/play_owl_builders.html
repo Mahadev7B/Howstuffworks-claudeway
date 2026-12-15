@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Owl Builders — Your first home</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ game_css }}">
+</head>
+<body data-audio-base="{{ audio_base }}">
+  <div class="game" data-level="1">
+    <header class="topbar">
+      <div class="titles">
+        <p class="game-title">Owl Builders</p>
+        <h1 id="home-title">Your first home</h1>
+      </div>
+      <div class="owl" aria-hidden="true">
+        <svg viewBox="0 0 80 80">
+          <ellipse cx="40" cy="46" rx="26" ry="24" fill="#f0c27a"/>
+          <ellipse cx="18" cy="28" rx="10" ry="14" fill="#e0a85a"/>
+          <ellipse cx="62" cy="28" rx="10" ry="14" fill="#e0a85a"/>
+          <circle cx="30" cy="44" r="10" fill="#fff8ea"/>
+          <circle cx="50" cy="44" r="10" fill="#fff8ea"/>
+          <circle cx="30" cy="45" r="4" fill="#1b140c"/>
+          <circle cx="50" cy="45" r="4" fill="#1b140c"/>
+          <polygon points="40,50 34,58 46,58" fill="#f2a23a"/>
+        </svg>
+      </div>
+      <div class="controls">
+        <button type="button" id="replay">Hear it again</button>
+        <button type="button" id="mute" aria-pressed="false">Mute</button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <p id="step-label" class="step-label">Let's begin</p>
+      <p id="piece-label" class="piece-label"></p>
+      <canvas id="scene" aria-label="A glowing glass home on a dark night grid"></canvas>
+      <p id="webgl-fallback" class="fallback" hidden>The picture needs WebGL. The words still work, and Place it still builds.</p>
+      <section id="coming-soon" class="soon" hidden>
+        <h2>Coming soon</h2>
+        <p>Build on your own is the next adventure. The owl is still getting it ready.</p>
+        <button type="button" id="soon-back">Back to my home</button>
+      </section>
+    </main>
+
+    <div class="caption-bar" role="status" aria-live="polite">
+      <p id="caption"></p>
+      <div class="actions">
+        <button type="button" id="begin" class="primary">Let's build</button>
+        <button type="button" id="place" class="primary" hidden>Place it</button>
+        <button type="button" id="own" hidden>Build on your own</button>
+        <button type="button" id="again" hidden>Build with Owl again</button>
+      </div>
+    </div>
+  </div>
+  <noscript>
+    <p class="noscript">The words for this game show on the page. Turn on JavaScript to play.</p>
+  </noscript>
+  <script id="owl-builders-manifest" type="application/json">{{ manifest_json | safe }}</script>
+  <script src="{{ three_src }}"></script>
+  <script src="{{ game_js }}"></script>
+</body>
+</html>

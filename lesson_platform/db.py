@@ -258,6 +258,21 @@ CREATE INDEX IF NOT EXISTS asker_questions_ip_hash_idx ON asker_questions (ip_ha
 """
 
 
+def owl_builders_migration_sql() -> str:
+    """Game tables. Pending legal review; applied only while the feature flag is on."""
+    path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "migrations",
+        "owl_builders_level1.sql",
+    )
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def _owl_builders_flag_on() -> bool:
+    return os.getenv("OWL_BUILDERS_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _check_connection(conn) -> None:
     """psycopg_pool health-check: run a trivial query; raises on dead connection."""
     conn.execute("SELECT 1")
@@ -291,6 +306,10 @@ def init_db() -> bool:
         )
         with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
             cur.execute(SCHEMA)
+            # Game tables stay out of the boot path until the feature flag is on,
+            # so a deploy with the flag off does not create them before legal review.
+            if _owl_builders_flag_on():
+                cur.execute(owl_builders_migration_sql())
         logger.info("DB ready (feedback + api_calls)")
     except Exception:
         logger.exception("DB init failed")
