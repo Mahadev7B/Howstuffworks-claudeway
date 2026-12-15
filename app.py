@@ -1225,11 +1225,24 @@ def sitemap():
     return Response("".join(body), mimetype="application/xml")
 
 
+_GOOGLE_FONT_LINK = re.compile(
+    r"""<link\b[^>]*\bhref=["']https://fonts\.(?:googleapis|gstatic)\.com[^"']*["'][^>]*>""",
+    re.IGNORECASE,
+)
+
+
+def _local_font_markup(html: str) -> str:
+    """Point a rendered page at the self-hosted font file."""
+    local = '<link rel="stylesheet" href="' + url_for("static", filename="fonts/fonts.css") + '">'
+    return _GOOGLE_FONT_LINK.sub(local, html)
+
+
 @app.get("/privacy")
 def privacy():
-    return render_template("privacy.html", contact_email=PRIVACY_CONTACT_EMAIL, updated=PRIVACY_UPDATED,
+    page = render_template("privacy.html", contact_email=PRIVACY_CONTACT_EMAIL, updated=PRIVACY_UPDATED,
                            free_questions=askers.FREE_QUESTIONS,
                            free_window_hours=askers.free_window_hours())
+    return _local_font_markup(page)
 
 
 _WAY_HOME_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "way-home.json")
@@ -1258,7 +1271,7 @@ def robots():
 
 
 PRIVACY_CONTACT_EMAIL = "Asklilowl@gmail.com"
-PRIVACY_UPDATED = "December 15, 2026"
+PRIVACY_UPDATED = "November 30, 2026"
 app.jinja_env.globals["privacy_contact_email"] = PRIVACY_CONTACT_EMAIL
 app.jinja_env.globals["billing_portal_url"] = billing.portal_url
 

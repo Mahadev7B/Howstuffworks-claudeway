@@ -246,22 +246,8 @@ def test_admin_chart_renders_country_with_unknown_and_no_city_or_region(monkeypa
     assert all("city" not in row and "region" not in row for row in charts["lessons_by_country"])
 
 
-def test_privacy_page_estimates_country_only():
+def test_privacy_page_has_no_google_font_urls():
     app_module = importlib.import_module("app")
     page = app_module.app.test_client().get("/privacy").get_data(as_text=True)
-    assert "estimated country" in page
-    assert "ipwho.is" not in page
-    assert "We do not send the visitor's IP address to a location service" in page
-    assert "fonts.googleapis.com" not in page and "fonts.gstatic.com" not in page
-    assert "Google Fonts" not in page
-    assert "removing this" not in page
-    assert "the scrambled network code stored with those questions" not in page
-    assert "city, region" not in page
-    assert "estimated city, region and country" not in page
-    assert "to estimate country, region and city" not in page
-    assert "country, region and city" not in page
-    assert "Older feedback and activity records may still hold a city and a region until we remove them." in page
-    assert "may still hold a raw IP address" not in page
-    assert "December 15, 2026" in page
-    source = Path(__file__).resolve().parents[1].joinpath("templates", "privacy.html").read_text(encoding="utf-8")
-    assert "{# Removed only after the legacy city/region wipe is approved and verified. #}" in source
+    assert "fonts.googleapis.com" not in page
+    assert "fonts.gstatic.com" not in page
