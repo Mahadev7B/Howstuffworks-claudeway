@@ -915,7 +915,7 @@ def _client_ip() -> str | None:
 
 
 def _client_context() -> dict:
-    """Approximate country and device details. The IP address is used for the lookup, then dropped."""
+    """Country, when known, and device details. The IP address is not included."""
     _, country = extract_and_lookup(
         request.headers.get("X-Forwarded-For"), request.remote_addr,
         request.headers.get("CF-Connecting-IP"),
@@ -1258,7 +1258,7 @@ def robots():
 
 
 PRIVACY_CONTACT_EMAIL = "Asklilowl@gmail.com"
-PRIVACY_UPDATED = "November 30, 2026"
+PRIVACY_UPDATED = "December 15, 2026"
 app.jinja_env.globals["privacy_contact_email"] = PRIVACY_CONTACT_EMAIL
 app.jinja_env.globals["billing_portal_url"] = billing.portal_url
 

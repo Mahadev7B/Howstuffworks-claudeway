@@ -61,7 +61,7 @@ def _write(entry: dict, forwarded_for: str | None, remote_addr: str | None) -> N
 
 def record(*, endpoint: str, question: str, reason: str, ip: str | None, forwarded_for: str | None,
            remote_addr: str | None, user_agent: str | None) -> None:
-    """Note one refused question. Returns at once; the location lookup happens in the background."""
+    """Note one refused question. Returns at once; the note is written in the background."""
     entry = {"at": time.time(), "endpoint": endpoint[:50], "reason": reason, "question": question[:300],
              "user_agent": (user_agent or "")[:300], "device": device_tag(ip)}
     try:

@@ -5,58 +5,36 @@ import importlib
 import inspect
 import logging
 import re
+import socket
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 from lesson_platform import askers, db, spam_log, verification
 
 
-class _Body:
-    def __init__(self, payload: bytes):
-        self.payload = payload
-
-    def read(self):
-        return self.payload
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
-
-
-def _patch_ipwho(monkeypatch, payload: bytes):
+def test_lookup_country_makes_no_outbound_call(monkeypatch):
+    """Country stays unknown, and neither the HTTP client nor a socket is used."""
     geo = importlib.import_module("lesson_platform.geo")
-    seen = []
+    calls = []
 
-    def urlopen(req, timeout=None):
-        seen.append({"url": req.full_url, "data": req.data, "headers": dict(req.header_items()), "timeout": timeout})
-        return _Body(payload)
+    def refuse(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise AssertionError("outbound network call")
 
-    monkeypatch.setattr(geo.urllib.request, "urlopen", urlopen)
-    return geo, seen
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    monkeypatch.setattr(socket.socket, "connect", refuse)
 
-
-def _assert_country_only_request(call):
-    parsed = urlparse(call["url"])
-    query = parse_qs(parsed.query, keep_blank_values=True)
-    assert query.get("fields") == ["success,country"]
-    blob = call["url"] + repr(call["data"]) + repr(call["headers"])
-    assert "city" not in blob.lower()
-    assert "region" not in blob.lower()
-
-
-def test_lookup_requests_only_success_and_country(monkeypatch):
-    geo, seen = _patch_ipwho(monkeypatch, b'{"success": true, "country": "Canada", "city": "Toronto", "region": "Ontario"}')
-    assert geo.lookup("8.8.8.8") == "Canada"
-    assert geo.extract_and_lookup("8.8.8.8", "10.0.0.1") == ("8.8.8.8", "Canada")
-    assert seen and all("ipwho.is" in call["url"] for call in seen)
-    for call in seen:
-        _assert_country_only_request(call)
-    seen.clear()
-    assert geo.lookup("10.0.0.1") is None
-    assert seen == []
+    assert geo.lookup_country("8.8.8.8") is None
+    assert geo.extract_and_lookup("8.8.8.8", "10.0.0.1") == ("8.8.8.8", None)
+    assert geo.lookup_country("10.0.0.1") is None
+    assert geo.lookup_country(None) is None
+    assert calls == []
+    source = Path(geo.__file__).read_text(encoding="utf-8")
+    assert "ipwho.is" not in source
+    assert "urlopen" not in source
+    assert "urllib" not in source
 
 
 class _Cursor:
@@ -207,24 +185,30 @@ def test_asker_inserts_never_write_city_or_region(monkeypatch):
         assert params is None or ("Austin" not in repr(params) and "Texas" not in repr(params))
 
 
-def test_refused_question_log_keeps_country_only(monkeypatch, tmp_path, caplog):
-    geo, seen = _patch_ipwho(monkeypatch, b'{"success": true, "country": "Canada", "city": "Toronto", "region": "Ontario"}')
+def test_refused_question_log_keeps_unknown_place_and_no_city(monkeypatch, tmp_path, caplog):
+    geo = importlib.import_module("lesson_platform.geo")
+    calls = []
+
+    def refuse(*args, **kwargs):
+        calls.append(1)
+        raise AssertionError("outbound network call")
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
     monkeypatch.setattr(spam_log, "_PATH", tmp_path / "refused.jsonl")
     monkeypatch.setattr(spam_log, "_submit", lambda fn, *args: fn(*args))
     with caplog.at_level(logging.WARNING, logger="lesson_platform.spam_log"):
         spam_log.record(endpoint="/api/lesson", question="buy this now", reason="link",
                         ip="8.8.8.8", forwarded_for="8.8.8.8", remote_addr="10.0.0.1",
                         user_agent="BadBot/1.0")
-    assert seen
-    for call in seen:
-        _assert_country_only_request(call)
+    assert calls == []
     stored = (tmp_path / "refused.jsonl").read_text(encoding="utf-8")
-    assert '"place": "Canada"' in stored
+    assert '"place": "\\u2014"' in stored or '"place": "—"' in stored
     assert "Toronto" not in stored and "Ontario" not in stored
     assert "city" not in stored and "region" not in stored
+    assert "8.8.8.8" not in stored and "8.8.8.8" not in caplog.text
     assert "Toronto" not in caplog.text and "Ontario" not in caplog.text
-    assert "Canada" in caplog.text
-    assert geo.lookup("8.8.8.8") == "Canada"
+    assert geo.lookup_country("8.8.8.8") is None
 
 
 def test_admin_chart_renders_country_with_unknown_and_no_city_or_region(monkeypatch):
@@ -266,7 +250,10 @@ def test_privacy_page_estimates_country_only():
     app_module = importlib.import_module("app")
     page = app_module.app.test_client().get("/privacy").get_data(as_text=True)
     assert "estimated country" in page
-    assert page.count("We send the visitor's IP address to a location service (ipwho.is) to estimate the country only.") == 2
+    assert "ipwho.is" not in page
+    assert "We do not send the visitor's IP address to a location service" in page
+    assert "fonts.googleapis.com" not in page and "fonts.gstatic.com" not in page
+    assert "Google Fonts" not in page
     assert "removing this" not in page
     assert "the scrambled network code stored with those questions" not in page
     assert "city, region" not in page
@@ -275,6 +262,6 @@ def test_privacy_page_estimates_country_only():
     assert "country, region and city" not in page
     assert "Older feedback and activity records may still hold a city and a region until we remove them." in page
     assert "may still hold a raw IP address" not in page
-    assert "November 30, 2026" in page
+    assert "December 15, 2026" in page
     source = Path(__file__).resolve().parents[1].joinpath("templates", "privacy.html").read_text(encoding="utf-8")
     assert "{# Removed only after the legacy city/region wipe is approved and verified. #}" in source
