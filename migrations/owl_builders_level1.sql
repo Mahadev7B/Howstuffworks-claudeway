@@ -287,4 +287,5 @@ CREATE TABLE IF NOT EXISTS owl_builders_schema_version (
 
 INSERT INTO owl_builders_schema_version (id, version)
 VALUES (1, 1)
-ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version;
+ON CONFLICT (id) DO UPDATE
+SET version = GREATEST(owl_builders_schema_version.version, EXCLUDED.version);

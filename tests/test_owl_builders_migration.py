@@ -246,6 +246,12 @@ def test_current_schema_issues_no_ddl(databases):
         assert version == db.OWL_BUILDERS_SCHEMA_VERSION
     with psycopg.connect(EMPTY, autocommit=True) as conn:
         assert db.apply_owl_builders_migration(_GuardedConn(conn)) is False
+        conn.execute("UPDATE owl_builders_schema_version SET version = %s WHERE id = 1", (db.OWL_BUILDERS_SCHEMA_VERSION + 4,))
+        assert db.apply_owl_builders_migration(_GuardedConn(conn)) is False
+        conn.execute(db.owl_builders_migration_sql())
+        kept = conn.execute("SELECT version FROM owl_builders_schema_version WHERE id = 1").fetchone()[0]
+        assert kept == db.OWL_BUILDERS_SCHEMA_VERSION + 4
+        assert "GREATEST(owl_builders_schema_version.version, EXCLUDED.version)" in db.owl_builders_migration_sql()
 
 
 def test_failed_setup_is_retried_and_the_game_recovers(databases, monkeypatch):

@@ -400,6 +400,44 @@ def test_a_failed_retention_run_is_retried(game, monkeypatch):
     assert _start(client, token).status_code == 200
 
 
+def test_retention_loop_retries_on_the_next_hourly_tick(game, monkeypatch):
+    from lesson_platform import owl_builders_http as game_http
+
+    clock = {"now": 1_000_000.0}
+    monkeypatch.setattr(store, "_retention_now", lambda: clock["now"])
+    store._last_retention = 0.0
+    borrows = {"n": 0}
+    real_borrow = store._borrow
+
+    def flaky(*args, **kwargs):
+        borrows["n"] += 1
+        if borrows["n"] == 1:
+            raise RuntimeError("retention down")
+        return real_borrow(*args, **kwargs)
+
+    monkeypatch.setattr(store, "_borrow", flaky)
+    sleeps = []
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    game_http._retention_loop(fake_sleep, ticks=3)
+    assert sleeps == [store._RETENTION_TICK_S, store._RETENTION_TICK_S]
+    assert store._RETENTION_TICK_S < store._RETENTION_INTERVAL_S
+    # Tick 1 failed and did not stamp. Tick 2 succeeded. Tick 3 did not touch the database.
+    assert borrows["n"] == 2
+    assert store._last_retention == clock["now"]
+    assert store.run_retention() is None
+    assert borrows["n"] == 2
+    clock["now"] += store._RETENTION_INTERVAL_S - 1
+    assert store.run_retention() is None
+    assert borrows["n"] == 2
+    clock["now"] += 1
+    assert store.run_retention() == (0, 0)
+    assert borrows["n"] == 3
+    store._last_retention = 0.0
+
+
 def test_test_database_is_refused_when_database_url_is_set(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://127.0.0.1:9/not-the-test-db")
     monkeypatch.setenv("OWL_BUILDERS_USE_TEST_DATABASE", "1")

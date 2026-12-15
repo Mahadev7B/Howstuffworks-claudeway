@@ -296,7 +296,8 @@ def _owl_builders_schema_is_current(cur) -> bool:
         "SELECT version FROM owl_builders_schema_version WHERE id = 1",
     )
     row = cur.fetchone()
-    return row is not None and int(row[0]) == OWL_BUILDERS_SCHEMA_VERSION
+    # >= so a database written by newer code still counts as current after a rollback.
+    return row is not None and int(row[0]) >= OWL_BUILDERS_SCHEMA_VERSION
 
 
 def apply_owl_builders_migration(conn) -> bool:

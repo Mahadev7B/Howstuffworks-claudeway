@@ -221,14 +221,29 @@ def _delete():
     return store.delete_builds(token_hash), 200
 
 
+def _retention_loop(sleep, *, ticks: int | None = None) -> None:
+    """Wake about hourly. run_retention itself skips until 24h after a success.
+
+    A failed run leaves the success stamp unset, so the next hourly tick tries again.
+    ``ticks`` stops the loop after that many passes so tests do not wait.
+    """
+    done = 0
+    while True:
+        store.run_retention()
+        done += 1
+        if ticks is not None and done >= ticks:
+            return
+        sleep(store._RETENTION_TICK_S)
+
+
 def _install_retention_timer() -> None:
-    """Once a day per process. OWL_BUILDERS_BACKGROUND=0 keeps the thread off."""
+    """Hourly tick per process. OWL_BUILDERS_BACKGROUND=0 keeps the thread off."""
     if not owl_builders_background_enabled() or not rules.enabled():
         return
 
-    def loop() -> None:
-        while True:
-            store.run_retention()
-            time.sleep(store._RETENTION_INTERVAL_S)
-
-    threading.Thread(target=loop, name="owl-builders-retention", daemon=True).start()
+    threading.Thread(
+        target=_retention_loop,
+        args=(time.sleep,),
+        name="owl-builders-retention",
+        daemon=True,
+    ).start()

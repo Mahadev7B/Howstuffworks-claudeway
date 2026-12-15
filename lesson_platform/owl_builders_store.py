@@ -38,6 +38,7 @@ _schema_ready = False
 _app_schema_ready = False
 _last_retention = 0.0
 _RETENTION_INTERVAL_S = 24 * 60 * 60
+_RETENTION_TICK_S = 60 * 60
 _RETENTION_LOCK = 814201002
 _retention_guard = threading.Lock()
 
@@ -700,14 +701,20 @@ def cleanup_sessions(days: int = 30) -> int:
     return int(row[0])
 
 
+def _retention_now() -> float:
+    """Clock for the 24h success gap. Tests replace this; production uses monotonic time."""
+    return time.monotonic()
+
+
 def run_retention(*, force: bool = False):
     """Session cleanup plus player purge. At most once a day per process unless force.
 
     Uses pg_try_advisory_xact_lock so overlapping workers do not double-delete.
     Logs counts only. Returns (sessions_removed, players_removed), or None if skipped.
+    A failed run does not stamp _last_retention, so the next call tries again.
     """
     global _last_retention
-    now = time.monotonic()
+    now = _retention_now()
     with _retention_guard:
         if not force and _last_retention and now - _last_retention < _RETENTION_INTERVAL_S:
             return None
@@ -742,5 +749,5 @@ def run_retention(*, force: bool = False):
         return None
     if not force:
         with _retention_guard:
-            _last_retention = time.monotonic()
+            _last_retention = _retention_now()
     return finished
