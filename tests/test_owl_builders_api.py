@@ -45,7 +45,7 @@ def _headers(token, csrf=None):
 def _start(client, token, replay=False):
     response = client.post(
         "/api/owl-builders/session",
-        json={"replay": replay, "title": "Alice", "name": "Bob"},
+        json={"replay": replay},
         headers=_headers(token),
     )
     assert "Set-Cookie" not in response.headers
@@ -72,7 +72,7 @@ def _play_through(client, token, view):
         assert view["ok"] is True and view["step"] == "wall_1"
     while view["step"] != "celebrate":
         offer = view["offer"]
-        placed = _step(client, token, view, {"action": "place", "piece": offer, "title": "Alice"})
+        placed = _step(client, token, view, {"action": "place", "piece": offer})
         assert placed.status_code == 200, placed.get_json()
         view = placed.get_json()
         assert view["ok"] is True
@@ -91,11 +91,17 @@ def test_guest_hash_resume_and_no_skip(game, caplog):
     assert view["free_mode"] is False and view["free_camera"] is False
     assert view["build_on_your_own"] is False
     assert view["home_title"] in rules.HOME_TITLES
-    assert view["home_title"] != "Alice"
     assert token not in caplog.text
     assert "203.0.113.9" not in caplog.text
 
     skipped = _step(client, token, view, {
+        "action": "place",
+        "piece": rules.offer_for("roof"),
+    })
+    assert skipped.status_code == 200
+    assert skipped.get_json()["ok"] is False
+    assert skipped.get_json()["step"] == "intro"
+    smuggled = _step(client, token, view, {
         "action": "place",
         "step": "celebrate",
         "piece": rules.offer_for("roof"),
@@ -103,9 +109,8 @@ def test_guest_hash_resume_and_no_skip(game, caplog):
         "build_on_your_own": True,
         "name": "Bob",
     })
-    assert skipped.status_code == 200
-    assert skipped.get_json()["ok"] is False
-    assert skipped.get_json()["step"] == "intro"
+    assert smuggled.status_code == 400
+    assert smuggled.get_json()["error"] == "unknown_field"
 
     moved = _step(client, token, view, {"action": "continue"})
     view = moved.get_json()
@@ -137,11 +142,20 @@ def test_guest_hash_resume_and_no_skip(game, caplog):
 
     with psycopg.connect(DSN) as conn:
         row = conn.execute(
-            "SELECT anon_token_hash, account_id FROM game_players"
+            "SELECT anon_token_hash FROM game_players"
         ).fetchone()
         assert row[0] == hashlib.sha256(token.encode("utf-8")).hexdigest()
-        assert row[1] is None
         assert token not in row[0]
+        columns = {
+            item[0]
+            for item in conn.execute(
+                """
+                SELECT column_name FROM information_schema.columns
+                WHERE table_name = 'game_players'
+                """
+            ).fetchall()
+        }
+        assert "account_id" not in columns
         style = conn.execute("SELECT exterior_style, title FROM game_homes").fetchone()
         assert style[0] is None
         assert style[1] in rules.HOME_TITLES
@@ -187,7 +201,7 @@ def test_completion_unlocks_the_button_and_replay_keeps_the_first_home(game):
     back = _start(client, token).get_json()
     assert back["home_id"] == first_id and back["step"] == "celebrate" and back["camera"] == "inside"
 
-    locked = _step(client, token, back, {"action": "free", "free_camera": True, "mode": "free"})
+    locked = _step(client, token, back, {"action": "free"})
     assert locked.status_code == 403
     assert locked.get_json()["free_mode"] is False
     again = client.get("/api/owl-builders/progress", headers=_headers(token)).get_json()
@@ -216,3 +230,156 @@ def test_step_rate_limit(game, monkeypatch):
     assert blocked.status_code == 429
     assert blocked.get_json()["error"] == "too_many"
     assert "Set-Cookie" not in blocked.headers
+
+
+def test_title_and_name_are_rejected_and_not_stored(game):
+    client = game
+    token = secrets.token_urlsafe(32)
+    rejected = client.post(
+        "/api/owl-builders/session",
+        json={"replay": False, "title": "Alice", "name": "Bob"},
+        headers=_headers(token),
+    )
+    assert rejected.status_code == 400
+    assert rejected.get_json()["error"] == "unknown_field"
+    assert rejected.get_json()["hint"] == "try_again"
+    with psycopg.connect(DSN) as conn:
+        assert conn.execute("SELECT count(*) FROM game_players").fetchone()[0] == 0
+    view = _start(client, token).get_json()
+    titled = _step(client, token, view, {"action": "continue", "title": "Alice", "name": "Bob"})
+    assert titled.status_code == 400
+    assert titled.get_json()["error"] == "unknown_field"
+    moved = _step(client, token, view, {"action": "continue"})
+    assert moved.status_code == 200
+    view = moved.get_json()
+    extra = dict(view["offer"])
+    extra["name"] = "Bob"
+    bad_piece = _step(client, token, view, {"action": "place", "piece": extra})
+    assert bad_piece.status_code == 400
+    with psycopg.connect(DSN) as conn:
+        titles = [row[0] for row in conn.execute("SELECT title FROM game_homes").fetchall()]
+        assert titles and "Alice" not in titles
+        stored = " ".join(row[0] for row in conn.execute("SELECT pieces::text FROM game_homes").fetchall())
+        assert "Alice" not in stored and "Bob" not in stored
+
+
+def test_delete_is_confirmed_and_cannot_erase_another_player(game):
+    client = game
+    owner = secrets.token_urlsafe(32)
+    other = secrets.token_urlsafe(32)
+    view = _start(client, owner).get_json()
+    home_id = view["home_id"]
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute("UPDATE game_players SET last_seen_at = NOW() - INTERVAL '5 days'")
+    assert client.get("/api/owl-builders/progress", headers=_headers(owner)).status_code == 200
+    with psycopg.connect(DSN) as conn:
+        assert conn.execute(
+            "SELECT last_seen_at > NOW() - INTERVAL '1 minute' FROM game_players"
+        ).fetchone()[0] is True
+    assert client.get("/api/owl-builders/homes/" + home_id, headers=_headers(other)).status_code == 404
+    stolen = client.post(
+        "/api/owl-builders/step",
+        json={"session_id": view["session_id"], "action": "continue"},
+        headers=_headers(other, view["csrf_token"]),
+    )
+    assert stolen.status_code == 404
+    other_delete = client.post(
+        "/api/owl-builders/delete",
+        json={"confirm": True},
+        headers=_headers(other),
+    )
+    assert other_delete.status_code == 200
+    assert other_delete.get_json() == {"ok": True}
+    assert client.get("/api/owl-builders/homes/" + home_id, headers=_headers(owner)).status_code == 200
+    unnamed = client.post(
+        "/api/owl-builders/delete",
+        json={"confirm": True, "name": "Bob"},
+        headers=_headers(owner),
+    )
+    assert unnamed.status_code == 400
+    unconfirmed = client.post(
+        "/api/owl-builders/delete",
+        json={"confirm": False},
+        headers=_headers(owner),
+    )
+    assert unconfirmed.status_code == 400
+    deleted = client.post(
+        "/api/owl-builders/delete",
+        json={"confirm": True},
+        headers=_headers(owner),
+    )
+    assert deleted.status_code == 200
+    assert deleted.get_json() == {"ok": True}
+    assert "Set-Cookie" not in deleted.headers
+    assert client.get("/api/owl-builders/homes/" + home_id, headers=_headers(owner)).status_code == 404
+    again = client.post(
+        "/api/owl-builders/delete",
+        json={"confirm": True},
+        headers=_headers(owner),
+    )
+    assert again.status_code == 200
+    with psycopg.connect(DSN) as conn:
+        assert conn.execute("SELECT count(*) FROM game_players").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM game_homes").fetchone()[0] == 0
+
+
+def test_retention_purges_only_stale_players(game, monkeypatch):
+    client = game
+    monkeypatch.setenv("OWL_BUILDERS_RETENTION_MONTHS", "0")
+    assert store.retention_months() == 1
+    monkeypatch.setenv("OWL_BUILDERS_RETENTION_MONTHS", "nope")
+    assert store.retention_months() == 12
+    monkeypatch.setenv("OWL_BUILDERS_RETENTION_MONTHS", "12")
+    stale = secrets.token_urlsafe(32)
+    recent = secrets.token_urlsafe(32)
+    _start(client, stale)
+    _start(client, recent)
+    stale_hash = hashlib.sha256(stale.encode("utf-8")).hexdigest()
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute(
+            """
+            UPDATE game_players
+            SET last_seen_at = NOW() - INTERVAL '13 months'
+            WHERE anon_token_hash = %s
+            """,
+            (stale_hash,),
+        )
+    removed = store.run_retention(force=True)
+    assert removed == (0, 1)
+    assert client.get("/api/owl-builders/progress", headers=_headers(recent)).status_code == 200
+    progress = client.get("/api/owl-builders/progress", headers=_headers(recent)).get_json()
+    assert len(progress["homes"]) == 1
+    assert client.get("/api/owl-builders/progress", headers=_headers(stale)).get_json()["homes"] == []
+
+
+def test_error_logs_omit_the_token_and_its_hash(game, monkeypatch, caplog):
+    import logging
+    client = game
+    token = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("boom " + token + " " + digest)
+
+    monkeypatch.setattr(store, "start_session", explode)
+    with caplog.at_level(logging.DEBUG):
+        response = client.post(
+            "/api/owl-builders/session",
+            json={"replay": False},
+            headers=_headers(token),
+        )
+    assert response.status_code == 503
+    assert token not in caplog.text
+    assert digest not in caplog.text
+    assert "RuntimeError" in caplog.text
+
+
+def test_game_transaction_timeouts_do_not_cover_lesson_queries():
+    import inspect
+    source = inspect.getsource(store._tx)
+    assert "statement_timeout = '3s'" in source
+    assert "lock_timeout = '1s'" in source
+    assert "ensure_schema" not in source
+    module = inspect.getsource(store)
+    assert "no analytics" in module
+    assert "no A/B tests" in module

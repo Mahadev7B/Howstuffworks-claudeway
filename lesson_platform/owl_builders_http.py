@@ -4,6 +4,9 @@ CSRF is a token returned by the session call and sent back in X-Owl-Csrf.
 The guest id is a random token from the browser, kept in localStorage and
 sent in X-Owl-Player. Only its SHA-256 is stored. No new cookie is set.
 
+The guest token is for game saves only: no analytics, no A/B tests, and no
+join with the IP hash or the question cap.
+
 Rate limits use the in-memory hasher. The address is not stored or logged.
 """
 
@@ -12,6 +15,9 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+import sys
+import threading
+import time
 
 from flask import abort, jsonify, render_template, request, url_for
 
@@ -26,6 +32,11 @@ TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 SESSION_LIMIT = 40
 STEP_LIMIT = 180
 READ_LIMIT = 120
+DELETE_LIMIT = 10
+SESSION_FIELDS = frozenset({"replay"})
+STEP_FIELDS = frozenset({"action", "piece", "session_id", "csrf_token"})
+PIECE_FIELDS = frozenset({"type", "size_ft", "x", "y", "rotation"})
+DELETE_FIELDS = frozenset({"confirm"})
 
 
 def register_owl_builders(app) -> None:
@@ -58,6 +69,12 @@ def register_owl_builders(app) -> None:
     @app.get("/api/owl-builders/homes/<home_id>")
     def owl_builders_home(home_id: str):
         return _guarded(lambda: _home(home_id), "owl-builders-read", READ_LIMIT)
+
+    @app.post("/api/owl-builders/delete")
+    def owl_builders_delete():
+        return _guarded(_delete, "owl-builders-delete", DELETE_LIMIT)
+
+    _install_retention_timer()
 
 
 def _guarded(handler, bucket: str, limit: int):
@@ -97,10 +114,25 @@ def _visitor_ip() -> str | None:
 
 
 def _token_hash() -> str | None:
+    """Hash the guest token. Game saves only: no analytics, no A/B tests, no IP join."""
     token = request.headers.get("X-Owl-Player", "")
     if not isinstance(token, str) or TOKEN_RE.fullmatch(token) is None:
         return None
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _unknown(hint_id: str = "hint_07"):
+    return {
+        "ok": False,
+        "error": "unknown_field",
+        "hint": "try_again",
+        "audio_id": hint_id,
+        "caption": rules.line_text(hint_id),
+    }, 400
+
+
+def _extra(payload: dict, allowed: frozenset) -> bool:
+    return any(key not in allowed for key in payload)
 
 
 def _json():
@@ -116,6 +148,8 @@ def _session():
     payload = _json()
     if payload is None:
         return {"ok": False, "error": "bad_request"}, 400
+    if _extra(payload, SESSION_FIELDS):
+        return _unknown()
     token_hash = _token_hash()
     if token_hash is None:
         return {"ok": False, "error": "player_token_required"}, 400
@@ -129,7 +163,6 @@ def _session():
             "caption": rules.line_text("hint_06"),
         }, 403
     replay = payload.get("replay") is True
-    # Title, name, and any other client text are ignored.
     return store.start_session(token_hash, replay=replay), 200
 
 
@@ -137,6 +170,11 @@ def _step():
     payload = _json()
     if payload is None:
         return {"ok": False, "error": "bad_request"}, 400
+    if _extra(payload, STEP_FIELDS):
+        return _unknown()
+    piece = payload.get("piece")
+    if piece is not None and (not isinstance(piece, dict) or _extra(piece, PIECE_FIELDS)):
+        return _unknown()
     token_hash = _token_hash()
     if token_hash is None:
         return {"ok": False, "error": "player_token_required"}, 400
@@ -161,3 +199,36 @@ def _home(home_id: str):
     if token_hash is None:
         return {"ok": False, "error": "player_token_required"}, 400
     return store.get_home(token_hash, home_id), 200
+
+
+def _delete():
+    payload = _json()
+    if payload is None:
+        return {"ok": False, "error": "bad_request"}, 400
+    if _extra(payload, DELETE_FIELDS):
+        return _unknown()
+    token_hash = _token_hash()
+    if token_hash is None:
+        return {"ok": False, "error": "player_token_required"}, 400
+    if payload.get("confirm") is not True:
+        return {
+            "ok": False,
+            "error": "confirm_required",
+            "hint": "try_again",
+            "audio_id": "hint_07",
+            "caption": rules.line_text("hint_07"),
+        }, 400
+    return store.delete_builds(token_hash), 200
+
+
+def _install_retention_timer() -> None:
+    """Once a day per process. Tests import pytest first, so they do not start it."""
+    if "pytest" in sys.modules or not rules.enabled():
+        return
+
+    def loop() -> None:
+        while True:
+            store.run_retention()
+            time.sleep(store._RETENTION_INTERVAL_S)
+
+    threading.Thread(target=loop, name="owl-builders-retention", daemon=True).start()

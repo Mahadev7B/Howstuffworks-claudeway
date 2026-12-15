@@ -1,12 +1,17 @@
 """Postgres storage for Owl Builders.
 
-Uses the app pool when the feature is on in production. Tests and the local
-recording server pass a throwaway DSN via use_test_database(), or set
-OWL_BUILDERS_USE_TEST_DATABASE=1 and TEST_DATABASE_URL. This module does not
-read DATABASE_URL.
+Uses the app pool when the feature is on in production. Tests pass a throwaway
+DSN via use_test_database(). This module does not read DATABASE_URL.
 
-Rows store a hash of the guest token, never the token, and never a child
-name, age, email, IP, voice, or location.
+The guest token is for game saves only: no analytics, no A/B tests, and no
+join with the IP hash or the question cap. Rows store only the SHA-256 of
+that token. They do not store a child name, age, email, IP, voice, location,
+or an account id.
+
+Game statements run in _tx with their own 3s statement timeout and 1s lock
+timeout. Lesson queries do not use _tx, so those limits do not apply to them.
+Schema changes are not run from _tx. Production applies them in init_db.
+ensure_schema() and cleanup_sessions() talk only to the test pool.
 """
 
 from __future__ import annotations
@@ -14,6 +19,8 @@ from __future__ import annotations
 import logging
 import os
 import secrets
+import threading
+import time
 import uuid
 from typing import Mapping
 
@@ -28,6 +35,11 @@ logger = logging.getLogger(__name__)
 _pool: ConnectionPool | None = None
 _pool_dsn: str | None = None
 _schema_ready = False
+_app_schema_ready = False
+_last_retention = 0.0
+_RETENTION_INTERVAL_S = 24 * 60 * 60
+_RETENTION_LOCK = 814201002
+_retention_guard = threading.Lock()
 
 
 class StoreUnavailable(Exception):
@@ -68,9 +80,21 @@ def close_test_database() -> None:
     _schema_ready = False
 
 
-def _borrow():
-    global _pool
+def mark_app_schema_ready(ready: bool) -> None:
+    """init_db calls this. False makes game routes return 503 and leaves lessons up."""
+    global _app_schema_ready
+    _app_schema_ready = bool(ready)
+
+
+def app_schema_ready() -> bool:
+    return _app_schema_ready
+
+
+def _borrow(*, require_ready: bool = True):
+    """Test pool when one was installed. Otherwise the lesson pool, if the game schema is ready."""
     if _pool is not None:
+        if require_ready and not _schema_ready:
+            raise StoreUnavailable("test schema is not ready")
         return _pool.connection()
     flag = os.getenv("OWL_BUILDERS_USE_TEST_DATABASE", "").strip().lower()
     if flag in {"1", "true", "yes", "on"}:
@@ -78,21 +102,26 @@ def _borrow():
         if not dsn:
             raise StoreUnavailable("test database is not configured")
         use_test_database(dsn)
+        if require_ready and not _schema_ready:
+            raise StoreUnavailable("test schema is not ready")
         return _pool.connection()
     from lesson_platform import db as app_db
-    if not app_db.enabled() or app_db._pool is None:
+    if not app_db.enabled() or app_db._pool is None or not _app_schema_ready:
         raise StoreUnavailable("database is not configured")
     return app_db._pool.connection(timeout=5)
 
 
 def ensure_schema() -> None:
+    """Apply the game migration to the test pool only. Not used on the lesson pool."""
     global _schema_ready
+    if _pool is None:
+        raise StoreUnavailable("schema changes run at startup, not on the lesson pool")
     if _schema_ready:
         return
-    sql = rules.migration_sql()
+    from lesson_platform.db import apply_owl_builders_migration
     try:
-        with _borrow() as conn:
-            conn.execute(sql)
+        with _borrow(require_ready=False) as conn:
+            apply_owl_builders_migration(conn)
     except StoreUnavailable:
         raise
     except Exception as exc:
@@ -111,11 +140,13 @@ def reset_rows() -> None:
 
 
 def _tx(fn):
-    ensure_schema()
+    """One game transaction. Timeouts here do not apply to lesson queries."""
     try:
         with _borrow() as conn:
             with conn.transaction():
                 with conn.cursor(row_factory=dict_row) as cur:
+                    cur.execute("SET LOCAL statement_timeout = '3s'")
+                    cur.execute("SET LOCAL lock_timeout = '1s'")
                     return fn(cur)
     except (StoreUnavailable, GameRejected):
         raise
@@ -150,9 +181,9 @@ def _uuid(value) -> uuid.UUID | None:
 def _ensure_player(cur, token_hash: str) -> dict:
     cur.execute(
         """
-        INSERT INTO game_players (id, account_id, anon_token_hash)
-        VALUES (%s, NULL, %s)
-        ON CONFLICT (anon_token_hash) WHERE anon_token_hash IS NOT NULL
+        INSERT INTO game_players (id, anon_token_hash)
+        VALUES (%s, %s)
+        ON CONFLICT (anon_token_hash)
         DO UPDATE SET last_seen_at = NOW()
         RETURNING id
         """,
@@ -505,6 +536,11 @@ def progress(token_hash: str) -> dict:
             (token_hash,),
         )
         player = cur.fetchone()
+        if player is not None:
+            cur.execute(
+                "UPDATE game_players SET last_seen_at = NOW() WHERE id = %s",
+                (player["id"],),
+            )
         levels = [
             {"level": number, "status": "locked", "completed_at": None}
             for number in (1, 2, 3, 4)
@@ -586,6 +622,10 @@ def get_home(token_hash: str, home_id: str) -> dict:
         if player is None:
             raise GameRejected("not_found", 404, "")
         cur.execute(
+            "UPDATE game_players SET last_seen_at = NOW() WHERE id = %s",
+            (player["id"],),
+        )
+        cur.execute(
             """
             SELECT id, title, level, pieces, exterior_style, is_complete
             FROM game_homes
@@ -617,11 +657,83 @@ def get_home(token_hash: str, home_id: str) -> dict:
     return _tx(work)
 
 
+def delete_builds(token_hash: str) -> dict:
+    """Delete this guest's player row. Homes, progress, and sessions cascade.
+
+    The same ok body is returned when the hash is unknown.
+    """
+    def work(cur):
+        cur.execute(
+            "DELETE FROM game_players WHERE anon_token_hash = %s",
+            (token_hash,),
+        )
+        return {"ok": True}
+
+    return _tx(work)
+
+
+def retention_months() -> int:
+    """OWL_BUILDERS_RETENTION_MONTHS, default 12, never below 1."""
+    raw = os.getenv("OWL_BUILDERS_RETENTION_MONTHS", "").strip()
+    if not raw:
+        return 12
+    try:
+        months = int(raw)
+    except ValueError:
+        return 12
+    return months if months >= 1 else 1
+
+
 def cleanup_sessions(days: int = 30) -> int:
-    """Run the 30-day session cleanup. Homes and players are kept."""
+    """30-day session cleanup against the test pool only. Homes and players stay."""
+    if _pool is None:
+        raise StoreUnavailable("cleanup runs only against the test database")
     if days < 1:
         raise ValueError("days")
     ensure_schema()
     with _borrow() as conn:
         row = conn.execute("SELECT game_sessions_cleanup(%s)", (days,)).fetchone()
     return int(row[0])
+
+
+def run_retention(*, force: bool = False):
+    """Session cleanup plus player purge. At most once a day per process unless force.
+
+    Uses pg_try_advisory_xact_lock so overlapping workers do not double-delete.
+    Logs counts only. Returns (sessions_removed, players_removed), or None if skipped.
+    """
+    global _last_retention
+    now = time.monotonic()
+    with _retention_guard:
+        if not force and _last_retention and now - _last_retention < _RETENTION_INTERVAL_S:
+            return None
+        if not force:
+            _last_retention = now
+    try:
+        with _borrow() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute("SET LOCAL lock_timeout = '1s'")
+                    cur.execute("SET LOCAL statement_timeout = '10s'")
+                    locked = cur.execute(
+                        "SELECT pg_try_advisory_xact_lock(%s)",
+                        (_RETENTION_LOCK,),
+                    ).fetchone()[0]
+                    if not locked:
+                        return None
+                    sessions = cur.execute("SELECT game_sessions_cleanup(30)").fetchone()[0]
+                    players = cur.execute(
+                        "SELECT game_players_purge(%s)",
+                        (retention_months(),),
+                    ).fetchone()[0]
+        logger.info(
+            "owl builders retention sessions=%s players=%s",
+            int(sessions),
+            int(players),
+        )
+        return int(sessions), int(players)
+    except Exception as exc:
+        logger.error("owl builders retention failed: %s", type(exc).__name__)
+        if force:
+            raise
+        return None

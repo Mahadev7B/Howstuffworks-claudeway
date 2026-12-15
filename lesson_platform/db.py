@@ -273,6 +273,29 @@ def _owl_builders_flag_on() -> bool:
     return os.getenv("OWL_BUILDERS_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+# Serializes concurrent boots. Not a secret.
+OWL_BUILDERS_MIGRATION_LOCK = 814201001
+
+
+def apply_owl_builders_migration(conn) -> None:
+    """Apply game tables in their own transaction.
+
+    lock_timeout is 2s and statement_timeout is 10s. The advisory lock waits
+    only inside that lock_timeout, so two workers booting together do not
+    rewrite the trigger or block lesson traffic for long. A failure here must
+    not discard the lesson pool; init_db catches it separately.
+    """
+    with conn.transaction():
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL lock_timeout = '2s'")
+            cur.execute("SET LOCAL statement_timeout = '10s'")
+            cur.execute(
+                "SELECT pg_advisory_xact_lock(%s)",
+                (OWL_BUILDERS_MIGRATION_LOCK,),
+            )
+            cur.execute(owl_builders_migration_sql())
+
+
 def _check_connection(conn) -> None:
     """psycopg_pool health-check: run a trivial query; raises on dead connection."""
     conn.execute("SELECT 1")
@@ -306,17 +329,30 @@ def init_db() -> bool:
         )
         with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
             cur.execute(SCHEMA)
-            # Game tables stay out of the boot path until the feature flag is on,
-            # so a deploy with the flag off does not create them before legal review.
-            if _owl_builders_flag_on():
-                cur.execute(owl_builders_migration_sql())
         logger.info("DB ready (feedback + api_calls)")
     except Exception:
         logger.exception("DB init failed")
         _pool = None
         return False
     _refresh_placeholder_summaries()
+    # Game tables are a separate transaction. A failure leaves lesson traffic
+    # on this pool and the game routes answer 503 until a later boot succeeds.
+    if _owl_builders_flag_on():
+        _apply_owl_builders_migration_safely()
     return True
+
+
+def _apply_owl_builders_migration_safely() -> None:
+    """Run the game migration. Never clears _pool."""
+    from lesson_platform import owl_builders_store as game_store
+    try:
+        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn:
+            apply_owl_builders_migration(conn)
+    except Exception as exc:
+        logger.error("owl builders migration failed: %s", type(exc).__name__)
+        game_store.mark_app_schema_ready(False)
+        return
+    game_store.mark_app_schema_ready(True)
 
 
 def _refresh_placeholder_summaries() -> None:

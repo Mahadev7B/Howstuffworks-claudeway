@@ -34,9 +34,10 @@ def test_flag_off_hides_the_game_and_leaves_the_thirty_lessons(monkeypatch):
     for path in (
         "/api/owl-builders/session",
         "/api/owl-builders/progress",
+        "/api/owl-builders/delete",
         "/api/owl-builders/homes/00000000-0000-0000-0000-000000000001",
     ):
-        response = client.post(path) if path.endswith("session") else client.get(path)
+        response = client.post(path) if path.endswith(("session", "delete")) else client.get(path)
         assert response.status_code == 404
         assert response.get_json()["error"] == "not_found"
         assert "Set-Cookie" not in response.headers
@@ -107,6 +108,14 @@ def test_client_has_no_cookie_no_cdn_and_no_free_camera():
     html = (ROOT / "templates/play_owl_builders.html").read_text(encoding="utf-8")
     assert "document.cookie" not in js
     assert "localStorage" in js
+    assert 'localStorage.removeItem(TOKEN_KEY)' in js
+    assert "confirm: true" in js
+    assert (ROOT / "static/owl_builders/audio/KOKORO-LICENSE").read_text(encoding="utf-8").startswith("                                 Apache License")
+    assert "af_heart" in (ROOT / "static/owl_builders/audio/NOTICE").read_text(encoding="utf-8")
+    assert "hexgrad" in (ROOT / "static/owl_builders/audio/NOTICE").read_text(encoding="utf-8")
+    mit = (ROOT / "static/owl_builders/vendor/LICENSE").read_text(encoding="utf-8")
+    assert mit.startswith("The MIT License")
+    assert "Copyright © 2010-2023 three.js authors" in mit
     assert "OrbitControls" not in js
     assert "speechSynthesis" not in js
     assert "onerror" in js
@@ -182,5 +191,72 @@ def test_init_db_skips_game_tables_until_the_flag_is_on(monkeypatch):
         on = "\n".join(db._pool.conn.cur.statements)
         assert "CREATE TABLE IF NOT EXISTS game_players" in on
         assert "PENDING LEGAL REVIEW (Lil Owl Lawyer)" in on
+        assert "pg_advisory_xact_lock" in on
+        assert "lock_timeout = '2s'" in on
+        assert "statement_timeout = '10s'" in on
     finally:
         db._pool = previous
+        from lesson_platform import owl_builders_store as game_store
+        game_store.mark_app_schema_ready(False)
+
+
+def test_a_failed_game_migration_leaves_the_lesson_pool_up(monkeypatch, caplog):
+    import logging
+    from lesson_platform import db
+
+    class Cursor:
+        def __init__(self):
+            self.rowcount = 0
+
+        def execute(self, sql, params=None):
+            self.rowcount = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    class Conn:
+        def cursor(self):
+            return Cursor()
+
+        def transaction(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    class Pool:
+        def __init__(self, *args, **kwargs):
+            self.conn = Conn()
+
+        def connection(self, timeout=None):
+            return self.conn
+
+    previous = db._pool
+    monkeypatch.setattr(db, "ConnectionPool", Pool)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://127.0.0.1:9/lilowl_owl_flag")
+    monkeypatch.setenv("OWL_BUILDERS_ENABLED", "1")
+
+    def boom(conn):
+        raise RuntimeError("leaked-token-should-not-be-logged")
+
+    monkeypatch.setattr(db, "apply_owl_builders_migration", boom)
+    try:
+        db._pool = None
+        with caplog.at_level(logging.ERROR, logger="lesson_platform.db"):
+            assert db.init_db() is True
+        assert db._pool is not None
+        assert db.enabled() is True
+        assert "RuntimeError" in caplog.text
+        assert "leaked-token-should-not-be-logged" not in caplog.text
+        from lesson_platform import owl_builders_store as game_store
+        assert game_store.app_schema_ready() is False
+    finally:
+        db._pool = previous
+        from lesson_platform import owl_builders_store as game_store
+        game_store.mark_app_schema_ready(False)

@@ -40,6 +40,10 @@
   var muteBtn = document.getElementById("mute");
   var soon = document.getElementById("coming-soon");
   var soonBack = document.getElementById("soon-back");
+  var deleteBtn = document.getElementById("delete-builds");
+  var deletePanel = document.getElementById("delete-confirm");
+  var deleteYes = document.getElementById("delete-yes");
+  var deleteNo = document.getElementById("delete-no");
   var fallback = document.getElementById("webgl-fallback");
 
   var STEP_LABEL = {
@@ -587,6 +591,53 @@
 
   soonBack.addEventListener("click", function () {
     soon.hidden = true;
+  });
+
+  function forgetPlayer() {
+    memoryToken = "";
+    try { localStorage.removeItem(TOKEN_KEY); } catch (err) { /* already gone */ }
+    state = null;
+    csrf = "";
+    draft = null;
+    lastPieces = "";
+    if (lockedGroup) clearGroup(lockedGroup);
+    if (ghostGroup) clearGroup(ghostGroup);
+    if (activeGroup) clearGroup(activeGroup);
+    beginBtn.hidden = false;
+    placeBtn.hidden = true;
+    ownBtn.hidden = true;
+    againBtn.hidden = true;
+    homeTitle.textContent = "Your first home";
+    stepLabel.textContent = "Let's begin";
+    pieceLabel.textContent = "";
+  }
+
+  deleteBtn.addEventListener("click", function () {
+    deletePanel.hidden = false;
+  });
+
+  deleteNo.addEventListener("click", function () {
+    deletePanel.hidden = true;
+  });
+
+  deleteYes.addEventListener("click", async function () {
+    if (busy) return;
+    busy = true;
+    try {
+      var result = await post("/api/owl-builders/delete", { confirm: true });
+      var data = result.data || {};
+      if (result.status !== 200 || data.ok !== true) {
+        caption.textContent = data.caption || "The owl blinked. Your builds are still here.";
+        return;
+      }
+      forgetPlayer();
+      deletePanel.hidden = true;
+      caption.textContent = "Your builds are deleted.";
+    } catch (err) {
+      caption.textContent = "The owl blinked. Your builds are still here.";
+    } finally {
+      busy = false;
+    }
   });
 
   againBtn.addEventListener("click", async function () {

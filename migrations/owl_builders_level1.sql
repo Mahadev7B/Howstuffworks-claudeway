@@ -1,41 +1,73 @@
 -- Owl Builders Level 1.
--- PENDING LEGAL REVIEW (Lil Owl Lawyer) of new tables and 30-day retention
--- before this migration ships.
+-- PENDING LEGAL REVIEW (Lil Owl Lawyer) of new tables and 30-day retention before this migration ships.
+-- Player purge (OWL_BUILDERS_RETENTION_MONTHS, default 12) is part of that review.
 --
 -- Idempotent. Safe on an empty database and on a database that already has
 -- the app schema. No child name, age, email, IP, voice, or location.
+-- No account link. The only identity is anon_token_hash, a SHA-256 of a
+-- random guest token that lives in localStorage. The token is for game saves
+-- only: no analytics, no A/B tests, and no join with the IP hash or the
+-- question cap. It is never stored raw and never set as a cookie.
 --
--- account_id references askers.email because the parent account table has no
--- uuid primary key. Level 1 leaves account_id null. Guests are stored only as
--- anon_token_hash, a SHA-256 of a random token that lives in localStorage,
--- never as a cookie and never as the raw token.
---
--- The stub askers table below is created only when this file is applied to an
--- empty database, so the foreign key has a target. On a current app database
--- the real askers table already exists and CREATE TABLE IF NOT EXISTS is a
--- no-op. It does not alter columns of an existing askers table.
-
-CREATE TABLE IF NOT EXISTS askers (
-  email TEXT PRIMARY KEY
-);
+-- This file does not create or alter askers. A previous draft's account_id
+-- column is removed if it is still present.
 
 CREATE TABLE IF NOT EXISTS game_players (
   id              UUID PRIMARY KEY,
-  account_id      TEXT NULL REFERENCES askers(email) ON DELETE SET NULL,
-  anon_token_hash TEXT NULL,
+  anon_token_hash TEXT NOT NULL,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_seen_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  CONSTRAINT game_players_has_identity CHECK (account_id IS NOT NULL OR anon_token_hash IS NOT NULL),
-  CONSTRAINT game_players_anon_hash_chk CHECK (
-    anon_token_hash IS NULL OR anon_token_hash ~ '^[0-9a-f]{64}$'
-  )
+  CONSTRAINT game_players_anon_hash_chk CHECK (anon_token_hash ~ '^[0-9a-f]{64}$')
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS game_players_anon_token_hash_idx
-  ON game_players (anon_token_hash) WHERE anon_token_hash IS NOT NULL;
+-- Upgrade a database that applied the earlier draft (account_id, nullable hash).
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'game_players' AND column_name = 'account_id'
+  ) THEN
+    ALTER TABLE game_players DROP CONSTRAINT IF EXISTS game_players_has_identity;
+    ALTER TABLE game_players DROP COLUMN account_id;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'game_players_anon_hash_chk'
+      AND pg_get_constraintdef(oid) LIKE '%IS NULL%'
+  ) THEN
+    ALTER TABLE game_players DROP CONSTRAINT game_players_anon_hash_chk;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'game_players_anon_hash_chk'
+  ) THEN
+    ALTER TABLE game_players
+      ADD CONSTRAINT game_players_anon_hash_chk
+      CHECK (anon_token_hash ~ '^[0-9a-f]{64}$');
+  END IF;
+END $$;
 
-CREATE INDEX IF NOT EXISTS game_players_account_id_idx
-  ON game_players (account_id) WHERE account_id IS NOT NULL;
+ALTER TABLE game_players ALTER COLUMN anon_token_hash SET NOT NULL;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_index i
+    JOIN pg_class c ON c.oid = i.indexrelid
+    WHERE c.relname = 'game_players_anon_token_hash_idx'
+      AND i.indpred IS NOT NULL
+  ) THEN
+    DROP INDEX game_players_anon_token_hash_idx;
+  END IF;
+END $$;
+
+DROP INDEX IF EXISTS game_players_account_id_idx;
+
+CREATE UNIQUE INDEX IF NOT EXISTS game_players_anon_token_hash_idx
+  ON game_players (anon_token_hash);
+
+CREATE INDEX IF NOT EXISTS game_players_last_seen_idx
+  ON game_players (last_seen_at);
 
 CREATE TABLE IF NOT EXISTS game_level_progress (
   player_id    UUID NOT NULL REFERENCES game_players(id) ON DELETE CASCADE,
@@ -71,6 +103,41 @@ CREATE TABLE IF NOT EXISTS game_homes (
 CREATE INDEX IF NOT EXISTS game_homes_player_created_idx
   ON game_homes (player_id, created_at DESC);
 
+-- CHECK constraints cannot contain subqueries. This function is the shape check.
+CREATE OR REPLACE FUNCTION game_homes_pieces_ok(doc jsonb)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT doc IS NOT NULL
+    AND jsonb_typeof(doc) = 'array'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(doc) AS piece
+      WHERE jsonb_typeof(piece) <> 'object'
+        OR (
+          SELECT COALESCE(array_agg(key ORDER BY key), ARRAY[]::text[])
+          FROM jsonb_object_keys(piece) AS key
+        ) IS DISTINCT FROM ARRAY['rotation', 'size_ft', 'type', 'x', 'y']
+        OR piece->>'type' NOT IN ('wall', 'floor', 'door', 'roof')
+        OR jsonb_typeof(piece->'size_ft') <> 'number'
+        OR jsonb_typeof(piece->'x') <> 'number'
+        OR jsonb_typeof(piece->'y') <> 'number'
+        OR jsonb_typeof(piece->'rotation') <> 'number'
+    );
+$$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'game_homes_piece_shape_chk'
+  ) THEN
+    ALTER TABLE game_homes
+      ADD CONSTRAINT game_homes_piece_shape_chk
+      CHECK (game_homes_pieces_ok(pieces));
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS game_sessions (
   id           UUID PRIMARY KEY,
   player_id    UUID NOT NULL REFERENCES game_players(id) ON DELETE CASCADE,
@@ -96,6 +163,7 @@ CREATE INDEX IF NOT EXISTS game_sessions_idle_idx
   ON game_sessions (updated_at) WHERE ended_at IS NULL;
 
 -- At most 20 homes per player. The app checks too; this is the backstop.
+-- The trigger is created once. Later runs do not drop it.
 CREATE OR REPLACE FUNCTION game_homes_enforce_limit()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -111,14 +179,21 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS game_homes_limit_20 ON game_homes;
-CREATE TRIGGER game_homes_limit_20
-  BEFORE INSERT ON game_homes
-  FOR EACH ROW
-  EXECUTE FUNCTION game_homes_enforce_limit();
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgname = 'game_homes_limit_20' AND NOT tgisinternal
+  ) THEN
+    CREATE TRIGGER game_homes_limit_20
+      BEFORE INSERT ON game_homes
+      FOR EACH ROW
+      EXECUTE FUNCTION game_homes_enforce_limit();
+  END IF;
+END $$;
 
--- Nightly retention for sessions only. Homes and level progress stay.
--- Deletes sessions that have ended, or that have gone idle, after 30 days.
+-- Sessions that have ended, or gone idle, after 30 days. Homes stay until the
+-- player row itself is purged.
 CREATE OR REPLACE FUNCTION game_sessions_cleanup(retention_days INTEGER DEFAULT 30)
 RETURNS INTEGER
 LANGUAGE plpgsql
@@ -137,17 +212,39 @@ BEGIN
 END;
 $$;
 
+-- Delete players who have not played for `months` (minimum 1). Cascades to
+-- homes, level progress, and sessions.
+CREATE OR REPLACE FUNCTION game_players_purge(months INTEGER)
+RETURNS INTEGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  removed INTEGER;
+BEGIN
+  IF months IS NULL OR months < 1 THEN
+    RAISE EXCEPTION 'months must be at least 1';
+  END IF;
+  DELETE FROM game_players
+  WHERE last_seen_at < NOW() - make_interval(months => months);
+  GET DIAGNOSTICS removed = ROW_COUNT;
+  RETURN removed;
+END;
+$$;
+
 COMMENT ON TABLE game_players IS
-  'Owl Builders player. No child name, age, email, IP, voice, or location. anon_token_hash is SHA-256 of a random guest token. account_id optionally references askers.email and is null in Level 1.';
+  'Owl Builders player. anon_token_hash is SHA-256 of a random guest token used for game saves only. No child name, age, email, IP, voice, location, or account link.';
 
 COMMENT ON TABLE game_level_progress IS
   'Per-player Owl Builders level status. Level 4 stays locked until a later release.';
 
 COMMENT ON TABLE game_homes IS
-  'Saved homes. titles come from a preset list. pieces are grid placements, not free text.';
+  'Saved homes. Titles come from a preset list. Each piece is type, size_ft, x, y, and rotation.';
 
 COMMENT ON TABLE game_sessions IS
-  'Guided-build sessions. Cleanup deletes ended or idle rows after 30 days. Homes are kept.';
+  'Guided-build sessions. Cleanup deletes ended or idle rows after 30 days.';
 
 COMMENT ON FUNCTION game_sessions_cleanup(INTEGER) IS
-  'Delete Owl Builders sessions ended or idle longer than retention_days (default 30). Does not delete homes or players.';
+  'Delete Owl Builders sessions ended or idle longer than retention_days (default 30). Does not by itself delete homes or players.';
+
+COMMENT ON FUNCTION game_players_purge(INTEGER) IS
+  'Delete Owl Builders players last seen more than months ago, and their homes, progress, and sessions.';
