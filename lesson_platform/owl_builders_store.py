@@ -98,13 +98,17 @@ def _borrow(*, require_ready: bool = True):
         return _pool.connection()
     flag = os.getenv("OWL_BUILDERS_USE_TEST_DATABASE", "").strip().lower()
     if flag in {"1", "true", "yes", "on"}:
-        dsn = os.getenv("TEST_DATABASE_URL", "").strip()
-        if not dsn:
-            raise StoreUnavailable("test database is not configured")
-        use_test_database(dsn)
-        if require_ready and not _schema_ready:
-            raise StoreUnavailable("test schema is not ready")
-        return _pool.connection()
+        # Never point the game at the test DSN while the lesson database is configured.
+        if os.getenv("DATABASE_URL", "").strip():
+            logger.error("owl builders test database refused: %s", "DatabaseUrlSet")
+        else:
+            dsn = os.getenv("TEST_DATABASE_URL", "").strip()
+            if not dsn:
+                raise StoreUnavailable("test database is not configured")
+            use_test_database(dsn)
+            if require_ready and not _schema_ready:
+                raise StoreUnavailable("test schema is not ready")
+            return _pool.connection()
     from lesson_platform import db as app_db
     if not app_db.enabled() or app_db._pool is None or not _app_schema_ready:
         raise StoreUnavailable("database is not configured")
@@ -707,8 +711,6 @@ def run_retention(*, force: bool = False):
     with _retention_guard:
         if not force and _last_retention and now - _last_retention < _RETENTION_INTERVAL_S:
             return None
-        if not force:
-            _last_retention = now
     try:
         with _borrow() as conn:
             with conn.transaction():
@@ -731,9 +733,14 @@ def run_retention(*, force: bool = False):
             int(sessions),
             int(players),
         )
-        return int(sessions), int(players)
+        finished = (int(sessions), int(players))
     except Exception as exc:
+        # Leave _last_retention unset so the next pass retries a failed run.
         logger.error("owl builders retention failed: %s", type(exc).__name__)
         if force:
             raise
         return None
+    if not force:
+        with _retention_guard:
+            _last_retention = time.monotonic()
+    return finished

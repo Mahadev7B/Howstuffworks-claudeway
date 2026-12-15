@@ -3,6 +3,7 @@ import hashlib
 import logging
 import os
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -273,27 +274,53 @@ def _owl_builders_flag_on() -> bool:
     return os.getenv("OWL_BUILDERS_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-# Serializes concurrent boots. Not a secret.
+# Serializes concurrent boots that actually need DDL. Not a secret.
 OWL_BUILDERS_MIGRATION_LOCK = 814201001
+OWL_BUILDERS_SCHEMA_VERSION = 1
+OWL_BUILDERS_RETRY_S = 300
+_owl_retry_started = False
 
 
-def apply_owl_builders_migration(conn) -> None:
-    """Apply game tables in their own transaction.
+def owl_builders_background_enabled() -> bool:
+    """Background retry and retention. Set OWL_BUILDERS_BACKGROUND=0 to keep them off."""
+    raw = os.getenv("OWL_BUILDERS_BACKGROUND", "1").strip().lower()
+    return raw not in {"0", "false", "off", "no"}
 
-    lock_timeout is 2s and statement_timeout is 10s. The advisory lock waits
-    only inside that lock_timeout, so two workers booting together do not
-    rewrite the trigger or block lesson traffic for long. A failure here must
-    not discard the lesson pool; init_db catches it separately.
+
+def _owl_builders_schema_is_current(cur) -> bool:
+    """Read-only. A current schema means this boot must not take DDL locks."""
+    cur.execute("SELECT to_regclass('public.owl_builders_schema_version')")
+    if cur.fetchone()[0] is None:
+        return False
+    cur.execute(
+        "SELECT version FROM owl_builders_schema_version WHERE id = 1",
+    )
+    row = cur.fetchone()
+    return row is not None and int(row[0]) == OWL_BUILDERS_SCHEMA_VERSION
+
+
+def apply_owl_builders_migration(conn) -> bool:
+    """Apply game tables only when the schema version is behind.
+
+    Returns True if DDL ran, False if the schema was already current.
+    A current schema returns before the advisory lock and before any DDL.
+    lock_timeout is 2s and statement_timeout is 10s, and they apply only when
+    setup is still required. A failure must not discard the lesson pool.
     """
     with conn.transaction():
         with conn.cursor() as cur:
             cur.execute("SET LOCAL lock_timeout = '2s'")
             cur.execute("SET LOCAL statement_timeout = '10s'")
+            if _owl_builders_schema_is_current(cur):
+                return False
             cur.execute(
                 "SELECT pg_advisory_xact_lock(%s)",
                 (OWL_BUILDERS_MIGRATION_LOCK,),
             )
+            if _owl_builders_schema_is_current(cur):
+                return False
             cur.execute(owl_builders_migration_sql())
+            return True
 
 
 def _check_connection(conn) -> None:
@@ -342,17 +369,49 @@ def init_db() -> bool:
     return True
 
 
-def _apply_owl_builders_migration_safely() -> None:
-    """Run the game migration. Never clears _pool."""
+def retry_owl_builders_migration() -> bool:
+    """One setup attempt. True when the game schema is ready afterward.
+
+    Does not clear the lesson pool. Safe to call from the background retry.
+    """
     from lesson_platform import owl_builders_store as game_store
+    if _pool is None:
+        return False
     try:
         with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn:
             apply_owl_builders_migration(conn)
     except Exception as exc:
         logger.error("owl builders migration failed: %s", type(exc).__name__)
         game_store.mark_app_schema_ready(False)
-        return
+        return False
     game_store.mark_app_schema_ready(True)
+    return True
+
+
+def _schedule_owl_builders_migration_retry() -> None:
+    """Retry about every 5 minutes until setup succeeds. Does not block boot."""
+    global _owl_retry_started
+    if not owl_builders_background_enabled() or _owl_retry_started:
+        return
+    _owl_retry_started = True
+
+    def loop() -> None:
+        from lesson_platform import owl_builders_store as game_store
+        while not game_store.app_schema_ready():
+            time.sleep(OWL_BUILDERS_RETRY_S)
+            if _pool is None or game_store.app_schema_ready():
+                return
+            if retry_owl_builders_migration():
+                return
+
+    threading.Thread(target=loop, name="owl-builders-schema", daemon=True).start()
+
+
+def _apply_owl_builders_migration_safely() -> None:
+    """Run the game migration. Never clears _pool. Retries in the background on failure."""
+    if retry_owl_builders_migration():
+        return
+    _schedule_owl_builders_migration_retry()
 
 
 def _refresh_placeholder_summaries() -> None:

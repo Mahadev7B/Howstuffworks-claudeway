@@ -15,7 +15,6 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
-import sys
 import threading
 import time
 
@@ -24,6 +23,7 @@ from flask import abort, jsonify, render_template, request, url_for
 from lesson_platform import owl_builders as rules
 from lesson_platform import owl_builders_store as store
 from lesson_platform import ratelimit
+from lesson_platform.db import owl_builders_background_enabled
 from lesson_platform.geo import _client_ip as trusted_client_ip
 
 logger = logging.getLogger(__name__)
@@ -222,8 +222,8 @@ def _delete():
 
 
 def _install_retention_timer() -> None:
-    """Once a day per process. Tests import pytest first, so they do not start it."""
-    if "pytest" in sys.modules or not rules.enabled():
+    """Once a day per process. OWL_BUILDERS_BACKGROUND=0 keeps the thread off."""
+    if not owl_builders_background_enabled() or not rules.enabled():
         return
 
     def loop() -> None:

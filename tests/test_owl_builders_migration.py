@@ -205,6 +205,113 @@ def test_concurrent_migration_applies_once(databases):
         assert triggers == 1
 
 
+class _GuardedCursor:
+    def __init__(self, inner):
+        self.inner = inner
+
+    def execute(self, sql, params=None):
+        folded = " ".join(sql.split()).upper()
+        if folded.startswith(("CREATE", "ALTER", "DROP", "INSERT", "COMMENT", "DO")) or "PG_ADVISORY" in folded:
+            raise AssertionError(folded[:120])
+        return self.inner.execute(sql, params)
+
+    def fetchone(self):
+        return self.inner.fetchone()
+
+    def __enter__(self):
+        self.inner.__enter__()
+        return self
+
+    def __exit__(self, *args):
+        return self.inner.__exit__(*args)
+
+
+class _GuardedConn:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def transaction(self):
+        return self.conn.transaction()
+
+    def cursor(self):
+        return _GuardedCursor(self.conn.cursor())
+
+
+def test_current_schema_issues_no_ddl(databases):
+    with psycopg.connect(EMPTY, autocommit=True) as conn:
+        assert db.apply_owl_builders_migration(conn) is True
+        version = conn.execute(
+            "SELECT version FROM owl_builders_schema_version WHERE id = 1"
+        ).fetchone()[0]
+        assert version == db.OWL_BUILDERS_SCHEMA_VERSION
+    with psycopg.connect(EMPTY, autocommit=True) as conn:
+        assert db.apply_owl_builders_migration(_GuardedConn(conn)) is False
+
+
+def test_failed_setup_is_retried_and_the_game_recovers(databases, monkeypatch):
+    import secrets
+    from psycopg_pool import ConnectionPool
+
+    from lesson_platform import owl_builders_store as store
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("OWL_BUILDERS_USE_TEST_DATABASE", raising=False)
+    monkeypatch.setenv("OWL_BUILDERS_ENABLED", "1")
+    monkeypatch.setenv("OWL_BUILDERS_BACKGROUND", "0")
+    monkeypatch.setenv("FLASK_SECRET_KEY", "owl-retry")
+    store.close_test_database()
+    store.mark_app_schema_ready(False)
+    pool = ConnectionPool(EMPTY, min_size=1, max_size=2, kwargs={"autocommit": True}, open=True)
+    previous = db._pool
+    db._pool = pool
+    calls = {"n": 0}
+    real_apply = db.apply_owl_builders_migration
+
+    def flaky(conn):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("lock timeout")
+        return real_apply(conn)
+
+    monkeypatch.setattr(db, "apply_owl_builders_migration", flaky)
+    started = []
+
+    class FakeThread:
+        def __init__(self, *args, **kwargs):
+            started.append(kwargs.get("name"))
+
+        def start(self):
+            started.append("start")
+
+    try:
+        assert db.retry_owl_builders_migration() is False
+        assert store.app_schema_ready() is False
+        assert db._pool is pool
+        import app as app_module
+        app_module.app.config.update(TESTING=True)
+        client = app_module.app.test_client()
+        token = secrets.token_urlsafe(32)
+        headers = {"X-Owl-Player": token}
+        denied = client.post("/api/owl-builders/session", json={"replay": False}, headers=headers)
+        assert denied.status_code == 503
+        monkeypatch.setattr(db.threading, "Thread", FakeThread)
+        monkeypatch.setenv("OWL_BUILDERS_BACKGROUND", "1")
+        db._owl_retry_started = False
+        db._schedule_owl_builders_migration_retry()
+        assert started == ["owl-builders-schema", "start"]
+        assert db.retry_owl_builders_migration() is True
+        assert store.app_schema_ready() is True
+        opened = client.post("/api/owl-builders/session", json={"replay": False}, headers=headers)
+        assert opened.status_code == 200
+        assert opened.get_json()["step"] == "intro"
+    finally:
+        pool.close()
+        db._pool = previous
+        db._owl_retry_started = False
+        store.mark_app_schema_ready(False)
+        store.close_test_database()
+
+
 def test_player_purge_keeps_a_recent_player(databases):
     _apply(COPY, db.owl_builders_migration_sql())
     stale = uuid.uuid4()

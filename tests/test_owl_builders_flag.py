@@ -146,6 +146,10 @@ def test_init_db_skips_game_tables_until_the_flag_is_on(monkeypatch):
         def execute(self, sql, params=None):
             self.statements.append(sql)
             self.rowcount = 0
+            self._row = (None,)
+
+        def fetchone(self):
+            return self._row
 
         def __enter__(self):
             return self
@@ -241,6 +245,7 @@ def test_a_failed_game_migration_leaves_the_lesson_pool_up(monkeypatch, caplog):
     monkeypatch.setattr(db, "ConnectionPool", Pool)
     monkeypatch.setenv("DATABASE_URL", "postgresql://127.0.0.1:9/lilowl_owl_flag")
     monkeypatch.setenv("OWL_BUILDERS_ENABLED", "1")
+    monkeypatch.setenv("OWL_BUILDERS_BACKGROUND", "0")
 
     def boom(conn):
         raise RuntimeError("leaked-token-should-not-be-logged")

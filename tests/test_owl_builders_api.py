@@ -374,6 +374,48 @@ def test_error_logs_omit_the_token_and_its_hash(game, monkeypatch, caplog):
     assert "RuntimeError" in caplog.text
 
 
+def test_a_failed_retention_run_is_retried(game, monkeypatch):
+    client = game
+    store._last_retention = 0.0
+    calls = {"n": 0}
+    real_borrow = store._borrow
+
+    def flaky(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("retention down")
+        return real_borrow(*args, **kwargs)
+
+    monkeypatch.setattr(store, "_borrow", flaky)
+    assert store.run_retention() is None
+    assert store._last_retention == 0.0
+    assert calls["n"] == 1
+    removed = store.run_retention()
+    assert removed == (0, 0)
+    assert store._last_retention > 0
+    # The successful stamp blocks another pass until the day elapses.
+    assert store.run_retention() is None
+    store._last_retention = 0.0
+    token = secrets.token_urlsafe(32)
+    assert _start(client, token).status_code == 200
+
+
+def test_test_database_is_refused_when_database_url_is_set(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://127.0.0.1:9/not-the-test-db")
+    monkeypatch.setenv("OWL_BUILDERS_USE_TEST_DATABASE", "1")
+    monkeypatch.setenv("TEST_DATABASE_URL", DSN)
+    store.close_test_database()
+    store.mark_app_schema_ready(False)
+    try:
+        with pytest.raises(store.StoreUnavailable):
+            store._borrow()
+        assert store._pool is None
+    finally:
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+        monkeypatch.delenv("OWL_BUILDERS_USE_TEST_DATABASE", raising=False)
+        store.mark_app_schema_ready(False)
+
+
 def test_game_transaction_timeouts_do_not_cover_lesson_queries():
     import inspect
     source = inspect.getsource(store._tx)

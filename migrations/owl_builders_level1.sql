@@ -46,7 +46,20 @@ BEGIN
   END IF;
 END $$;
 
-ALTER TABLE game_players ALTER COLUMN anon_token_hash SET NOT NULL;
+-- SET NOT NULL takes an exclusive lock even when the column is already required.
+-- Skip it unless a previous draft left the hash nullable.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'game_players'
+      AND column_name = 'anon_token_hash'
+      AND is_nullable = 'YES'
+  ) THEN
+    ALTER TABLE game_players ALTER COLUMN anon_token_hash SET NOT NULL;
+  END IF;
+END $$;
 
 DO $$
 BEGIN
@@ -61,13 +74,19 @@ BEGIN
   END IF;
 END $$;
 
-DROP INDEX IF EXISTS game_players_account_id_idx;
-
-CREATE UNIQUE INDEX IF NOT EXISTS game_players_anon_token_hash_idx
-  ON game_players (anon_token_hash);
-
-CREATE INDEX IF NOT EXISTS game_players_last_seen_idx
-  ON game_players (last_seen_at);
+DO $$
+BEGIN
+  IF to_regclass('public.game_players_account_id_idx') IS NOT NULL THEN
+    DROP INDEX game_players_account_id_idx;
+  END IF;
+  IF to_regclass('public.game_players_anon_token_hash_idx') IS NULL THEN
+    CREATE UNIQUE INDEX game_players_anon_token_hash_idx
+      ON game_players (anon_token_hash);
+  END IF;
+  IF to_regclass('public.game_players_last_seen_idx') IS NULL THEN
+    CREATE INDEX game_players_last_seen_idx ON game_players (last_seen_at);
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS game_level_progress (
   player_id    UUID NOT NULL REFERENCES game_players(id) ON DELETE CASCADE,
@@ -100,8 +119,13 @@ CREATE TABLE IF NOT EXISTS game_homes (
   CONSTRAINT game_homes_pieces_array_chk CHECK (jsonb_typeof(pieces) = 'array')
 );
 
-CREATE INDEX IF NOT EXISTS game_homes_player_created_idx
-  ON game_homes (player_id, created_at DESC);
+DO $$
+BEGIN
+  IF to_regclass('public.game_homes_player_created_idx') IS NULL THEN
+    CREATE INDEX game_homes_player_created_idx
+      ON game_homes (player_id, created_at DESC);
+  END IF;
+END $$;
 
 -- CHECK constraints cannot contain subqueries. This function is the shape check.
 CREATE OR REPLACE FUNCTION game_homes_pieces_ok(doc jsonb)
@@ -153,14 +177,20 @@ CREATE TABLE IF NOT EXISTS game_sessions (
   ))
 );
 
-CREATE INDEX IF NOT EXISTS game_sessions_player_updated_idx
-  ON game_sessions (player_id, updated_at DESC);
-
-CREATE INDEX IF NOT EXISTS game_sessions_ended_idx
-  ON game_sessions (ended_at);
-
-CREATE INDEX IF NOT EXISTS game_sessions_idle_idx
-  ON game_sessions (updated_at) WHERE ended_at IS NULL;
+DO $$
+BEGIN
+  IF to_regclass('public.game_sessions_player_updated_idx') IS NULL THEN
+    CREATE INDEX game_sessions_player_updated_idx
+      ON game_sessions (player_id, updated_at DESC);
+  END IF;
+  IF to_regclass('public.game_sessions_ended_idx') IS NULL THEN
+    CREATE INDEX game_sessions_ended_idx ON game_sessions (ended_at);
+  END IF;
+  IF to_regclass('public.game_sessions_idle_idx') IS NULL THEN
+    CREATE INDEX game_sessions_idle_idx
+      ON game_sessions (updated_at) WHERE ended_at IS NULL;
+  END IF;
+END $$;
 
 -- At most 20 homes per player. The app checks too; this is the backstop.
 -- The trigger is created once. Later runs do not drop it.
@@ -248,3 +278,13 @@ COMMENT ON FUNCTION game_sessions_cleanup(INTEGER) IS
 
 COMMENT ON FUNCTION game_players_purge(INTEGER) IS
   'Delete Owl Builders players last seen more than months ago, and their homes, progress, and sessions.';
+
+-- Version 1. A later boot reads this and returns before any DDL.
+CREATE TABLE IF NOT EXISTS owl_builders_schema_version (
+  id integer PRIMARY KEY,
+  version integer NOT NULL
+);
+
+INSERT INTO owl_builders_schema_version (id, version)
+VALUES (1, 1)
+ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version;
