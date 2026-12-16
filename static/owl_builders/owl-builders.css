@@ -1,0 +1,242 @@
+/* Owl Builders Level 1. Glowing glass on a night grid. Type stays 24px or larger. */
+
+:root {
+  --tap-min: 64px;
+  --ink: #f4f7ff;
+  --gold: #ffd36a;
+  --glow: #8ef6ff;
+  --night: #070b18;
+  --panel: #10182a;
+  --focus: #ffe08a;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--night);
+  color: var(--ink);
+  font-family: "Avenir Next", "Segoe UI", "Trebuchet MS", "Gill Sans", sans-serif;
+  font-size: 26px;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+button {
+  font: inherit;
+  color: var(--ink);
+  background: #173044;
+  border: 3px solid #3d6d86;
+  border-radius: 16px;
+  padding: 10px 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  font-size: 26px;
+  font-weight: 800;
+}
+
+button.primary {
+  background: #14506a;
+  border-color: var(--glow);
+  box-shadow: 0 0 18px rgba(142, 246, 255, 0.35);
+  font-size: 28px;
+  min-height: 72px;
+}
+
+button:focus {
+  outline: none;
+}
+
+button:focus-visible {
+  outline: 4px solid var(--focus);
+  outline-offset: 3px;
+}
+
+button:disabled {
+  opacity: 0.55;
+}
+
+.game {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-bottom: 3px solid #243044;
+}
+
+.titles { flex: 1 1 180px; min-width: 0; }
+
+.game-title {
+  margin: 0;
+  color: var(--gold);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+h1 {
+  margin: 2px 0 0;
+  font-size: 32px;
+  line-height: 1.15;
+}
+
+.owl { width: 64px; height: 64px; flex: 0 0 auto; }
+.owl svg { width: 64px; height: 64px; display: block; }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stage {
+  position: relative;
+  min-height: 0;
+  background: var(--night);
+}
+
+.step-label,
+.piece-label {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  left: 14px;
+  font-size: 26px;
+  font-weight: 800;
+  text-shadow: 0 2px 8px #000;
+  pointer-events: none;
+}
+
+.step-label { top: 10px; color: var(--gold); }
+.piece-label { top: 44px; color: var(--glow); }
+
+#scene {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.fallback,
+.soon {
+  position: absolute;
+  z-index: 3;
+  left: 16px;
+  right: 16px;
+  top: 88px;
+  margin: 0;
+  padding: 16px;
+  background: rgba(8, 14, 28, 0.92);
+  border: 3px solid var(--glow);
+  border-radius: 18px;
+  font-size: 26px;
+}
+
+.start-card {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100% - 32px));
+  margin: 0;
+  padding: 22px 22px 18px;
+  background: rgba(16, 24, 42, 0.94);
+  border: 3px solid var(--glow);
+  border-radius: 22px;
+  box-shadow: 0 0 28px rgba(142, 246, 255, 0.28);
+}
+
+.start-card h2 {
+  margin: 0 0 8px;
+  font-size: 36px;
+  line-height: 1.15;
+  color: var(--gold);
+}
+
+.start-card p {
+  margin: 0 0 16px;
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+.start-card .choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.start-card .choices button {
+  width: 100%;
+  min-height: 72px;
+}
+
+.soon h2 {
+  margin: 0 0 8px;
+  font-size: 32px;
+  color: var(--gold);
+}
+
+.soon p {
+  margin: 0 0 12px;
+  font-size: 26px;
+}
+
+.caption-bar {
+  background: #0d1524;
+  border-top: 3px solid #243044;
+  padding: 12px 14px 14px;
+}
+
+#caption {
+  margin: 0 0 10px;
+  min-height: 2.4em;
+  font-size: 28px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.actions .primary { flex: 1 1 220px; }
+
+.noscript {
+  margin: 0;
+  padding: 16px;
+  font-size: 26px;
+}
+
+@media (max-width: 420px) {
+  h1 { font-size: 28px; }
+  .game-title { font-size: 26px; }
+  #caption { font-size: 26px; }
+  button { font-size: 24px; }
+  button.primary { font-size: 26px; }
+  .step-label, .piece-label, .fallback, .soon, .soon p { font-size: 24px; }
+  .soon h2 { font-size: 28px; }
+  .start-card h2 { font-size: 30px; }
+  .start-card p { font-size: 24px; }
+}

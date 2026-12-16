@@ -1,0 +1,11 @@
+Kokoro-82M
+Copyright hexgrad
+
+The clips in this directory were synthesized locally with Kokoro-82M, using the
+af_heart voice. Kokoro-82M is licensed under the Apache License, Version 2.0.
+The full text is KOKORO-LICENSE in this directory.
+
+Upstream: https://github.com/hexgrad/kokoro
+
+The model weights and the voice file are not shipped in this repository.
+No hosted text-to-speech service was called.

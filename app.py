@@ -81,6 +81,8 @@ from lesson_platform import library_import
 from lesson_platform.private_api import import_bearer_ok, register_private_api
 from lesson_platform.cube_lesson import private_cube_animation
 from lesson_platform.site_copy import BRAND_IMAGE_PATH, HOME_DESCRIPTION, HOME_H1, HOME_TITLE
+from lesson_platform.owl_builders import enabled as owl_builders_enabled
+from lesson_platform.owl_builders_http import register_owl_builders
 
 load_dotenv()
 
@@ -433,10 +435,25 @@ def _operator_credential_opens_gate() -> bool:
     return False
 
 
+def _owl_builders_path(path: str) -> bool:
+    return (
+        path == "/play/owl-builders"
+        or path.startswith("/play/owl-builders/")
+        or path.startswith("/api/owl-builders")
+        or path.startswith("/static/owl_builders/")
+    )
+
+
 def _require_site_password():
+    path = request.path or "/"
+    # Flag off: these routes do not exist. Checked before the password redirect
+    # so a locked site still answers 404 instead of advertising the path.
+    if _owl_builders_path(path) and not owl_builders_enabled():
+        if path.startswith("/api/"):
+            return jsonify({"ok": False, "error": "not_found"}), 404
+        abort(404)
     if not _site_gate_enabled():
         return None
-    path = request.path or "/"
     # /stripe/webhook stays gated. Stripe is survey-only and no webhook is live.
     if path in {"/healthz", "/robots.txt", "/favicon.ico"} or path.startswith("/static/"):
         return None
@@ -1247,6 +1264,9 @@ def play_way_home():
     return render_template("play_way_home.html", game_json=_way_home_json())
 
 
+register_owl_builders(app)
+
+
 @app.get("/robots.txt")
 def robots():
     if _site_gate_enabled():
@@ -1348,6 +1368,12 @@ def _security_headers(response):
         response.headers.setdefault("Strict-Transport-Security", "max-age=15552000")
     if _site_gate_enabled():
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    if (
+        owl_builders_enabled()
+        and response.status_code == 200
+        and (request.path or "").startswith("/static/owl_builders/audio/")
+    ):
+        response.headers["Cache-Control"] = "public, max-age=2592000"
     return response
 
 

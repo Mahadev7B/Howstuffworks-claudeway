@@ -1,0 +1,295 @@
+{
+  "voice": "af_heart",
+  "engine": "kokoro-82m",
+  "lang": "en-us",
+  "speed": 0.95,
+  "cache_seconds": 2592000,
+  "clips": {
+    "intro_01": {
+      "step": "intro",
+      "role": "prompt",
+      "hint": null,
+      "text": "Hi, I'm Lil Owl. Let's build your first home together.",
+      "opus": "intro_01.opus",
+      "mp3": "intro_01.mp3"
+    },
+    "intro_02": {
+      "step": "intro",
+      "role": "follow",
+      "hint": null,
+      "text": "I pick every piece. You set it on the glow, then tap Place it.",
+      "opus": "intro_02.opus",
+      "mp3": "intro_02.mp3"
+    },
+    "wall1_01": {
+      "step": "wall_1",
+      "role": "prompt",
+      "hint": null,
+      "text": "Here is a twenty foot wall. Slide it onto the glowing shape, then tap Place it.",
+      "opus": "wall1_01.opus",
+      "mp3": "wall1_01.mp3"
+    },
+    "wall1_02": {
+      "step": "wall_1",
+      "role": "success",
+      "hint": null,
+      "text": "Yes! That wall is straight and snapped to the grid.",
+      "opus": "wall1_02.opus",
+      "mp3": "wall1_02.mp3"
+    },
+    "wall2_01": {
+      "step": "wall_2",
+      "role": "prompt",
+      "hint": null,
+      "text": "This wall turns a corner at the end of the first one, like the letter L.",
+      "opus": "wall2_01.opus",
+      "mp3": "wall2_01.mp3"
+    },
+    "wall2_02": {
+      "step": "wall_2",
+      "role": "success",
+      "hint": null,
+      "text": "Beautiful corner. Two walls are holding hands.",
+      "opus": "wall2_02.opus",
+      "mp3": "wall2_02.mp3"
+    },
+    "wall3_01": {
+      "step": "wall_3",
+      "role": "prompt",
+      "hint": null,
+      "text": "This wall runs the same way as the first, across the back of the room.",
+      "opus": "wall3_01.opus",
+      "mp3": "wall3_01.mp3"
+    },
+    "wall3_02": {
+      "step": "wall_3",
+      "role": "success",
+      "hint": null,
+      "text": "Three walls. One more and we can close the room.",
+      "opus": "wall3_02.opus",
+      "mp3": "wall3_02.mp3"
+    },
+    "wall4_01": {
+      "step": "wall_4",
+      "role": "prompt",
+      "hint": null,
+      "text": "Last wall. Set it on the glow so all four walls touch.",
+      "opus": "wall4_01.opus",
+      "mp3": "wall4_01.mp3"
+    },
+    "wall4_02": {
+      "step": "wall_4",
+      "role": "success",
+      "hint": null,
+      "text": "You closed the room. The walls make a square.",
+      "opus": "wall4_02.opus",
+      "mp3": "wall4_02.mp3"
+    },
+    "floor_01": {
+      "step": "floor",
+      "role": "prompt",
+      "hint": null,
+      "text": "Every home needs a floor. Lay this one inside the walls.",
+      "opus": "floor_01.opus",
+      "mp3": "floor_01.mp3"
+    },
+    "floor_02": {
+      "step": "floor",
+      "role": "success",
+      "hint": null,
+      "text": "The floor is in. You could stand right there.",
+      "opus": "floor_02.opus",
+      "mp3": "floor_02.mp3"
+    },
+    "door_01": {
+      "step": "door",
+      "role": "prompt",
+      "hint": null,
+      "text": "I picked a spot for the door, on the front wall. Put it on the glow.",
+      "opus": "door_01.opus",
+      "mp3": "door_01.mp3"
+    },
+    "door_02": {
+      "step": "door",
+      "role": "success",
+      "hint": null,
+      "text": "The door fits. Friends can come in.",
+      "opus": "door_02.opus",
+      "mp3": "door_02.mp3"
+    },
+    "roof_01": {
+      "step": "roof",
+      "role": "prompt",
+      "hint": null,
+      "text": "Last piece. Set the roof on top so the rain stays out.",
+      "opus": "roof_01.opus",
+      "mp3": "roof_01.mp3"
+    },
+    "roof_02": {
+      "step": "roof",
+      "role": "success",
+      "hint": null,
+      "text": "The roof is on. Your home is whole.",
+      "opus": "roof_02.opus",
+      "mp3": "roof_02.mp3"
+    },
+    "done_01": {
+      "step": "celebrate",
+      "role": "prompt",
+      "hint": null,
+      "text": "You did it! Come inside and look around. This home is yours.",
+      "opus": "done_01.opus",
+      "mp3": "done_01.mp3"
+    },
+    "done_02": {
+      "step": "celebrate",
+      "role": "follow",
+      "hint": null,
+      "text": "Build with me again any time. Your first home stays right here.",
+      "opus": "done_02.opus",
+      "mp3": "done_02.mp3"
+    },
+    "done_03": {
+      "step": "celebrate",
+      "role": "coming_soon",
+      "hint": null,
+      "text": "Building on your own is coming soon. For now, enjoy this home you made.",
+      "opus": "done_03.opus",
+      "mp3": "done_03.mp3"
+    },
+    "hint_01": {
+      "step": "hint",
+      "role": "hint",
+      "hint": "wrong_spot",
+      "text": "Almost. Let the piece sit on the glowing shape, then tap Place it.",
+      "opus": "hint_01.opus",
+      "mp3": "hint_01.mp3"
+    },
+    "hint_02": {
+      "step": "hint",
+      "role": "hint",
+      "hint": "off_grid",
+      "text": "That spot is between the lines. Slide it until it clicks on the grid.",
+      "opus": "hint_02.opus",
+      "mp3": "hint_02.mp3"
+    },
+    "hint_03": {
+      "step": "hint",
+      "role": "hint",
+      "hint": "overlap",
+      "text": "Those pieces are sitting on each other. Try the empty glow.",
+      "opus": "hint_03.opus",
+      "mp3": "hint_03.mp3"
+    },
+    "hint_04": {
+      "step": "hint",
+      "role": "hint",
+      "hint": "unoffered",
+      "text": "I picked a different piece for this step. Use the one that is glowing.",
+      "opus": "hint_04.opus",
+      "mp3": "hint_04.mp3"
+    },
+    "hint_05": {
+      "step": "hint",
+      "role": "hint",
+      "hint": "not_closed",
+      "text": "The room is still open. The last wall has to touch both neighbors.",
+      "opus": "hint_05.opus",
+      "mp3": "hint_05.mp3"
+    },
+    "hint_06": {
+      "step": "hint",
+      "role": "hint",
+      "hint": "out_of_order",
+      "text": "Let's stay on this step. The piece I picked is the glowing one.",
+      "opus": "hint_06.opus",
+      "mp3": "hint_06.mp3"
+    },
+    "hint_07": {
+      "step": "hint",
+      "role": "hint",
+      "hint": "try_again",
+      "text": "That one bounced back. You can try again. I am right here.",
+      "opus": "hint_07.opus",
+      "mp3": "hint_07.mp3"
+    },
+    "hint_08": {
+      "step": "hint",
+      "role": "hint",
+      "hint": "wrong_size",
+      "text": "Walls are ten, twenty, or thirty feet. Please use the size I chose.",
+      "opus": "hint_08.opus",
+      "mp3": "hint_08.mp3"
+    }
+  },
+  "steps": {
+    "intro": {
+      "prompt": "intro_01",
+      "success": null,
+      "follow": [
+        "intro_02"
+      ],
+      "coming_soon": null
+    },
+    "wall_1": {
+      "prompt": "wall1_01",
+      "success": "wall1_02",
+      "follow": [],
+      "coming_soon": null
+    },
+    "wall_2": {
+      "prompt": "wall2_01",
+      "success": "wall2_02",
+      "follow": [],
+      "coming_soon": null
+    },
+    "wall_3": {
+      "prompt": "wall3_01",
+      "success": "wall3_02",
+      "follow": [],
+      "coming_soon": null
+    },
+    "wall_4": {
+      "prompt": "wall4_01",
+      "success": "wall4_02",
+      "follow": [],
+      "coming_soon": null
+    },
+    "floor": {
+      "prompt": "floor_01",
+      "success": "floor_02",
+      "follow": [],
+      "coming_soon": null
+    },
+    "door": {
+      "prompt": "door_01",
+      "success": "door_02",
+      "follow": [],
+      "coming_soon": null
+    },
+    "roof": {
+      "prompt": "roof_01",
+      "success": "roof_02",
+      "follow": [],
+      "coming_soon": null
+    },
+    "celebrate": {
+      "prompt": "done_01",
+      "success": null,
+      "follow": [
+        "done_02"
+      ],
+      "coming_soon": "done_03"
+    }
+  },
+  "hints": {
+    "wrong_spot": "hint_01",
+    "off_grid": "hint_02",
+    "overlap": "hint_03",
+    "unoffered": "hint_04",
+    "not_closed": "hint_05",
+    "out_of_order": "hint_06",
+    "try_again": "hint_07",
+    "wrong_size": "hint_08"
+  }
+}

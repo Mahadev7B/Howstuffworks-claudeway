@@ -1,0 +1,122 @@
+# Owl Builders Level 1 lines. Source for local Kokoro clips (voice af_heart).
+# Kid-facing, about ages 5 to 10. No names, no failure scolding.
+voice: af_heart
+lang: en-us
+speed: 0.95
+lines:
+  - id: intro_01
+    step: intro
+    role: prompt
+    text: "Hi, I'm Lil Owl. Let's build your first home together."
+  - id: intro_02
+    step: intro
+    role: follow
+    text: "I pick every piece. You set it on the glow, then tap Place it."
+  - id: wall1_01
+    step: wall_1
+    role: prompt
+    text: "Here is a twenty foot wall. Slide it onto the glowing shape, then tap Place it."
+  - id: wall1_02
+    step: wall_1
+    role: success
+    text: "Yes! That wall is straight and snapped to the grid."
+  - id: wall2_01
+    step: wall_2
+    role: prompt
+    text: "This wall turns a corner at the end of the first one, like the letter L."
+  - id: wall2_02
+    step: wall_2
+    role: success
+    text: "Beautiful corner. Two walls are holding hands."
+  - id: wall3_01
+    step: wall_3
+    role: prompt
+    text: "This wall runs the same way as the first, across the back of the room."
+  - id: wall3_02
+    step: wall_3
+    role: success
+    text: "Three walls. One more and we can close the room."
+  - id: wall4_01
+    step: wall_4
+    role: prompt
+    text: "Last wall. Set it on the glow so all four walls touch."
+  - id: wall4_02
+    step: wall_4
+    role: success
+    text: "You closed the room. The walls make a square."
+  - id: floor_01
+    step: floor
+    role: prompt
+    text: "Every home needs a floor. Lay this one inside the walls."
+  - id: floor_02
+    step: floor
+    role: success
+    text: "The floor is in. You could stand right there."
+  - id: door_01
+    step: door
+    role: prompt
+    text: "I picked a spot for the door, on the front wall. Put it on the glow."
+  - id: door_02
+    step: door
+    role: success
+    text: "The door fits. Friends can come in."
+  - id: roof_01
+    step: roof
+    role: prompt
+    text: "Last piece. Set the roof on top so the rain stays out."
+  - id: roof_02
+    step: roof
+    role: success
+    text: "The roof is on. Your home is whole."
+  - id: done_01
+    step: celebrate
+    role: prompt
+    text: "You did it! Come inside and look around. This home is yours."
+  - id: done_02
+    step: celebrate
+    role: follow
+    text: "Build with me again any time. Your first home stays right here."
+  - id: done_03
+    step: celebrate
+    role: coming_soon
+    text: "Building on your own is coming soon. For now, enjoy this home you made."
+  - id: hint_01
+    step: hint
+    role: hint
+    hint: wrong_spot
+    text: "Almost. Let the piece sit on the glowing shape, then tap Place it."
+  - id: hint_02
+    step: hint
+    role: hint
+    hint: off_grid
+    text: "That spot is between the lines. Slide it until it clicks on the grid."
+  - id: hint_03
+    step: hint
+    role: hint
+    hint: overlap
+    text: "Those pieces are sitting on each other. Try the empty glow."
+  - id: hint_04
+    step: hint
+    role: hint
+    hint: unoffered
+    text: "I picked a different piece for this step. Use the one that is glowing."
+  - id: hint_05
+    step: hint
+    role: hint
+    hint: not_closed
+    text: "The room is still open. The last wall has to touch both neighbors."
+  - id: hint_06
+    step: hint
+    role: hint
+    hint: out_of_order
+    text: "Let's stay on this step. The piece I picked is the glowing one."
+  - id: hint_07
+    step: hint
+    role: hint
+    hint: try_again
+    text: "That one bounced back. You can try again. I am right here."
+  - id: hint_08
+    step: hint
+    role: hint
+    hint: wrong_size
+    text: "Walls are ten, twenty, or thirty feet. Please use the size I chose."
