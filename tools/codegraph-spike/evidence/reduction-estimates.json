@@ -1,0 +1,398 @@
+{
+  "label": "estimate, not a bill",
+  "tokenizer": "tiktoken cl100k_base",
+  "price_read_date": "2026-12-13",
+  "sources": [
+    "https://platform.claude.com/docs/en/about-claude/pricing",
+    "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+    "https://developers.openai.com/api/docs/pricing",
+    "https://developers.openai.com/api/docs/guides/prompt-caching"
+  ],
+  "recorded": {
+    "ranged_reads": {
+      "arm": "ranged-reads",
+      "tool_tokens": 7589,
+      "prompt_tokens": 40,
+      "answer_tokens": 611,
+      "total_tokens": 8240
+    },
+    "codegraph": {
+      "arm": "codegraph",
+      "tool_tokens": 11161,
+      "prompt_tokens": 40,
+      "answer_tokens": 598,
+      "total_tokens": 11799
+    }
+  },
+  "wiring_prefix_tokens": {
+    "system_tokens": 63,
+    "agents_tokens": 233,
+    "repo_map_tokens": 671
+  },
+  "wiring_prefix_total_tokens": 967,
+  "handoff_tokens": 294,
+  "empty_template_tokens": 150,
+  "plan_turn_tokens": 61,
+  "later_turn_tokens": {
+    "code_prompt": 19,
+    "code_output": 46,
+    "review_prompt": 12,
+    "review_output": 35
+  },
+  "cache_minimums": {
+    "sonnet_5_5_and_haiku_5_5": 512,
+    "sonnet_4_6_and_gpt_5_6_later": 1024,
+    "recorded_excerpts_qualify": true
+  },
+  "ranged_reads": {
+    "recorded_total_tokens": 8240,
+    "one_turn_uncached_sonnet_5_5_usd": 0.021368,
+    "one_turn_cache_write_sonnet_5_5_usd": 0.025163,
+    "one_turn_cache_write_delta_usd": 0.003795,
+    "workflow_uncached": {
+      "window_tokens": 23530,
+      "cost_usd": 0.052596
+    },
+    "workflow_cache_excerpts_5m": {
+      "cache_applies": true,
+      "minimum_tokens": 512,
+      "prefix_tokens": 7589,
+      "window_tokens": 23530,
+      "cost_usd": 0.027553,
+      "turns": [
+        {
+          "fresh_input": 40,
+          "cache_write": 7589,
+          "cache_read": 0,
+          "output": 611,
+          "window_tokens": 8240,
+          "cost_usd": 0.025163
+        },
+        {
+          "fresh_input": 19,
+          "cache_write": 0,
+          "cache_read": 7589,
+          "output": 46,
+          "window_tokens": 7654,
+          "cost_usd": 0.001257
+        },
+        {
+          "fresh_input": 12,
+          "cache_write": 0,
+          "cache_read": 7589,
+          "output": 35,
+          "window_tokens": 7636,
+          "cost_usd": 0.001133
+        }
+      ]
+    },
+    "workflow_cache_excerpts_1h": {
+      "cache_applies": true,
+      "minimum_tokens": 512,
+      "prefix_tokens": 7589,
+      "window_tokens": 23530,
+      "cost_usd": 0.038936,
+      "turns": [
+        {
+          "fresh_input": 40,
+          "cache_write": 7589,
+          "cache_read": 0,
+          "output": 611,
+          "window_tokens": 8240,
+          "cost_usd": 0.036546
+        },
+        {
+          "fresh_input": 19,
+          "cache_write": 0,
+          "cache_read": 7589,
+          "output": 46,
+          "window_tokens": 7654,
+          "cost_usd": 0.001257
+        },
+        {
+          "fresh_input": 12,
+          "cache_write": 0,
+          "cache_read": 7589,
+          "output": 35,
+          "window_tokens": 7636,
+          "cost_usd": 0.001133
+        }
+      ]
+    },
+    "workflow_cache_stable_prefix_5m": {
+      "cache_applies": true,
+      "minimum_tokens": 512,
+      "prefix_tokens": 8556,
+      "window_tokens": 26431,
+      "cost_usd": 0.030164,
+      "turns": [
+        {
+          "fresh_input": 40,
+          "cache_write": 8556,
+          "cache_read": 0,
+          "output": 611,
+          "window_tokens": 9207,
+          "cost_usd": 0.02758
+        },
+        {
+          "fresh_input": 19,
+          "cache_write": 0,
+          "cache_read": 8556,
+          "output": 46,
+          "window_tokens": 8621,
+          "cost_usd": 0.001354
+        },
+        {
+          "fresh_input": 12,
+          "cache_write": 0,
+          "cache_read": 8556,
+          "output": 35,
+          "window_tokens": 8603,
+          "cost_usd": 0.00123
+        }
+      ]
+    },
+    "workflow_compaction": {
+      "window_tokens": 8940,
+      "cost_usd": 0.023416,
+      "turns": [
+        {
+          "fresh_input": 7629,
+          "cache_write": 0,
+          "cache_read": 0,
+          "output": 611,
+          "window_tokens": 8240,
+          "cost_usd": 0.021368
+        },
+        {
+          "fresh_input": 313,
+          "cache_write": 0,
+          "cache_read": 0,
+          "output": 46,
+          "window_tokens": 359,
+          "cost_usd": 0.001086
+        },
+        {
+          "fresh_input": 306,
+          "cache_write": 0,
+          "cache_read": 0,
+          "output": 35,
+          "window_tokens": 341,
+          "cost_usd": 0.000962
+        }
+      ]
+    },
+    "workflow_routing": {
+      "window_tokens": 9574,
+      "cost_usd": 0.021534,
+      "turns": [
+        {
+          "fresh_input": 7629,
+          "cache_write": 0,
+          "cache_read": 0,
+          "output": 611,
+          "window_tokens": 8240,
+          "cost_usd": 0.021368
+        },
+        {
+          "model": "haiku-5.5",
+          "fresh_input": 630,
+          "output": 46,
+          "window_tokens": 676,
+          "cost_usd": 8.6e-05
+        },
+        {
+          "model": "haiku-5.5",
+          "fresh_input": 623,
+          "output": 35,
+          "window_tokens": 658,
+          "cost_usd": 8e-05
+        }
+      ]
+    },
+    "workflow_stacked": {
+      "window_tokens": 9907,
+      "cost_usd": 0.027682,
+      "note": "Turn 1 is a Sonnet 5-minute cache write of the stable prefix. Compaction then invalidates that prefix. Turns 2 and 3 are Haiku on the handoff and are below or near the 512-token cache minimum, so they are billed uncached."
+    }
+  },
+  "codegraph": {
+    "recorded_total_tokens": 11799,
+    "one_turn_uncached_sonnet_5_5_usd": 0.028382,
+    "one_turn_cache_write_sonnet_5_5_usd": 0.033962,
+    "one_turn_cache_write_delta_usd": 0.00558,
+    "workflow_uncached": {
+      "window_tokens": 34233,
+      "cost_usd": 0.073898
+    },
+    "workflow_cache_excerpts_5m": {
+      "cache_applies": true,
+      "minimum_tokens": 512,
+      "prefix_tokens": 11161,
+      "window_tokens": 34233,
+      "cost_usd": 0.037066,
+      "turns": [
+        {
+          "fresh_input": 40,
+          "cache_write": 11161,
+          "cache_read": 0,
+          "output": 598,
+          "window_tokens": 11799,
+          "cost_usd": 0.033962
+        },
+        {
+          "fresh_input": 19,
+          "cache_write": 0,
+          "cache_read": 11161,
+          "output": 46,
+          "window_tokens": 11226,
+          "cost_usd": 0.001614
+        },
+        {
+          "fresh_input": 12,
+          "cache_write": 0,
+          "cache_read": 11161,
+          "output": 35,
+          "window_tokens": 11208,
+          "cost_usd": 0.00149
+        }
+      ]
+    },
+    "workflow_cache_excerpts_1h": {
+      "cache_applies": true,
+      "minimum_tokens": 512,
+      "prefix_tokens": 11161,
+      "window_tokens": 34233,
+      "cost_usd": 0.053808,
+      "turns": [
+        {
+          "fresh_input": 40,
+          "cache_write": 11161,
+          "cache_read": 0,
+          "output": 598,
+          "window_tokens": 11799,
+          "cost_usd": 0.050704
+        },
+        {
+          "fresh_input": 19,
+          "cache_write": 0,
+          "cache_read": 11161,
+          "output": 46,
+          "window_tokens": 11226,
+          "cost_usd": 0.001614
+        },
+        {
+          "fresh_input": 12,
+          "cache_write": 0,
+          "cache_read": 11161,
+          "output": 35,
+          "window_tokens": 11208,
+          "cost_usd": 0.00149
+        }
+      ]
+    },
+    "workflow_cache_stable_prefix_5m": {
+      "cache_applies": true,
+      "minimum_tokens": 512,
+      "prefix_tokens": 12128,
+      "window_tokens": 37134,
+      "cost_usd": 0.039678,
+      "turns": [
+        {
+          "fresh_input": 40,
+          "cache_write": 12128,
+          "cache_read": 0,
+          "output": 598,
+          "window_tokens": 12766,
+          "cost_usd": 0.03638
+        },
+        {
+          "fresh_input": 19,
+          "cache_write": 0,
+          "cache_read": 12128,
+          "output": 46,
+          "window_tokens": 12193,
+          "cost_usd": 0.001711
+        },
+        {
+          "fresh_input": 12,
+          "cache_write": 0,
+          "cache_read": 12128,
+          "output": 35,
+          "window_tokens": 12175,
+          "cost_usd": 0.001587
+        }
+      ]
+    },
+    "workflow_compaction": {
+      "window_tokens": 12499,
+      "cost_usd": 0.03043,
+      "turns": [
+        {
+          "fresh_input": 11201,
+          "cache_write": 0,
+          "cache_read": 0,
+          "output": 598,
+          "window_tokens": 11799,
+          "cost_usd": 0.028382
+        },
+        {
+          "fresh_input": 313,
+          "cache_write": 0,
+          "cache_read": 0,
+          "output": 46,
+          "window_tokens": 359,
+          "cost_usd": 0.001086
+        },
+        {
+          "fresh_input": 306,
+          "cache_write": 0,
+          "cache_read": 0,
+          "output": 35,
+          "window_tokens": 341,
+          "cost_usd": 0.000962
+        }
+      ]
+    },
+    "workflow_routing": {
+      "window_tokens": 13107,
+      "cost_usd": 0.028545,
+      "turns": [
+        {
+          "fresh_input": 11201,
+          "cache_write": 0,
+          "cache_read": 0,
+          "output": 598,
+          "window_tokens": 11799,
+          "cost_usd": 0.028382
+        },
+        {
+          "model": "haiku-5.5",
+          "fresh_input": 617,
+          "output": 46,
+          "window_tokens": 663,
+          "cost_usd": 8.5e-05
+        },
+        {
+          "model": "haiku-5.5",
+          "fresh_input": 610,
+          "output": 35,
+          "window_tokens": 645,
+          "cost_usd": 7.8e-05
+        }
+      ]
+    },
+    "workflow_stacked": {
+      "window_tokens": 13466,
+      "cost_usd": 0.036482,
+      "note": "Turn 1 is a Sonnet 5-minute cache write of the stable prefix. Compaction then invalidates that prefix. Turns 2 and 3 are Haiku on the handoff and are below or near the 512-token cache minimum, so they are billed uncached."
+    }
+  },
+  "openai_sol_cache_5m_equivalent_30m": {
+    "note": "Same token split as the Anthropic excerpt cache. OpenAI 30-minute write is 1.25x and the read is $0.10 / 1M on gpt-6.2-sol. Minimum prefix 1,024.",
+    "ranged_reads_cost_usd": 0.027553,
+    "codegraph_cost_usd": 0.037066
+  },
+  "plan_turn_haiku_cost_usd": 0.000121,
+  "plan_turn_sonnet_cost_usd": 0.002424
+}

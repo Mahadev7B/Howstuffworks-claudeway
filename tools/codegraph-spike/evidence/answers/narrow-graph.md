@@ -1,0 +1,1 @@
+`question_hash` is the SHA-256 of `_normalize_question`. This result names that callee and lists 22 reference sites, including `get_cached_lesson`, `save_cached_lesson`, `stage_cached_lesson`, and `_insert_publication`. It does not include the normalizer body.

@@ -1,0 +1,38 @@
+$ codegraph version
+1.6.7
+
+$ codegraph serve --help
+Usage: codegraph serve [options]
+
+Start CodeGraph as an MCP server for AI assistants
+
+Options:
+  -p, --path <path>  Project path (optional for MCP mode, uses rootUri from
+                     client)
+  --mcp              Run as MCP server (stdio transport)
+  --no-watch         Disable the file watcher (no auto-sync; useful on slow
+                     filesystems like WSL2 /mnt drives)
+  --no-telemetry     Send no usage telemetry from this server (same as
+                     CODEGRAPH_TELEMETRY=0)
+  -h, --help         display help for command
+
+$ codegraph telemetry status
+
+Telemetry: disabled (DO_NOT_TRACK environment variable)
+Machine ID: (random UUID, created on first use)
+Config:     /home/ubuntu/.codegraph/telemetry.json
+
+Exactly what is collected (and never collected): https://github.com/colbymchenry/codegraph/blob/main/TELEMETRY.md
+
+
+$ python3 -c telemetry.json
+{
+  "enabled": false,
+  "machine_id": null,
+  "consent_source": "cli",
+  "first_run_notice_shown": true,
+  "updated_at": "2026-12-13T22:57:55.174Z"
+}
+
+$ codegraph status --json
+{"initialized":true,"version":"1.6.7","projectPath":"/agent/repos/Howstuffworks-claudeway","indexPath":"/agent/repos/Howstuffworks-claudeway/.codegraph","lastIndexed":"2026-12-13T23:01:46.192Z","fileCount":80,"nodeCount":2119,"edgeCount":5200,"dbSizeBytes":7315456,"walSizeBytes":12392,"backend":"node-sqlite","journalMode":"wal","nodesByKind":{"class":67,"constant":9,"file":79,"function":995,"import":481,"method":206,"route":26,"variable":256},"languages":["javascript","python","yaml"],"filesByLanguage":{"javascript":5,"python":74,"yaml":1},"parsedFilesByLanguage":{"javascript":5,"python":74},"unparsedLanguages":[],"pendingChanges":{"added":0,"modified":0,"removed":0},"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"1.6.7","builtWithExtractionVersion":30,"currentExtractionVersion":30,"reindexRecommended":false,"frameworksChangedSinceIndex":null,"state":"complete","pendingRefs":0,"filesNeedingReindex":0,"filesWithParseErrors":0,"filesOverSizeLimit":0,"oversizeFiles":[],"sizeLimitBytes":4194304}}

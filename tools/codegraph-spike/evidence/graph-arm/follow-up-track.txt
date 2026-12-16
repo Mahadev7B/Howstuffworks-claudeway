@@ -1,0 +1,294 @@
+**Flow (call path among the symbols you queried)**
+
+1. _track_lesson (app.py:976)
+   ↓ calls
+2. _recent_get (app.py:551)
+   ↓ calls
+3. _recent_key (app.py:547)
+
+> Full source for these symbols is below — the call flow among them, followed by their bodies.
+**Exploration: _track_lesson _recent_key _recent_get _recent_put _lookup_only _question_is_saved**
+
+Found 57 symbols across 2 files.
+
+**Blast radius — what depends on these (update/verify before editing)**
+
+- `_track_lesson` (app.py:976) — 3 callers in `app.py`; tests: `tests/test_hourly_network_limit.py`
+- `_recent_key` (app.py:547) — 2 callers in `app.py`; tested via callers: `tests/test_hourly_network_limit.py`
+- `_recent_get` (app.py:551) — 7 callers in `app.py`; tested via callers: `tests/test_hourly_network_limit.py`
+- `_recent_put` (app.py:563) — 4 callers in `app.py`; tested via callers: `tests/test_hourly_network_limit.py`
+- `_question_is_saved` (app.py:1396) — 1 caller in `app.py`; no tests found within 3 caller hops
+
+**Source Code**
+
+> The code below is the **verbatim, current on-disk source** of these files — re-read from disk on this call and line-numbered, byte-for-byte identical to what the Read tool returns. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.
+
+**`app.py`** — calls(calls), record_api_call(calls), _client_ip(calls), _log_refused(calls), _render_with_matplotlib(calls), +78 more
+
+```python
+541	# is served instantly when the user taps Open Lesson (GET /lesson?q=...).
+542	# Keyed by normalized question; entry expires after 10 minutes.
+543	_RECENT_LESSONS: dict[str, tuple[float, dict]] = {}
+544	_RECENT_TTL_S = 3600  # 1 hour — long enough that refresh after reading a lesson stays a hit
+545	
+546	
+547	def _recent_key(question: str) -> str:
+548	    return question.strip().lower()
+549	
+550	
+551	def _recent_get(question: str) -> dict | None:
+552	    key = _recent_key(question)
+553	    entry = _RECENT_LESSONS.get(key)
+554	    if entry is None:
+555	        return None
+556	    ts, data = entry
+557	    if time.time() - ts > _RECENT_TTL_S:
+558	        _RECENT_LESSONS.pop(key, None)
+559	        return None
+560	    return data
+561	
+562	
+563	def _recent_put(question: str, data: dict) -> None:
+564	    _RECENT_LESSONS[_recent_key(question)] = (time.time(), data)
+565	    # Cheap GC: drop expired entries when dict grows
+566	    if len(_RECENT_LESSONS) > 64:
+567	        cutoff = time.time() - _RECENT_TTL_S
+568	        for k in [k for k, (ts, _) in _RECENT_LESSONS.items() if ts < cutoff]:
+569	            _RECENT_LESSONS.pop(k, None)
+570	
+571	
+572	# Server-side TTS cache — keyed by SHA256(text), LRU, 1hr TTL, max 64 entries.
+
+... (gap: _TTS_CACHE (app.py:574), _TTS_CACHE_MAX (app.py:575), _TTS_CACHE_TTL_S (app.py:576), _tts_cache_key (app.py:579), _tts_cache_get (app.py:583), _tts_cache_put (app.py:600), +14 more) ...
+
+693	    if math:
+694	        start = prompt.lower().find("visually engaging educational illustration")
+695	        body = (prompt[:start] if start >= 0 else prompt).strip().rstrip(",. ")
+696	        clauses = re.split(r"(?<=[,.;])\s+", _counts_as_words(body))
+697	        kept = [c for c in clauses if not (_MATH_WRITING.search(c) or _has_unsafe_banned_word(c))]
+698	        scene = " ".join(kept).strip().rstrip(",.; ")
+699	        if len(scene.split()) < 10:
+
+... (gap) ...
+
+937	                    user_agent=request.headers.get("User-Agent"))
+938	
+939	
+940	def _guardrail_check(endpoint: str, ctx: dict) -> str | None:
+941	    """Return an error code/message if a guardrail blocks the request, else None.
+942	
+943	    Rate-limit failures return the sentinel string ``RATE_LIMIT_ERROR`` so
+944	    callers can surface HTTP 429.
+945	    """
+946	    spent = today_spend_usd()
+947	    if spent >= settings.daily_budget_usd:
+948	        logger.warning("Daily budget exceeded: $%.4f >= $%.2f", spent, settings.daily_budget_usd)
+949	        return (
+950	            "Daily lesson budget reached. Cached lessons still work — try one of the examples."
+951	        )
+952	
+953	    # Only check/log the lesson rate limiter on endpoints that actually
+954	    # trigger generation (POST /api/lesson). GET /lesson, /api/tts, static
+955	    # files etc. are excluded.
+956	    if endpoint in LESSON_RATE_LIMIT_ENDPOINTS:
+957	        digest = askers.ip_hash(_client_ip())
+958	        recent = ip_calls_last_hour(digest, tuple(LESSON_RATE_LIMIT_ENDPOINTS))
+959	        if recent >= settings.per_ip_hourly_limit:
+960	            logger.warning("Hourly lesson limit reached for one network on %s", endpoint)
+961	            return RATE_LIMIT_ERROR
+962	        if not ratelimit.allow("lesson", _client_ip(), settings.per_ip_hourly_limit):
+963	            logger.warning("Hourly lesson limit reached for one device on %s", endpoint)
+964	            return RATE_LIMIT_ERROR
+965	    return None
+966	
+967	
+968	def _keep_redrawn_pictures(question: str, lesson: dict, had_images: bool) -> None:
+969	    """Older saved lessons lacked pictures; save them once redrawn so they're never paid for twice."""
+970	    slides = lesson.get("slides", [])
+971	    if db_enabled and not had_images and slides and all(s.get("image_data_url") for s in slides):
+972	        save_cached_lesson(question, lesson)
+973	        logger.info("Saved redrawn pictures for an older lesson: %s", question[:80])
+974	
+975	
+976	def _track_lesson(endpoint: str, question: str, ctx: dict) -> tuple[dict | None, str | None]:
+977	    """Serve from cache if possible; otherwise generate, record, and cache."""
+978	    recent = _recent_get(question)
+979	    if recent is not None:
+980	        logger.info("Recent in-memory cache hit: %s", question[:80])
+981	        return recent, None
+982	
+983	    cached = get_cached_lesson(question, settings.lesson_cache_ttl_days) if db_enabled else None
+984	    if cached is not None:
+985	        cached.setdefault("meta", {})["from_cache"] = True
+986	        logger.info("Cache hit for question: %s", question)
+987	        # Were images already baked into the cached lesson row?
+988	        slides_before = cached.get("slides", [])
+989	        had_images = bool(slides_before) and all(s.get("image_data_url") for s in slides_before)
+990	        # Cache may or may not have rendered images embedded; ensure they exist.
+991	        _attach_slide_images(cached, ctx)
+992	        _keep_redrawn_pictures(question, cached, had_images)
+993	        # If every slide is still missing an image the cached spec is broken — bust it.
+994	        slides = cached.get("slides", [])
+995	        if slides and not any(s.get("image_data_url") for s in slides):
+996	            logger.warning("Cached lesson has no renderable images — busting cache: %s", question)
+997	            delete_cached_lesson(question)
+998	            cached = None
+999	        else:
+1000	            # Refresh the in-memory recent cache so back/refresh stays instant.
+1001	            _recent_put(question, cached)
+1002	            record_api_call(
+1003	                endpoint=endpoint,
+1004	                question=question,
+1005	                model=cached.get("meta", {}).get("model", "cache"),
+1006	                duration_ms=0,
+1007	                cost_usd=0.0,
+1008	                success=True,
+1009	                **ctx,
+1010	            )
+1011	            return cached, None
+1012	
+1013	    blocked = _guardrail_check(endpoint, ctx)
+1014	    if blocked is not None:
+1015	        return None, blocked
+1016	
+1017	    started = time.time()
+1018	    g.lesson_generated = True  # A new lesson is being made (saved copies don't count as new).
+1019	    try:
+1020	        data = generate_lesson(question, settings)
+1021	    except Exception as exc:  # noqa: BLE001
+1022	        duration_ms = int((time.time() - started) * 1000)
+1023	        logger.exception("Lesson generation failed (%s)", endpoint)
+1024	        record_api_call(
+1025	            endpoint=endpoint,
+1026	            question=question,
+1027	            model=settings.anthropic_model,
+1028	            duration_ms=duration_ms,
+1029	            success=False,
+1030	            error=str(exc),
+1031	            **ctx,
+1032	        )
+1033	        return None, str(exc)
+1034	
+1035	    meta = data.get("meta", {})
+1036	    cost = meta.get("estimated_cost_usd", 0.0)
+1037	    if cost > settings.max_cost_per_lesson_usd:
+1038	        logger.warning(
+1039	            "Lesson cost $%.4f exceeded cap $%.2f — still served but flagged",
+1040	            cost,
+1041	            settings.max_cost_per_lesson_usd,
+1042	        )
+1043	
+1044	    record_api_call(
+1045	        endpoint=endpoint,
+1046	        question=question,
+1047	        model=meta.get("model", settings.anthropic_model),
+1048	        input_tokens=meta.get("input_tokens", 0),
+1049	        output_tokens=meta.get("output_tokens", 0),
+1050	        cost_usd=cost,
+1051	        duration_ms=meta.get("generation_time_ms", 0),
+1052	        success=True,
+1053	        lesson=data,
+1054	        **ctx,
+1055	    )
+1056	    render_started = time.time()
+1057	    _attach_slide_images(data, ctx)
+1058	    render_ms = int((time.time() - render_started) * 1000)
+1059	    total_ms = int((time.time() - started) * 1000)
+1060	    logger.info("Flux render %dms | total request %dms", render_ms, total_ms)
+1061	    if (data.get("meta") or {}).get("math_problems"):
+1062	        # Arithmetic still wrong after a retry: show it this once, but don't save it for the next child.
+1063	        logger.warning("Not saving lesson with arithmetic mistakes: %s", question[:80])
+1064	        return data, None
+1065	    _recent_put(question, data)
+1066	    # Always persist to DB immediately — so thumbs-up and redeploys never
+1067	    # lose the lesson. Thumbs-up just marks it pinned; it doesn't need to
+1068	    # re-save the lesson data.
+1069	    if db_enabled:
+1070	        save_cached_lesson(question, data)
+1071	    return data, None
+1072	
+1073	
+1074	HOME_SPOTLIGHT_SLUG = "jupiter-the-biggest-planet"
+
+... (gap: HOME_ROWS (app.py:1075), _home_rows (app.py:1083), _home_spotlight (app.py:1092), GET / (app.py:1101), home (app.py:1102), explore (app.py:1117), +40 more) ...
+
+1393	    return email, allowance, None
+1394	
+1395	
+1396	def _question_is_saved(question: str) -> bool:
+1397	    """A saved lesson already exists, so answering costs nothing new."""
+1398	    return _recent_get(question) is not None or (db_enabled and cached_lesson_exists(question))
+1399	
+1400	
+1401	def _lookup_only(question: str, ctx: dict) -> dict | None:
+1402	    """Return a cached lesson without ever calling Claude/Flux.
+1403	
+1404	    Checks the in-memory recent cache and the persisted DB cache. Returns
+1405	    None if neither has the lesson — caller should redirect rather than
+1406	    regenerate.
+1407	    """
+1408	    recent = _recent_get(question)
+1409	    if recent is not None:
+1410	        return recent
+1411	    cached = get_cached_lesson(question, settings.lesson_cache_ttl_days) if db_enabled else None
+1412	    if cached is None:
+1413	        return None
+1414	    cached.setdefault("meta", {})["from_cache"] = True
+1415	    slides_before = cached.get("slides", [])
+1416	    had_images = bool(slides_before) and all(s.get("image_data_url") for s in slides_before)
+1417	    _attach_slide_images(cached, ctx)
+1418	    _keep_redrawn_pictures(question, cached, had_images)
+1419	    slides = cached.get("slides", [])
+1420	    if slides and not any(s.get("image_data_url") for s in slides):
+1421	        logger.warning("Cached lesson has no renderable images — busting cache: %s", question)
+1422	        delete_cached_lesson(question)
+1423	        return None
+1424	    # Refresh the in-memory cache so a follow-up Back/refresh stays instant
+1425	    _recent_put(question, cached)
+1426	    return cached
+1427	
+1428	
+1429	@app.route("/lesson", methods=["GET", "POST"])
+```
+
+**`lesson_platform/db.py`** — calls(calls), _POOL_TIMEOUT_S(variable), _bg(calls), _bg(function), _direct_connect(calls), +18 more
+
+```python
+581	
+582	
+583	def _do_delete_cached_lesson(qhash: str, label: str) -> None:
+584	    conn = _direct_connect()
+585	    if conn is None:
+586	        return
+587	    try:
+
+... (gap) ...
+
+591	                (qhash,),
+592	            )
+593	        logger.info("Deleted stale cache entry for: %s", label)
+594	        _record_write_success("delete_cached_lesson")
+595	    except Exception as exc:
+596	        logger.exception("Cache delete failed — skipping")
+597	        _record_write_failure("delete_cached_lesson", exc)
+598	    finally:
+599	        try:
+600	            conn.close()
+
+... (gap) ...
+
+602	            pass
+603	
+604	
+605	def delete_cached_lesson(question: str) -> None:
+606	    """Remove a cached lesson so it will be regenerated on next request. Fire-and-forget."""
+607	    if _pool is None:
+608	        return
+609	    _bg(_do_delete_cached_lesson, question_hash(question), question[:80])
+610	
+611	
+612	def _do_save_cached_lesson(qhash: str, question: str, lesson: dict[str, Any]) -> None:
+```
+
+
+> Some file sections were trimmed for size. Elided symbols are named inside gap markers as `name (file:line)` and preferred in the file header — run another `codegraph_explore` with those exact names for their source.
