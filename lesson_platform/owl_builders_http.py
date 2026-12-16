@@ -191,7 +191,9 @@ def _progress():
     token_hash = _token_hash()
     if token_hash is None:
         return {"ok": False, "error": "player_token_required"}, 400
-    return store.progress(token_hash), 200
+    # touch=0 is the start-screen save check. It must not count as play.
+    touch = request.args.get("touch") != "0"
+    return store.progress(token_hash, touch=touch), 200
 
 
 def _home(home_id: str):

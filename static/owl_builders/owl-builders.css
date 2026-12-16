@@ -151,6 +151,45 @@ h1 {
   font-size: 26px;
 }
 
+.start-card {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100% - 32px));
+  margin: 0;
+  padding: 22px 22px 18px;
+  background: rgba(16, 24, 42, 0.94);
+  border: 3px solid var(--glow);
+  border-radius: 22px;
+  box-shadow: 0 0 28px rgba(142, 246, 255, 0.28);
+}
+
+.start-card h2 {
+  margin: 0 0 8px;
+  font-size: 36px;
+  line-height: 1.15;
+  color: var(--gold);
+}
+
+.start-card p {
+  margin: 0 0 16px;
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+.start-card .choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.start-card .choices button {
+  width: 100%;
+  min-height: 72px;
+}
+
 .soon h2 {
   margin: 0 0 8px;
   font-size: 32px;
@@ -198,4 +237,6 @@ h1 {
   button.primary { font-size: 26px; }
   .step-label, .piece-label, .fallback, .soon, .soon p { font-size: 24px; }
   .soon h2 { font-size: 28px; }
+  .start-card h2 { font-size: 30px; }
+  .start-card p { font-size: 24px; }
 }

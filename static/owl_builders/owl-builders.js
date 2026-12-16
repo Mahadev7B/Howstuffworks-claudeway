@@ -45,6 +45,15 @@
   var deleteYes = document.getElementById("delete-yes");
   var deleteNo = document.getElementById("delete-no");
   var fallback = document.getElementById("webgl-fallback");
+  var startScreen = document.getElementById("start-screen");
+  var startHeading = document.getElementById("start-heading");
+  var startNote = document.getElementById("start-note");
+  var startPlay = document.getElementById("start-play");
+  var startResume = document.getElementById("start-resume");
+  var startFresh = document.getElementById("start-fresh");
+  var freshPanel = document.getElementById("fresh-confirm");
+  var freshYes = document.getElementById("fresh-yes");
+  var freshNo = document.getElementById("fresh-no");
 
   var STEP_LABEL = {
     intro: "Let's begin",
@@ -67,11 +76,17 @@
     }
   }
 
-  function playerToken() {
-    if (memoryToken) return memoryToken;
+  function readStoredToken() {
     var existing = "";
     try { existing = localStorage.getItem(TOKEN_KEY) || ""; } catch (err) { existing = ""; }
-    if (/^[A-Za-z0-9_-]{32,128}$/.test(existing)) {
+    if (/^[A-Za-z0-9_-]{32,128}$/.test(existing)) return existing;
+    return "";
+  }
+
+  function playerToken() {
+    if (memoryToken) return memoryToken;
+    var existing = readStoredToken();
+    if (existing) {
       memoryToken = existing;
       return memoryToken;
     }
@@ -203,6 +218,8 @@
     ownBtn.hidden = data.build_on_your_own !== true;
     againBtn.hidden = data.step !== "celebrate";
     if (data.step !== "celebrate") soon.hidden = true;
+    startScreen.hidden = true;
+    freshPanel.hidden = true;
     draft = null;
     syncHouse();
     if (data.preload) preload(data.preload);
@@ -234,7 +251,99 @@
     return { status: response.status, data: data };
   }
 
-  async function boot() {
+  function paintStart(mode, title) {
+    startScreen.hidden = false;
+    freshPanel.hidden = true;
+    beginBtn.hidden = true;
+    placeBtn.hidden = true;
+    ownBtn.hidden = true;
+    againBtn.hidden = true;
+    stepLabel.textContent = "";
+    pieceLabel.textContent = "";
+    if (mode === "saved") {
+      startHeading.textContent = "Your home";
+      startNote.textContent = title || "You have a home saved here.";
+      if (title) homeTitle.textContent = title;
+      caption.textContent = "You have a home saved here.";
+      startPlay.hidden = true;
+      startResume.hidden = false;
+      startFresh.hidden = false;
+      return;
+    }
+    if (mode === "wait") {
+      startHeading.textContent = "Your home";
+      startNote.textContent = "Looking for your home.";
+      caption.textContent = "Looking for your home.";
+      startPlay.hidden = true;
+      startResume.hidden = true;
+      startFresh.hidden = true;
+      return;
+    }
+    if (mode === "error") {
+      startHeading.textContent = "Your home";
+      startNote.textContent = "The owl blinked. Tap Hear it again.";
+      caption.textContent = "The owl blinked. Tap Hear it again.";
+      startPlay.hidden = true;
+      startResume.hidden = true;
+      startFresh.hidden = true;
+      return;
+    }
+    startHeading.textContent = "Build a home";
+    startNote.textContent = "The owl will help you.";
+    homeTitle.textContent = "Your first home";
+    caption.textContent = "The owl will help you build a home.";
+    startPlay.hidden = false;
+    startResume.hidden = true;
+    startFresh.hidden = true;
+  }
+
+  function savedHomeTitle(homes) {
+    var openHome = null;
+    var last = "";
+    (homes || []).forEach(function (home) {
+      if (!home) return;
+      if (home.title) last = home.title;
+      if (home.is_complete !== true && home.title) openHome = home.title;
+    });
+    return openHome || last;
+  }
+
+  async function openStart() {
+    var token = readStoredToken();
+    if (!token) {
+      paintStart("new");
+      return;
+    }
+    memoryToken = token;
+    paintStart("wait");
+    try {
+      var response = await fetch("/api/owl-builders/progress?touch=0", {
+        method: "GET",
+        headers: {
+          "Accept": "application/json",
+          "X-Owl-Player": token
+        },
+        credentials: "same-origin"
+      });
+      var data = await response.json();
+      var homes = data && data.homes;
+      if (response.status === 200 && data && data.ok === true && homes && homes.length > 0) {
+        paintStart("saved", savedHomeTitle(homes));
+        return;
+      }
+      if (response.status === 200 && data && data.ok === true) {
+        paintStart("new");
+        return;
+      }
+      paintStart("error");
+    } catch (err) {
+      paintStart("error");
+    }
+  }
+
+  async function beginGame() {
+    if (busy) return;
+    busy = true;
     try {
       var result = await post("/api/owl-builders/session", { replay: false });
       if (!result.data || result.data.ok !== true) {
@@ -245,6 +354,8 @@
       playList(result.data.playlist || promptsFor(result.data.step));
     } catch (err) {
       caption.textContent = "The owl blinked. Tap Hear it again.";
+    } finally {
+      busy = false;
     }
   }
 
@@ -571,10 +682,67 @@
 
   replayBtn.addEventListener("click", function () {
     if (!state) {
-      boot();
+      openStart();
       return;
     }
     playList(promptsFor(state.step));
+  });
+
+  startPlay.addEventListener("click", function () {
+    beginGame();
+  });
+
+  startResume.addEventListener("click", function () {
+    beginGame();
+  });
+
+  startFresh.addEventListener("click", function () {
+    if (busy) return;
+    startScreen.hidden = true;
+    freshPanel.hidden = false;
+    caption.textContent = "Start fresh erases the home you saved.";
+    freshNo.focus();
+  });
+
+  freshNo.addEventListener("click", function () {
+    var title = startNote.textContent;
+    paintStart("saved", title);
+  });
+
+  freshYes.addEventListener("click", async function () {
+    if (busy) return;
+    busy = true;
+    freshYes.disabled = true;
+    var deleted = false;
+    try {
+      var result = await post("/api/owl-builders/delete", { confirm: true });
+      var data = result.data || {};
+      if (result.status !== 200 || data.ok !== true) {
+        paintStart("saved", startNote.textContent);
+        caption.textContent = data.caption || "The owl blinked. Your home is still here.";
+        return;
+      }
+      deleted = true;
+      var started = await post("/api/owl-builders/session", { replay: false });
+      if (!started.data || started.data.ok !== true) {
+        caption.textContent = (started.data && started.data.caption) || "The owl blinked. Tap Let's build.";
+        paintStart("new");
+        return;
+      }
+      show(started.data);
+      playList(started.data.playlist || promptsFor(started.data.step));
+    } catch (err) {
+      if (deleted) {
+        paintStart("new");
+        caption.textContent = "The owl blinked. Tap Let's build.";
+      } else {
+        paintStart("saved", startNote.textContent);
+        caption.textContent = "The owl blinked. Your home is still here.";
+      }
+    } finally {
+      busy = false;
+      freshYes.disabled = false;
+    }
   });
 
   muteBtn.addEventListener("click", function () {
@@ -610,6 +778,7 @@
     homeTitle.textContent = "Your first home";
     stepLabel.textContent = "Let's begin";
     pieceLabel.textContent = "";
+    paintStart("new");
   }
 
   deleteBtn.addEventListener("click", function () {
@@ -667,5 +836,5 @@
   } catch (err) {
     fallback.hidden = false;
   }
-  boot();
+  openStart();
 })();

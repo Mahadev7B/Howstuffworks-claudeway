@@ -454,6 +454,221 @@ def test_test_database_is_refused_when_database_url_is_set(monkeypatch):
         store.mark_app_schema_ready(False)
 
 
+def test_resume_restores_pieces_title_level_and_step(game):
+    client = game
+    token = secrets.token_urlsafe(32)
+    view = _start(client, token).get_json()
+    title = view["home_title"]
+    home_id = view["home_id"]
+    moved = _step(client, token, view, {"action": "continue"})
+    assert moved.status_code == 200
+    view = moved.get_json()
+    placed = _step(client, token, view, {"action": "place", "piece": view["offer"]})
+    assert placed.status_code == 200
+    view = placed.get_json()
+    assert view["step"] == "wall_2"
+    assert len(view["pieces"]) == 1
+    progress = client.get("/api/owl-builders/progress", headers=_headers(token)).get_json()
+    levels = {item["level"]: item["status"] for item in progress["levels"]}
+    assert levels[1] == "in_progress"
+
+    resumed = _start(client, token, replay=False).get_json()
+    assert resumed["resumed"] is True
+    assert resumed["step"] == "wall_2"
+    assert resumed["home_title"] == title
+    assert resumed["home_id"] == home_id
+    assert resumed["pieces"] == view["pieces"]
+    assert resumed["level_status"] == "in_progress"
+    again = client.get("/api/owl-builders/progress", headers=_headers(token)).get_json()
+    assert {item["level"]: item["status"] for item in again["levels"]} == levels
+
+
+def test_start_fresh_confirm_keeps_or_wipes_the_save(game):
+    client = game
+    token = secrets.token_urlsafe(32)
+    view = _start(client, token).get_json()
+    home_id = view["home_id"]
+    moved = _step(client, token, view, {"action": "continue"}).get_json()
+    placed = _step(client, token, moved, {"action": "place", "piece": moved["offer"]}).get_json()
+    pieces = placed["pieces"]
+
+    unconfirmed = client.post(
+        "/api/owl-builders/delete",
+        json={"confirm": False},
+        headers=_headers(token),
+    )
+    assert unconfirmed.status_code == 400
+    missing = client.post(
+        "/api/owl-builders/delete",
+        json={},
+        headers=_headers(token),
+    )
+    assert missing.status_code == 400
+    kept = _start(client, token).get_json()
+    assert kept["home_id"] == home_id
+    assert kept["step"] == "wall_2"
+    assert kept["pieces"] == pieces
+    with psycopg.connect(DSN) as conn:
+        assert conn.execute("SELECT count(*) FROM game_homes").fetchone()[0] == 1
+
+    deleted = client.post(
+        "/api/owl-builders/delete",
+        json={"confirm": True},
+        headers=_headers(token),
+    )
+    assert deleted.status_code == 200
+    assert deleted.get_json() == {"ok": True}
+    with psycopg.connect(DSN) as conn:
+        assert conn.execute("SELECT count(*) FROM game_players").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM game_homes").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM game_level_progress").fetchone()[0] == 0
+    fresh = _start(client, token).get_json()
+    assert fresh["step"] == "intro"
+    assert fresh["pieces"] == []
+    assert fresh["home_id"] != home_id
+    assert fresh["level_status"] == "in_progress"
+    assert fresh["resumed"] is False
+
+
+def test_save_check_does_not_create_a_player_or_count_as_play(game):
+    client = game
+    stranger = secrets.token_urlsafe(32)
+    empty = client.get("/api/owl-builders/progress?touch=0", headers=_headers(stranger))
+    assert empty.status_code == 200
+    assert empty.get_json()["ok"] is True
+    assert empty.get_json()["homes"] == []
+    plain = client.get("/api/owl-builders/progress", headers=_headers(stranger))
+    assert plain.status_code == 200
+    assert plain.get_json()["homes"] == []
+    with psycopg.connect(DSN) as conn:
+        assert conn.execute("SELECT count(*) FROM game_players").fetchone()[0] == 0
+
+    token = secrets.token_urlsafe(32)
+    view = _start(client, token).get_json()
+    moved = _step(client, token, view, {"action": "continue"}).get_json()
+    assert _step(client, token, moved, {"action": "place", "piece": moved["offer"]}).status_code == 200
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute("UPDATE game_players SET last_seen_at = NOW() - INTERVAL '5 days'")
+        before = conn.execute("SELECT last_seen_at FROM game_players").fetchone()[0]
+    peeked = client.get("/api/owl-builders/progress?touch=0", headers=_headers(token))
+    assert peeked.status_code == 200
+    assert len(peeked.get_json()["homes"]) == 1
+    with psycopg.connect(DSN) as conn:
+        assert conn.execute("SELECT last_seen_at FROM game_players").fetchone()[0] == before
+    assert client.get("/api/owl-builders/progress", headers=_headers(token)).status_code == 200
+    with psycopg.connect(DSN) as conn:
+        assert conn.execute(
+            "SELECT last_seen_at > NOW() - INTERVAL '1 minute' FROM game_players"
+        ).fetchone()[0] is True
+
+
+def test_start_screen_waits_for_a_choice_and_creates_no_token(game):
+    playwright = pytest.importorskip("playwright.sync_api")
+    import threading
+    from werkzeug.serving import make_server
+    import app as app_module
+
+    server = make_server("127.0.0.1", 0, app_module.app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = "http://127.0.0.1:%s/play/owl-builders" % server.server_port
+    shots = "/tmp/owl-builders-start"
+    os.makedirs(shots, exist_ok=True)
+    try:
+        with playwright.sync_playwright() as pw:
+            try:
+                browser = pw.chromium.launch(headless=True)
+            except Exception as exc:
+                pytest.skip("Chromium is not available: " + type(exc).__name__)
+            page = browser.new_page(viewport={"width": 1280, "height": 800})
+            calls = []
+            page.on("request", lambda req: calls.append(req.method + " " + req.url))
+
+            page.goto(base, wait_until="networkidle")
+            page.wait_for_function(
+                "() => document.getElementById('caption').textContent.indexOf('help you build') !== -1"
+            )
+            assert page.evaluate("localStorage.getItem('owl-builders-player')") is None
+            assert page.locator("#start-resume").is_hidden()
+            assert page.locator("#start-fresh").is_hidden()
+            assert page.locator("#start-play").is_visible()
+            assert not any("/api/owl-builders/session" in item for item in calls)
+            page.screenshot(path=shots + "/no-save.png")
+
+            empty_token = secrets.token_urlsafe(32)
+            page.evaluate("(token) => localStorage.setItem('owl-builders-player', token)", empty_token)
+            calls.clear()
+            page.reload(wait_until="networkidle")
+            page.wait_for_function(
+                "() => document.getElementById('caption').textContent.indexOf('help you build') !== -1"
+            )
+            assert page.evaluate("localStorage.getItem('owl-builders-player')") == empty_token
+            assert page.locator("#start-resume").is_hidden()
+            assert not any("/api/owl-builders/session" in item for item in calls)
+            assert any("/api/owl-builders/progress?touch=0" in item for item in calls)
+            with psycopg.connect(DSN) as conn:
+                assert conn.execute("SELECT count(*) FROM game_players").fetchone()[0] == 0
+
+            token = secrets.token_urlsafe(32)
+            view = _start(game, token).get_json()
+            title = view["home_title"]
+            home_id = view["home_id"]
+            moved = _step(game, token, view, {"action": "continue"}).get_json()
+            placed = _step(game, token, moved, {"action": "place", "piece": moved["offer"]}).get_json()
+            page.evaluate("(token) => localStorage.setItem('owl-builders-player', token)", token)
+            page.reload(wait_until="networkidle")
+            page.wait_for_selector("#start-resume", state="visible")
+            assert page.locator("#start-play").is_hidden()
+            assert page.locator("#start-fresh").is_visible()
+            assert title in page.locator("#start-note").inner_text()
+            assert page.locator("#caption").inner_text() == "You have a home saved here."
+            page.screenshot(path=shots + "/resume.png")
+
+            page.locator("#start-fresh").click()
+            page.wait_for_selector("#fresh-yes", state="visible")
+            assert page.locator("#start-screen").is_hidden()
+            assert page.locator("#caption").inner_text() == "Start fresh erases the home you saved."
+            page.screenshot(path=shots + "/fresh-confirm.png")
+            with psycopg.connect(DSN) as conn:
+                assert conn.execute("SELECT count(*) FROM game_homes").fetchone()[0] == 1
+            page.locator("#fresh-no").click()
+            page.wait_for_selector("#start-resume", state="visible")
+            assert page.locator("#fresh-confirm").is_hidden()
+            kept = _start(game, token).get_json()
+            assert kept["home_id"] == home_id
+            assert kept["pieces"] == placed["pieces"]
+            assert kept["step"] == "wall_2"
+
+            def fail_delete(route):
+                route.fulfill(status=503, content_type="application/json", body='{"ok": false}')
+
+            page.route("**/api/owl-builders/delete", fail_delete)
+            page.locator("#start-fresh").click()
+            page.locator("#fresh-yes").click()
+            page.wait_for_function(
+                "() => document.getElementById('caption').textContent.indexOf('still here') !== -1"
+            )
+            assert page.locator("#start-resume").is_visible()
+            with psycopg.connect(DSN) as conn:
+                assert conn.execute("SELECT count(*) FROM game_homes").fetchone()[0] == 1
+            page.unroute("**/api/owl-builders/delete", fail_delete)
+
+            page.locator("#start-fresh").click()
+            with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/api/owl-builders/session")):
+                page.locator("#fresh-yes").click()
+            page.wait_for_function(
+                "() => document.getElementById('start-screen').hidden && !document.getElementById('begin').hidden"
+            )
+            fresh = game.get("/api/owl-builders/progress", headers=_headers(token)).get_json()
+            assert len(fresh["homes"]) == 1
+            assert fresh["homes"][0]["id"] != home_id
+            assert fresh["homes"][0]["is_complete"] is False
+            assert fresh["homes"][0]["piece_count"] == 0
+            browser.close()
+    finally:
+        server.shutdown()
+
+
 def test_game_transaction_timeouts_do_not_cover_lesson_queries():
     import inspect
     source = inspect.getsource(store._tx)

@@ -534,14 +534,19 @@ def _touch_session(cur, session_id, player_id) -> None:
     )
 
 
-def progress(token_hash: str) -> dict:
+def progress(token_hash: str, *, touch: bool = True) -> dict:
+    """Homes and level status for this token. Does not create a player.
+
+    ``touch=False`` is the start-screen save check. It does not update
+    ``last_seen_at``, so looking for a save does not count as play.
+    """
     def work(cur):
         cur.execute(
             "SELECT id FROM game_players WHERE anon_token_hash = %s",
             (token_hash,),
         )
         player = cur.fetchone()
-        if player is not None:
+        if player is not None and touch:
             cur.execute(
                 "UPDATE game_players SET last_seen_at = NOW() WHERE id = %s",
                 (player["id"],),
