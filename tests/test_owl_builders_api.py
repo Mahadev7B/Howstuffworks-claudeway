@@ -627,7 +627,8 @@ def test_start_screen_waits_for_a_choice_and_creates_no_token(game):
             page.locator("#start-fresh").click()
             page.wait_for_selector("#fresh-yes", state="visible")
             assert page.locator("#start-screen").is_hidden()
-            assert page.locator("#caption").inner_text() == "Start fresh erases the home you saved."
+            assert page.locator("#caption").inner_text() == "Start fresh erases the homes you saved."
+            assert page.locator("#fresh-note").inner_text() == "This erases the homes you saved."
             page.screenshot(path=shots + "/fresh-confirm.png")
             with psycopg.connect(DSN) as conn:
                 assert conn.execute("SELECT count(*) FROM game_homes").fetchone()[0] == 1

@@ -700,7 +700,7 @@
     if (busy) return;
     startScreen.hidden = true;
     freshPanel.hidden = false;
-    caption.textContent = "Start fresh erases the home you saved.";
+    caption.textContent = "Start fresh erases the homes you saved.";
     freshNo.focus();
   });
 
