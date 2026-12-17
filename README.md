@@ -111,6 +111,10 @@ Failed tries are limited to 10 per 15 minutes for each visitor. A visitor who is
 - Start command: `gunicorn app:app --bind 0.0.0.0:$PORT --timeout 180`
 - Environment variables: `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` (optional), `FLASK_SECRET_KEY`, `SITE_PASSWORD` (optional), `PUBLIC_BASE_URL` (optional). Canonical and social URLs use `PUBLIC_BASE_URL`, which defaults to `https://www.asklilowl.com`, and do not use the request host.
 
+## Documentation
+
+- [Owl Builders design reference](docs/owl-builders-design.md) — Level 1 guided-home spec, visual target, and open items for later levels (decisions through December 16, 2026).
+
 ## Roadmap ideas
 
 - [ ] Cache lessons by normalized question (SQLite or Postgres)
