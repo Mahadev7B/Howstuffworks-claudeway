@@ -2,9 +2,11 @@
 
 Durable record of design decisions made **December 13–16, 2026**.
 
-This document is the design reference for Owl Builders. **Level 1 (Guided First Home) is specified.** Levels 2, 3, and 4, and the owl character's in-scene appearance, are open design items for the Lil Owl Game Designer. Concept notes below are starting context. They are not locked specifications.
+This document is the design reference for Owl Builders. **Level 1 (Guided First Home) is specified.** The mascot is locked for every level (section 5). Where that mascot sits on screen is still open. **Levels 2, 3, and 4 have not been formally specified.** Exact level boundaries stay open until Mahadev selects them from the unlabeled Stage 1–7 build progression renders. December 14 concept notes below are starting context. They are not locked specifications.
 
-Nothing in this document authorizes a merge to `main` or a production deploy. See [Standing rules and governance](#6-standing-rules-and-governance).
+**Level 5 — Calm Guided Interior Home Tour** is named on the roadmap (section 6). Concept work on Level 5 starts only after Level 4 is approved.
+
+Nothing in this document authorizes a merge to `main` or a production deploy. See [Standing rules and governance](#7-standing-rules-and-governance).
 
 ## 1. Level 1 specification (Guided First Home)
 
@@ -18,7 +20,7 @@ The guided sequence is:
 4. Add the door.
 5. Add the roof.
 
-When the home is complete, the view stays a 3/4 angled showcase. It is never parked flat, straight-on against one wall.
+When the home is complete, the view stays an improved lower architectural-hero 3/4 showcase. It is never parked flat, straight-on against one wall.
 
 ### Voice, start, and controls
 
@@ -30,7 +32,7 @@ When the home is complete, the view stays a 3/4 angled showcase. It is never par
 
 ### Look
 
-Level 1 uses a self-hosted Three.js build at `static/owl_builders/vendor/three.min.js`. The look matches the December 13 frosted ice-blue two-story glass reference:
+Level 1 uses a self-hosted Three.js build at `static/owl_builders/vendor/three.min.js`. The look matches the December 13 frosted ice-blue two-story glowing-glass modern home, confirmed December 16. The home reads as architecture, kept clear of a magnetic building-tile look.
 
 - Translucent glowing-glass materials.
 - Deep navy starry backdrop.
@@ -39,7 +41,7 @@ Level 1 uses a self-hosted Three.js build at `static/owl_builders/vendor/three.m
 - A clean architectural overhang roof, or a pitched glass roof.
 - A stepped glowing floor foundation.
 - A warm golden framed glass doorway.
-- A 3/4 angled showcase camera, including on completion.
+- An improved lower architectural-hero 3/4 camera, including on completion.
 
 ### Site branding and constraints
 
@@ -61,17 +63,23 @@ Already on that branch:
 - Leftover **Hear it again** and **Mute** controls are gone from the start screen.
 - **Mute** works: it pauses audio that is already playing and blocks new clips while muted.
 
-## 3. Visual target for later levels (December 13 concept)
+## 3. Visual roadmap (December 13 target, confirmed December 16)
 
-The north-star picture for future levels is a multi-story frosted ice-blue translucent glowing-glass architectural home. Stairs and interior rooms read through the glass. A later v2 pass converts that glass build into finished real exterior styles such as modern, brick, siding, or stone.
+Mahadev confirmed the December 13 two-story frosted ice-blue glowing-glass modern home as the architectural target. The home reads as architecture, kept clear of a magnetic building-tile look. The showcase camera is an improved, lower architectural-hero 3/4 angle.
 
-That picture is the visual target. It is not a Level 2, 3, or 4 specification.
+The north-star picture for future levels is that same multi-story frosted ice-blue translucent glowing-glass home, with stairs and interior rooms visible through the glass.
+
+Real exterior materials — brick, siding, and stone — layered over the glass home are a planned follow-on phase. That phase starts after the glowing-glass architecture is achieved.
+
+This roadmap is the visual target. It does not assign stages to Levels 1–4. Those boundaries remain open until Mahadev selects them from the unlabeled Stage 1–7 build progression renders.
 
 ## 4. Open design items — Levels 2, 3, and 4
 
-**Levels 2, 3, and 4 have not been formally specified or briefed.** They remain open design items for the Lil Owl Game Designer.
+**Levels 1–4** are the exterior build progression. They end at the revised Level 4 dream home with the luminous faceted golden glass owl. **Levels 2, 3, and 4 have not been formally specified or briefed** inside that span. They remain open design items for the Lil Owl Game Designer. Level 5 is named separately in section 6.
 
-The notes below are the **December 14 concept-only progression**. They are starting context for that briefing. They are not locked specs.
+Exact Level 1–4 boundaries remain open pending Mahadev's selection from the unlabeled Stage 1–7 build progression renders.
+
+The notes below are the **December 14 concept-only progression**. They are starting context for that briefing. They are not locked specs, and they do not decide which stage is which level.
 
 ### Level 2 (concept)
 
@@ -79,7 +87,7 @@ A second room, still in glowing-glass snap-to-grid mode. The child picks which w
 
 ### Level 3 (concept)
 
-An exterior style picker (for example Brick, Siding, Stone) wraps the glowing-glass interior in a matching outer shell.
+An exterior style picker (for example Brick, Siding, Stone) wraps the glowing-glass interior in a matching outer shell. December 16 logs brick, siding, and stone as a follow-on phase after the glowing-glass architecture (section 3), so this note is not a level assignment.
 
 ### Level 4 (concept)
 
@@ -94,17 +102,30 @@ Recorded only as ideas, not as a level:
 - Interior water features (pre-made animated pools and fountains).
 - A metric toggle.
 
-## 5. Owl character appearance (open design item)
+## 5. Owl character appearance (locked mascot)
 
-There is **no formal written appearance spec** and **no 3D owl model** scoped yet. Level 1 uses the 2D `owl-cutout.png` in the top bar.
+Mahadev approved the **luminous faceted golden glass owl with big golden eyes**, from the December 16 revised Level 4 hero card, as the Owl Builders mascot.
 
-Open questions for the Game Designer:
+That mascot is consistent across **all levels, starting from Level 1**. Every level's concept renders, and the eventual Three.js implementation, use the same mascot asset, scaled appropriately for that level.
 
-- Small corner mascot, or a full-screen tutorial presence?
+The site logo `static/brand/owl-cutout.png` stays the top-bar brand mark (section 1). It is the site mark. The in-game mascot is the golden glass owl.
+
+Placement and HUD staging stay open for the Game Designer:
+
+- Corner mascot, or in-scene tutorial staging?
 - How do skip and replay behave?
-- Does the in-scene owl adopt the faceted translucent golden-glass owl from the December 14 concept sketches?
 
-## 6. Standing rules and governance
+## 6. Level 5 — Calm Guided Interior Home Tour
+
+The roadmap names the levels in this order.
+
+**Levels 1–4.** Exterior build progression, ending at the revised Level 4 dream home with the luminous faceted golden glass owl.
+
+**Level 5 — Calm Guided Interior Home Tour.** The natural follow-on to the Level 4 outside-to-inside reveal, once the exterior dream home is complete. Kids move room to room at their own pace, with no running-around gameplay. Each room has one small, quiet activity or discovery moment tied to that room's purpose (for example, finding an item, or a simple matching or counting prompt). The feel is exploring a real home they built, rather than a game level or a timed challenge.
+
+**Priority / sequencing.** Lock Level 1–4 concept renders and level boundaries from the Stage 1–7 build sequence first. Only after Level 4 is approved should work begin on Level 5 interior tour concepts.
+
+## 7. Standing rules and governance
 
 These rules stay in force for Owl Builders and for the rest of the site:
 
