@@ -11,6 +11,8 @@
   var csrf = "";
   var busy = false;
   var playToken = 0;
+  var currentAudio = null;
+  var resumeClip = null;
   var mode = "guided";
   var draft = null;
   var dragging = false;
@@ -106,8 +108,39 @@
   function setMuted(value) {
     try { localStorage.setItem(MUTE_KEY, value ? "1" : "0"); } catch (err) { /* ignore */ }
     muteBtn.setAttribute("aria-pressed", value ? "true" : "false");
-    muteBtn.textContent = value ? "Unmute" : "Mute";
-    if (value) stopVoice();
+    muteBtn.setAttribute("aria-label", value ? "Unmute" : "Mute");
+    muteBtn.classList.toggle("is-muted", !!value);
+    var label = muteBtn.querySelector(".btn-label");
+    if (label) label.textContent = value ? "Unmute" : "Mute";
+    if (value) {
+      if (currentAudio) {
+        try { currentAudio.pause(); } catch (err) { /* already stopped */ }
+      }
+      return;
+    }
+    if (currentAudio && currentAudio.paused && !currentAudio.ended) {
+      var again = currentAudio.play();
+      if (again && again.catch) again.catch(function () {});
+      return;
+    }
+    if (resumeClip) {
+      var clip = resumeClip;
+      resumeClip = null;
+      playOne(clip.id, clip.done);
+    }
+  }
+
+  function showAudioControls(on) {
+    replayBtn.hidden = !on;
+    muteBtn.hidden = !on;
+  }
+
+  function syncOverlay() {
+    var open = (startScreen && !startScreen.hidden)
+      || (freshPanel && !freshPanel.hidden)
+      || (deletePanel && !deletePanel.hidden)
+      || (soon && !soon.hidden);
+    if (canvas) canvas.style.pointerEvents = open ? "none" : "auto";
   }
 
   function clipText(id) {
@@ -143,28 +176,47 @@
     } catch (err) { /* text still shows */ }
   }
 
+  function haltAudio() {
+    var audio = currentAudio;
+    if (!audio) return;
+    audio.onended = null;
+    audio.onerror = null;
+    try { audio.pause(); } catch (err) { /* already stopped */ }
+    currentAudio = null;
+  }
+
   function stopVoice() {
     playToken += 1;
+    resumeClip = null;
+    haltAudio();
   }
 
   function playList(ids) {
     var token = ++playToken;
+    resumeClip = null;
+    haltAudio();
     var index = 0;
     function next() {
       if (token !== playToken) return;
       if (!ids || index >= ids.length) return;
-      playOne(ids[index], next);
+      var id = ids[index];
       index += 1;
+      playOne(id, next);
     }
     if (ids && ids.length > 1) preload(ids[1]);
     next();
   }
 
   function playOne(id, done) {
+    var token = playToken;
     var text = clipText(id);
     if (text) caption.textContent = text;
-    if (!id || muted()) {
+    if (!id) {
       if (done) done();
+      return;
+    }
+    if (muted() || token !== playToken) {
+      if (token === playToken) resumeClip = { id: id, done: done };
       return;
     }
     var triedMp3 = !canOpus();
@@ -179,8 +231,11 @@
     function finish() {
       if (settled) return;
       settled = true;
+      if (currentAudio === audio) currentAudio = null;
+      if (token !== playToken) return;
       if (done) done();
     }
+    currentAudio = audio;
     audio.preload = "auto";
     audio.onended = finish;
     audio.onerror = function () {
@@ -193,14 +248,34 @@
         var mp3 = new Audio(audioUrl(id, "mp3"));
         mp3.onended = finish;
         mp3.onerror = finish;
-        mp3.play().catch(finish);
+        if (currentAudio === audio) currentAudio = mp3;
+        audio = mp3;
+        var retry = mp3.play();
+        if (retry && retry.catch) retry.catch(finish);
       } catch (err) {
         finish();
       }
     };
-    audio.play().catch(function () {
+    var started;
+    try {
+      started = audio.play();
+    } catch (err) {
       finish();
-    });
+      return;
+    }
+    if (started && started.then) {
+      started.then(function () {
+        if (token !== playToken) {
+          try { audio.pause(); } catch (err) { /* replaced */ }
+          return;
+        }
+        if (muted()) {
+          try { audio.pause(); } catch (err) { /* already stopped */ }
+        }
+      }).catch(function () {
+        finish();
+      });
+    }
   }
 
   function show(data) {
@@ -221,7 +296,9 @@
     startScreen.hidden = true;
     freshPanel.hidden = true;
     draft = null;
+    showAudioControls(true);
     syncHouse();
+    syncOverlay();
     if (data.preload) preload(data.preload);
   }
 
@@ -268,33 +345,46 @@
       startPlay.hidden = true;
       startResume.hidden = false;
       startFresh.hidden = false;
-      return;
-    }
-    if (mode === "wait") {
+    } else if (mode === "wait") {
       startHeading.textContent = "Your home";
       startNote.textContent = "Looking for your home.";
       caption.textContent = "Looking for your home.";
       startPlay.hidden = true;
       startResume.hidden = true;
       startFresh.hidden = true;
-      return;
-    }
-    if (mode === "error") {
+    } else if (mode === "error") {
       startHeading.textContent = "Your home";
-      startNote.textContent = "The owl blinked. Tap Hear it again.";
-      caption.textContent = "The owl blinked. Tap Hear it again.";
-      startPlay.hidden = true;
+      startNote.textContent = "The owl blinked. Tap Let's build to try again.";
+      caption.textContent = "The owl blinked. Tap Let's build to try again.";
+      startPlay.hidden = false;
       startResume.hidden = true;
       startFresh.hidden = true;
-      return;
+    } else {
+      startHeading.textContent = "Build a home";
+      startNote.textContent = "The owl will help you.";
+      homeTitle.textContent = "Your first home";
+      caption.textContent = "The owl will help you build a home.";
+      startPlay.hidden = false;
+      startResume.hidden = true;
+      startFresh.hidden = true;
     }
+    showAudioControls(false);
+    syncOverlay();
+  }
+
+  function showStartError(message) {
+    startScreen.hidden = false;
+    freshPanel.hidden = true;
     startHeading.textContent = "Build a home";
-    startNote.textContent = "The owl will help you.";
-    homeTitle.textContent = "Your first home";
-    caption.textContent = "The owl will help you build a home.";
+    startNote.textContent = message;
+    caption.textContent = message;
     startPlay.hidden = false;
     startResume.hidden = true;
     startFresh.hidden = true;
+    beginBtn.hidden = true;
+    placeBtn.hidden = true;
+    showAudioControls(false);
+    syncOverlay();
   }
 
   function savedHomeTitle(homes) {
@@ -344,18 +434,37 @@
   async function beginGame() {
     if (busy) return;
     busy = true;
+    startPlay.disabled = true;
+    startResume.disabled = true;
+    startNote.textContent = "The owl is getting ready.";
     try {
       var result = await post("/api/owl-builders/session", { replay: false });
       if (!result.data || result.data.ok !== true) {
-        caption.textContent = (result.data && result.data.caption) || "The owl blinked. Tap Hear it again.";
+        showStartError((result.data && result.data.caption) || "The owl blinked. Tap Let's build to try again.");
         return;
       }
-      show(result.data);
-      playList(result.data.playlist || promptsFor(result.data.step));
+      var data = result.data;
+      if (data.step === "intro" && data.resumed !== true) {
+        csrf = data.csrf_token || "";
+        var introIds = data.playlist || promptsFor("intro");
+        var moved = await post("/api/owl-builders/step", {
+          action: "continue",
+          session_id: data.session_id
+        });
+        if (moved.data && moved.data.ok === true && moved.data.step) {
+          show(moved.data);
+          playList(introIds.concat(moved.data.playlist || []));
+          return;
+        }
+      }
+      show(data);
+      playList(data.playlist || promptsFor(data.step));
     } catch (err) {
-      caption.textContent = "The owl blinked. Tap Hear it again.";
+      showStartError("The owl blinked. Tap Let's build to try again.");
     } finally {
       busy = false;
+      startPlay.disabled = false;
+      startResume.disabled = false;
     }
   }
 
@@ -701,6 +810,7 @@
     startScreen.hidden = true;
     freshPanel.hidden = false;
     caption.textContent = "Start fresh erases the homes you saved.";
+    syncOverlay();
     freshNo.focus();
   });
 
@@ -751,6 +861,7 @@
 
   ownBtn.addEventListener("click", function () {
     soon.hidden = false;
+    syncOverlay();
     var block = (manifest.steps && manifest.steps.celebrate) || {};
     var id = block.coming_soon || (state && state.coming_soon_audio_id);
     if (id) playList([id]);
@@ -759,6 +870,7 @@
 
   soonBack.addEventListener("click", function () {
     soon.hidden = true;
+    syncOverlay();
   });
 
   function forgetPlayer() {
@@ -783,10 +895,12 @@
 
   deleteBtn.addEventListener("click", function () {
     deletePanel.hidden = false;
+    syncOverlay();
   });
 
   deleteNo.addEventListener("click", function () {
     deletePanel.hidden = true;
+    syncOverlay();
   });
 
   deleteYes.addEventListener("click", async function () {
@@ -801,6 +915,7 @@
       }
       forgetPlayer();
       deletePanel.hidden = true;
+      syncOverlay();
       caption.textContent = "Your builds are deleted.";
     } catch (err) {
       caption.textContent = "The owl blinked. Your builds are still here.";
@@ -836,5 +951,6 @@
   } catch (err) {
     fallback.hidden = false;
   }
+  syncOverlay();
   openStart();
 })();

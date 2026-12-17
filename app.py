@@ -1127,7 +1127,8 @@ def home():
                            email_verification=verification.required(),
                            subscribe_result=request.args.get("subscribed") or request.args.get("subscribe"),
                            rows=_home_rows(cards), spotlight=_home_spotlight(cards),
-                           ask_open=bool(prefill or not cards))
+                           ask_open=bool(prefill or not cards),
+                           show_owl_builders=owl_builders_enabled())
 
 
 @app.get("/explore")
@@ -1256,6 +1257,19 @@ def _way_home_json() -> str:
     """Kid-facing Way Home copy. Escaped so it can sit inside a script tag."""
     with open(_WAY_HOME_PATH, encoding="utf-8") as handle:
         return handle.read().replace("<", "\\u003c")
+
+
+@app.get("/play")
+def play_index():
+    """Game list. The site-password gate is not exempted, and /play stays out of the sitemap."""
+    games = []
+    if owl_builders_enabled():
+        games.append({
+            "name": "Owl Builders",
+            "description": "Build a home",
+            "href": url_for("play_owl_builders"),
+        })
+    return render_template("play_index.html", games=games)
 
 
 @app.get("/play/way-home")
