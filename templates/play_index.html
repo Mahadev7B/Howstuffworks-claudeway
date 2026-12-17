@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Play — AskLilOwl</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fonts.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">
+</head>
+<body class="cinema-home">
+  <header class="cine-header">
+    <a class="cine-logo" href="{{ url_for('home') }}">
+      <img class="cine-logo-owl" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="">
+      <span class="cine-wordmark"><img src="{{ url_for('static', filename='brand/wordmark.png') }}" alt="AskLilOwl"></span>
+    </a>
+    <nav class="cine-nav" aria-label="Site">
+      <a href="{{ url_for('home') }}">Home</a>
+      <a href="{{ url_for('play_index') }}" aria-current="page">Play</a>
+    </nav>
+  </header>
+  <main class="play-index">
+    <h1 class="cine-product-title">Play</h1>
+    {% if games %}
+      {% for game in games %}
+      <section class="cine-game" aria-label="{{ game.name }}">
+        <a class="cine-game-card" href="{{ game.href }}">
+          <img src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="">
+          <span>
+            <span class="cine-game-name">{{ game.name }}</span>
+            <span class="cine-game-desc">{{ game.description }}</span>
+          </span>
+        </a>
+      </section>
+      {% endfor %}
+    {% else %}
+    <section class="cine-empty">
+      <h2>Nothing to play right now</h2>
+      <p>New games will show up here.</p>
+    </section>
+    {% endif %}
+    <footer class="cine-footer">
+      <a href="{{ url_for('home') }}">Home</a>
+    </footer>
+  </main>
+</body>
+</html>

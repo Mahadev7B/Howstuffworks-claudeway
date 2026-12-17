@@ -313,6 +313,17 @@
 
   <main>
     <h1 class="cine-product-title">{{ home_h1|safe }}</h1>
+    {% if show_owl_builders %}
+    <section class="cine-game" aria-label="Owl Builders">
+      <a class="cine-game-card" href="{{ url_for('play_owl_builders') }}">
+        <img src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="">
+        <span>
+          <span class="cine-game-name">Owl Builders</span>
+          <span class="cine-game-desc">Build a home</span>
+        </span>
+      </a>
+    </section>
+    {% endif %}
     {% if spotlight %}
     <section class="cine-hero" aria-label="Featured lesson">
       <img src="{{ url_for('explore_thumbnail', slug=spotlight.slug) }}" alt="">

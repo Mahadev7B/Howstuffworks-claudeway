@@ -1,0 +1,157 @@
+"""Homepage and /play entries for Owl Builders, gated by OWL_BUILDERS_ENABLED."""
+
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+PASSWORD = "correct-horse-battery"
+BANNED_HOSTS = (
+    "fonts.googleapis.com",
+    "fonts.gstatic.com",
+    "unpkg.com",
+    "jsdelivr",
+    "cdnjs",
+    "google-analytics",
+    "googletagmanager",
+)
+
+
+def _client(monkeypatch, *, flag=False, password=None):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("OWL_BUILDERS_ENABLED", raising=False)
+    monkeypatch.delenv("SITE_PASSWORD", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("FAL_KEY", raising=False)
+    monkeypatch.setenv("FLASK_SECRET_KEY", "test-owl-entry")
+    if flag:
+        monkeypatch.setenv("OWL_BUILDERS_ENABLED", "1")
+    if password:
+        monkeypatch.setenv("SITE_PASSWORD", password)
+    import app as app_module
+    app_module.app.config.update(TESTING=True)
+    monkeypatch.setitem(app_module.app.config, "SESSION_COOKIE_SECURE", False)
+    return app_module, app_module.app.test_client()
+
+
+def _sign_in(client, nxt):
+    posted = client.post("/login", data={"password": PASSWORD, "next": nxt})
+    assert posted.status_code == 302
+    assert urlsplit(posted.headers["Location"]).path == nxt
+
+
+def test_homepage_shows_owl_builders_after_the_site_password(monkeypatch):
+    _, client = _client(monkeypatch, flag=True, password=PASSWORD)
+    locked = client.get("/")
+    assert locked.status_code == 302
+    assert "/login" in locked.headers["Location"]
+    _sign_in(client, "/")
+    home = client.get("/").get_data(as_text=True)
+    assert "Owl Builders" in home
+    assert "Build a home" in home
+    assert 'href="/play/owl-builders"' in home
+    assert "fonts.googleapis.com" not in home
+    assert "fonts.gstatic.com" not in home
+
+
+def test_homepage_hides_owl_builders_when_the_flag_is_off(monkeypatch):
+    _, client = _client(monkeypatch, flag=False, password=PASSWORD)
+    _sign_in(client, "/")
+    home = client.get("/").get_data(as_text=True)
+    assert "owl-builders" not in home
+    assert "Owl Builders" not in home
+
+
+def test_play_index_requires_the_site_password(monkeypatch):
+    _, client = _client(monkeypatch, flag=True, password=PASSWORD)
+    locked = client.get("/play")
+    assert locked.status_code == 302
+    location = urlsplit(locked.headers["Location"])
+    assert location.path == "/login"
+    assert parse_qs(location.query)["next"] == ["/play"]
+    _sign_in(client, "/play")
+    opened = client.get("/play")
+    assert opened.status_code == 200
+    assert opened.headers["X-Robots-Tag"] == "noindex, nofollow"
+
+
+def test_play_index_lists_owl_builders_when_the_flag_is_on(monkeypatch):
+    _, client = _client(monkeypatch, flag=True)
+    page = client.get("/play")
+    assert page.status_code == 200
+    body = page.get_data(as_text=True)
+    assert "Owl Builders" in body
+    assert "Build a home" in body
+    assert 'href="/play/owl-builders"' in body
+    assert "way-home" not in body
+    assert 'href="/static/fonts/fonts.css"' in body
+    assert "/static/brand/owl-cutout.png" in body
+    for host in BANNED_HOSTS:
+        assert host not in body
+    assert "https://" not in body
+    assert "http://" not in body
+
+
+def test_play_index_hides_owl_builders_when_the_flag_is_off(monkeypatch):
+    _, client = _client(monkeypatch, flag=False, password=PASSWORD)
+    locked = client.get("/play")
+    assert locked.status_code == 302
+    assert "/login" in locked.headers["Location"]
+    _sign_in(client, "/play")
+    body = client.get("/play").get_data(as_text=True)
+    assert "owl-builders" not in body
+    assert "Owl Builders" not in body
+    assert "way-home" not in body
+
+
+def test_owl_builders_page_still_loads_when_the_flag_is_on(monkeypatch):
+    _, client = _client(monkeypatch, flag=True)
+    page = client.get("/play/owl-builders")
+    assert page.status_code == 200
+    body = page.get_data(as_text=True)
+    assert "Build a home" in body
+    assert "Let's build" in body
+    assert 'id="start-play"' in body
+    assert 'id="replay" hidden' in body
+    assert 'id="delete-builds"' in body
+    assert 'id="mute"' in body
+    assert "/static/brand/owl-cutout.png" in body
+    assert 'href="/static/fonts/fonts.css"' in body
+    assert "<ellipse" not in body
+    for host in BANNED_HOSTS:
+        assert host not in body
+    assert "https://" not in body
+    assert "http://" not in body
+
+
+def test_play_stays_out_of_the_sitemap_and_robots(monkeypatch):
+    app_module, client = _client(monkeypatch, flag=True)
+    assert app_module.public_sitemap_paths() == ["/", "/explore", "/privacy"]
+    assert all(not path.startswith("/play") for path in app_module.public_sitemap_paths())
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://www.asklilowl.com")
+    sitemap = client.get("/sitemap.xml").get_data(as_text=True)
+    assert "/play" not in sitemap
+    assert "owl-builders" not in sitemap
+    robots = client.get("/robots.txt").get_data(as_text=True)
+    assert "Disallow: /play\n" in robots
+    monkeypatch.setenv("SITE_PASSWORD", PASSWORD)
+    assert client.get("/robots.txt").get_data(as_text=True) == "User-agent: *\nDisallow: /\n"
+
+
+def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
+    html = (ROOT / "templates/play_owl_builders.html").read_text(encoding="utf-8")
+    index = (ROOT / "templates/play_index.html").read_text(encoding="utf-8")
+    css = (ROOT / "static/owl_builders/owl-builders.css").read_text(encoding="utf-8")
+    js = (ROOT / "static/owl_builders/owl-builders.js").read_text(encoding="utf-8")
+    for text in (html, index, css, js):
+        for host in BANNED_HOSTS:
+            assert host not in text
+        assert "https://" not in text
+        assert "http://" not in text
+    assert "url_for('static', filename='fonts/fonts.css')" in html
+    assert "url_for('static', filename='brand/owl-cutout.png')" in html
+    assert "Baloo 2" in css
+    assert "Nunito" in css
+    assert ".pause()" in js
+    assert "currentAudio" in js
+    assert "document.cookie" not in js
