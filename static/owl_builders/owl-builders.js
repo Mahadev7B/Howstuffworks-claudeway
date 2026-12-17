@@ -23,8 +23,11 @@
   var lockedGroup = null;
   var ghostGroup = null;
   var activeGroup = null;
+  var guideGroup = null;
   var raycaster = null;
   var ground = null;
+  var interiorLight = null;
+  var interiorCool = null;
   var pointer = new THREE.Vector2();
   var lastPieces = "";
   var opusOk = null;
@@ -523,7 +526,12 @@
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x070b18);
+    renderer.setClearColor(0x0a1829);
+    if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+    if (THREE.ACESFilmicToneMapping) {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+    }
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
@@ -533,22 +541,24 @@
     canvas.id = "scene";
     canvas.setAttribute("aria-label", "A glowing glass home on a dark night grid");
     scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x070b18, 50, 140);
-    camera = new THREE.PerspectiveCamera(48, 1, 0.1, 300);
-    scene.add(new THREE.AmbientLight(0xc5d7ff, 0.7));
-    var moonLight = new THREE.DirectionalLight(0xfff1c9, 1.1);
-    moonLight.position.set(-20, 40, -10);
-    scene.add(moonLight);
-    var moon = new THREE.Mesh(
-      new THREE.SphereGeometry(3.2, 24, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
-    );
-    moon.position.set(-16, 28, -22);
-    scene.add(moon);
+    scene.background = navyBackdrop();
+    scene.fog = new THREE.Fog(0x0a1829, 46, 118);
+    camera = new THREE.PerspectiveCamera(38, 1, 0.1, 300);
+    scene.add(new THREE.HemisphereLight(0x9fd0e6, 0x0a1829, 0.5));
+    var key = new THREE.DirectionalLight(0xe9f8ff, 1.25);
+    key.position.set(-18, 30, -16);
+    scene.add(key);
+    var rim = new THREE.DirectionalLight(0x8ae0ff, 0.72);
+    rim.position.set(22, 12, 18);
+    scene.add(rim);
     addStars();
-    var grid = new THREE.GridHelper(60, 60, 0x1d4e6e, 0x13283a);
-    grid.position.set(10, 0.02, 10);
-    scene.add(grid);
+    addHoloGrid();
+    interiorLight = new THREE.PointLight(0x8ae0ff, 1.6, 30, 2);
+    interiorLight.position.set(10, 4.2, 10);
+    scene.add(interiorLight);
+    interiorCool = new THREE.PointLight(0xdcf6ff, 0.35, 18, 2);
+    interiorCool.position.set(10, 7.4, 10);
+    scene.add(interiorCool);
     ground = new THREE.Mesh(
       new THREE.PlaneGeometry(80, 80),
       new THREE.MeshBasicMaterial({ visible: false })
@@ -562,6 +572,9 @@
     scene.add(lockedGroup);
     scene.add(ghostGroup);
     scene.add(activeGroup);
+    guideGroup = new THREE.Group();
+    guideGroup.name = "snap-guide";
+    scene.add(guideGroup);
     raycaster = new THREE.Raycaster();
     resize();
     canvas.addEventListener("pointerdown", onPointerDown);
@@ -569,6 +582,57 @@
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("resize", resize);
     requestAnimationFrame(tick);
+  }
+
+  function navyBackdrop() {
+    var board = document.createElement("canvas");
+    board.width = 16;
+    board.height = 256;
+    var ctx = board.getContext("2d");
+    var grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, "#0c1d33");
+    grad.addColorStop(0.55, "#0b1c30");
+    grad.addColorStop(1, "#0a1829");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 16, 256);
+    var tex = new THREE.CanvasTexture(board);
+    tex.colorSpace = THREE.SRGBColorSpace || tex.colorSpace;
+    return tex;
+  }
+
+  function addHoloGrid() {
+    var size = 72;
+    var y = 0.02;
+    var cx = 10;
+    var cz = 10;
+    var positions = [];
+    var colors = [];
+    function fade(x, z) {
+      var dist = Math.hypot(x - cx, z - cz) / 28;
+      var glow = Math.max(0, 1 - dist);
+      glow = glow * glow * 0.22;
+      return [0.45 * glow, 0.72 * glow, 0.82 * glow];
+    }
+    function push(x1, z1, x2, z2) {
+      var c1 = fade(x1, z1);
+      var c2 = fade(x2, z2);
+      positions.push(x1, y, z1, x2, y, z2);
+      colors.push(c1[0], c1[1], c1[2], c2[0], c2[1], c2[2]);
+    }
+    var i;
+    for (i = -size / 2; i <= size / 2; i += 2) {
+      push(cx - size / 2, cz + i, cx + size / 2, cz + i);
+      push(cx + i, cz - size / 2, cx + i, cz + size / 2);
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    })));
   }
 
   function addStars() {
@@ -586,7 +650,13 @@
     }
     var points = new THREE.BufferGeometry();
     points.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    scene.add(new THREE.Points(points, new THREE.PointsMaterial({ color: 0xd7e6ff, size: 0.35 })));
+    scene.add(new THREE.Points(points, new THREE.PointsMaterial({
+      color: 0xd7e6ff,
+      size: 0.22,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false
+    })));
   }
 
   function resize() {
@@ -599,81 +669,148 @@
     camera.updateProjectionMatrix();
   }
 
-  function glass(color, opacity) {
-    return new THREE.MeshStandardMaterial({
-      color: color,
-      emissive: color,
-      emissiveIntensity: 0.45,
+  function frostMaterial(kind) {
+    var preview = kind !== "locked";
+    return new THREE.MeshPhysicalMaterial({
+      color: preview ? 0x8ae0ff : 0x6ccff6,
+      emissive: 0x146888,
+      emissiveIntensity: preview ? 0.7 : 0.34,
+      roughness: 0.48,
+      metalness: 0,
+      transmission: preview ? 0.22 : 0.58,
+      thickness: 0.65,
       transparent: true,
-      opacity: opacity,
-      roughness: 0.18,
-      metalness: 0.04,
+      opacity: preview ? 0.2 : 0.4,
+      side: THREE.DoubleSide,
       depthWrite: false,
-      side: THREE.DoubleSide
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.6
     });
+  }
+
+  function edgeMaterial(kind) {
+    return new THREE.LineBasicMaterial({
+      color: kind === "ghost" ? 0xffffff : 0xdcf6ff,
+      transparent: true,
+      opacity: kind === "locked" ? 0.92 : 1
+    });
+  }
+
+  function addPanel(group, w, h, d, x, y, z, kind) {
+    var geo = new THREE.BoxGeometry(w, h, d);
+    var mesh = new THREE.Mesh(geo, frostMaterial(kind));
+    mesh.position.set(x, y, z);
+    mesh.userData.baseGlow = mesh.material.emissiveIntensity;
+    group.add(mesh);
+    var lines = new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMaterial(kind));
+    lines.position.set(x, y, z);
+    group.add(lines);
+    var glow = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.max(0.05, w - 0.35), Math.max(0.05, h - 0.28), Math.max(0.02, d * 0.35)),
+      new THREE.MeshBasicMaterial({
+        color: 0x8ae0ff,
+        transparent: true,
+        opacity: kind === "locked" ? 0.1 : 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    glow.position.set(x, y, z);
+    group.add(glow);
+    var inset = new THREE.BoxGeometry(
+      Math.max(0.08, w * 0.9),
+      Math.max(0.08, h * 0.86),
+      d + 0.06
+    );
+    var facet = new THREE.LineSegments(new THREE.EdgesGeometry(inset), edgeMaterial(kind));
+    facet.position.set(x, y, z);
+    group.add(facet);
+  }
+
+  function buildWall(group, piece, kind) {
+    var length = piece.size_ft;
+    var height = 8;
+    addPanel(group, length, height, 0.22, 0, 0, 0, kind);
+    var segs = [];
+    var x;
+    for (x = -length / 2 + 5; x < length / 2 - 0.4; x += 5) {
+      segs.push(x, -height / 2 + 0.2, 0.14, x, height / 2 - 0.2, 0.14);
+    }
+    if (!segs.length) return;
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(segs, 3));
+    group.add(new THREE.LineSegments(geo, edgeMaterial(kind)));
+  }
+
+  function buildFloor(group, piece, kind) {
+    var span = piece.size_ft;
+    var apron = span + 3.4;
+    var half = apron / 2;
+    var y = 0.03;
+    addPanel(group, span, 0.46, span, 0, 0.24, 0, kind);
+    var ring = [
+      -half, y, -half, half, y, -half,
+      half, y, -half, half, y, half,
+      half, y, half, -half, y, half,
+      -half, y, half, -half, y, -half
+    ];
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(ring, 3));
+    group.add(new THREE.LineSegments(geo, edgeMaterial(kind)));
+  }
+
+  function buildRoof(group, piece, kind) {
+    addPanel(group, piece.size_ft + 2.8, 0.58, piece.size_ft + 2.8, 0, 0.42, 0, kind);
+  }
+
+  function buildDoor(group, piece, kind) {
+    var width = piece.size_ft;
+    var height = 6.7;
+    var depth = 0.5;
+    addPanel(group, 0.16, height, depth, -width / 2, 0, 0, kind);
+    addPanel(group, 0.16, height, depth, width / 2, 0, 0, kind);
+    addPanel(group, width, 0.16, depth, 0, height / 2 - 0.08, 0, kind);
+    addPanel(group, width - 0.46, height - 0.55, 0.1, 0, -0.12, 0.08, kind);
+    addPanel(group, width + 1.15, 0.18, 1.25, 0, -3.18, -0.9, kind);
   }
 
   function pieceGroup(piece, kind) {
     var group = new THREE.Group();
-    var color = kind === "ghost" ? 0x7af7ff : lockedColor(piece.type);
-    var opacity = kind === "ghost" ? 0.28 : (kind === "active" ? 0.62 : 0.5);
-    var material = glass(color, opacity);
-    var mesh = new THREE.Mesh(geometryFor(piece), material);
-    placeMesh(mesh, piece);
-    group.add(mesh);
-    var edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(mesh.geometry),
-      new THREE.LineBasicMaterial({ color: kind === "ghost" ? 0xe8fdff : 0xfff6d0 })
-    );
-    edges.position.copy(mesh.position);
-    edges.rotation.copy(mesh.rotation);
-    group.add(edges);
-    if (piece.type === "roof") {
-      var ridge = new THREE.Mesh(
-        new THREE.BoxGeometry(piece.size_ft * 0.55, 1.1, 0.8),
-        glass(color, opacity)
-      );
-      ridge.position.set(piece.x + piece.size_ft / 2, 9.1, piece.y + piece.size_ft / 2);
-      group.add(ridge);
-    }
+    if (piece.type === "floor") buildFloor(group, piece, kind);
+    else if (piece.type === "roof") buildRoof(group, piece, kind);
+    else if (piece.type === "door") buildDoor(group, piece, kind);
+    else buildWall(group, piece, kind);
+    placePiece(group, piece);
     return group;
   }
 
-  function lockedColor(type) {
-    if (type === "floor") return 0x5eead4;
-    if (type === "door") return 0xff8a1e;
-    if (type === "roof") return 0xc4b5fd;
-    return 0xf0c36a;
-  }
-
-  function geometryFor(piece) {
-    if (piece.type === "floor") return new THREE.BoxGeometry(piece.size_ft, 0.22, piece.size_ft);
-    if (piece.type === "roof") return new THREE.BoxGeometry(piece.size_ft + 1.2, 0.34, piece.size_ft + 1.2);
-    if (piece.type === "door") return new THREE.BoxGeometry(piece.size_ft, 6.6, 0.7);
-    return new THREE.BoxGeometry(piece.size_ft, 8, 0.55);
-  }
-
-  function placeMesh(mesh, piece) {
+  function placePiece(group, piece) {
     var rad = (piece.rotation || 0) * Math.PI / 180;
     if (piece.type === "floor") {
-      mesh.position.set(piece.x + piece.size_ft / 2, 0.12, piece.y + piece.size_ft / 2);
+      group.position.set(piece.x + piece.size_ft / 2, 0, piece.y + piece.size_ft / 2);
       return;
     }
     if (piece.type === "roof") {
-      mesh.position.set(piece.x + piece.size_ft / 2, 8.15, piece.y + piece.size_ft / 2);
+      group.position.set(piece.x + piece.size_ft / 2, 8.2, piece.y + piece.size_ft / 2);
       return;
     }
     var x2 = piece.x + Math.cos(rad) * piece.size_ft;
     var y2 = piece.y + Math.sin(rad) * piece.size_ft;
     var height = piece.type === "door" ? 3.3 : 4;
-    mesh.position.set((piece.x + x2) / 2, height, (piece.y + y2) / 2);
-    mesh.rotation.y = -rad;
+    group.position.set((piece.x + x2) / 2, height, (piece.y + y2) / 2);
+    group.rotation.y = -rad;
   }
 
   function clearGroup(group) {
     if (!group) return;
     while (group.children.length) {
-      group.remove(group.children[0]);
+      var child = group.children[0];
+      group.remove(child);
+      child.traverse(function (node) {
+        if (node.geometry && node.geometry.dispose) node.geometry.dispose();
+        if (node.material && node.material.dispose) node.material.dispose();
+      });
     }
   }
 
@@ -694,6 +831,153 @@
       ghostGroup.add(pieceGroup(state.offer, "ghost"));
       if (draft) activeGroup.add(pieceGroup(shownPiece(), "active"));
     }
+    syncGuide();
+  }
+
+  function footprint(piece) {
+    var rad = (piece.rotation || 0) * Math.PI / 180;
+    var span = piece.size_ft;
+    if (piece.type === "wall" || piece.type === "door") {
+      var ox = Math.sin(rad) * 0.9;
+      var oz = -Math.cos(rad) * 0.9;
+      return [
+        [piece.x + ox, piece.y + oz],
+        [piece.x + Math.cos(rad) * span + ox, piece.y + Math.sin(rad) * span + oz]
+      ];
+    }
+    var pad = 0.7;
+    return [
+      [piece.x - pad, piece.y - pad],
+      [piece.x + span + pad, piece.y - pad],
+      [piece.x + span + pad, piece.y + span + pad],
+      [piece.x - pad, piece.y + span + pad],
+      [piece.x - pad, piece.y - pad]
+    ];
+  }
+
+  function ignorePointer(object) {
+    object.traverse(function (node) {
+      node.raycast = function () {};
+    });
+  }
+
+  function makeSpark() {
+    var spark = new THREE.Group();
+    spark.name = "snap-spark";
+    var core = new THREE.MeshBasicMaterial({ color: 0xfff6d4 });
+    var armA = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.07, 0.07), core);
+    var armB = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.35), core);
+    var armC = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.05, 0.07), core);
+    spark.add(armA, armB, armC);
+    var halo = new THREE.Mesh(
+      new THREE.CircleGeometry(0.72, 18),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe7a8,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = 0.03;
+    spark.add(halo);
+    var flare = new THREE.PointLight(0xfff1c4, 0.55, 7, 2);
+    flare.position.y = 0.4;
+    spark.add(flare);
+    ignorePointer(spark);
+    return spark;
+  }
+
+  function makeOwlBeacon() {
+    var owl = new THREE.Group();
+    owl.name = "owl-beacon";
+    var gold = new THREE.MeshStandardMaterial({
+      color: 0xf2c56a,
+      emissive: 0xc4892c,
+      emissiveIntensity: 0.55,
+      roughness: 0.38,
+      metalness: 0.12,
+      flatShading: true
+    });
+    var body = new THREE.Mesh(new THREE.OctahedronGeometry(0.52, 0), gold);
+    body.scale.set(0.82, 1.12, 0.68);
+    body.position.y = 0.1;
+    var head = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), gold);
+    head.position.y = 0.78;
+    var earL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 4), gold);
+    earL.position.set(-0.16, 1.12, 0);
+    var earR = earL.clone();
+    earR.position.x = 0.16;
+    var eyeMat = new THREE.MeshBasicMaterial({ color: 0xfff8e8 });
+    var eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 5), eyeMat);
+    eyeL.position.set(-0.11, 0.8, 0.26);
+    var eyeR = eyeL.clone();
+    eyeR.position.x = 0.11;
+    owl.add(body, head, earL, earR, eyeL, eyeR);
+    var halo = new THREE.PointLight(0xffd27a, 0.4, 8, 2);
+    halo.position.y = -0.15;
+    owl.add(halo);
+    ignorePointer(owl);
+    return owl;
+  }
+
+  function syncGuide() {
+    if (!guideGroup) return;
+    clearGroup(guideGroup);
+    if (!state || !state.offer || mode === "inside") return;
+    var path = footprint(state.offer);
+    var vectors = [];
+    var i;
+    for (i = 0; i < path.length; i += 1) {
+      vectors.push(new THREE.Vector3(path[i][0], 0.16, path[i][1]));
+    }
+    var geo = new THREE.BufferGeometry().setFromPoints(vectors);
+    var dashed = new THREE.Line(geo, new THREE.LineDashedMaterial({
+      color: 0x9af6ff,
+      dashSize: 0.85,
+      gapSize: 0.42,
+      transparent: true,
+      opacity: 1
+    }));
+    dashed.computeLineDistances();
+    guideGroup.add(dashed);
+    var step = 1.35;
+    var cursor = 0;
+    var travel = 0;
+    for (i = 1; i < path.length; i += 1) {
+      var ax = path[i - 1][0];
+      var az = path[i - 1][1];
+      var bx = path[i][0];
+      var bz = path[i][1];
+      var seg = Math.hypot(bx - ax, bz - az) || 1;
+      while (cursor < travel + seg) {
+        var t = (cursor - travel) / seg;
+        var dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09, 8, 6),
+          new THREE.MeshBasicMaterial({ color: 0xd8fbff })
+        );
+        dot.position.set(ax + (bx - ax) * t, 0.28, az + (bz - az) * t);
+        guideGroup.add(dot);
+        cursor += step;
+      }
+      travel += seg;
+    }
+    var end = path[path.length - 1];
+    if (path.length > 2 && path[0][0] === end[0] && path[0][1] === end[1]) end = path[path.length - 2];
+    var spark = makeSpark();
+    spark.position.set(end[0], 0.22, end[1]);
+    guideGroup.add(spark);
+    var a = path[0];
+    var b = path[1];
+    var owl = makeOwlBeacon();
+    owl.position.set((a[0] + b[0]) / 2, 11.2, (a[1] + b[1]) / 2);
+    owl.userData.baseY = 11.2;
+    owl.scale.setScalar(1.45);
+    owl.lookAt(end[0], 11.2, end[1]);
+    guideGroup.add(owl);
+    ignorePointer(guideGroup);
   }
 
   function shownPiece() {
@@ -753,27 +1037,41 @@
   function frameCamera(now) {
     if (!camera) return;
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (mode === "inside") {
-      var sway = reduced ? 0 : Math.sin(now / 1800) * 0.35;
-      camera.position.set(10, 4.4, 11);
-      camera.lookAt(10, 4.2, 0.2 + sway);
-      return;
+    var sway = 0;
+    if (!reduced) {
+      sway = mode === "inside" ? Math.sin(now / 9000) * 0.42 : Math.sin(now / 12000) * 0.06;
     }
-    var angle = reduced ? 0.8 : now / 4200;
-    var radius = 46;
-    camera.position.set(10 + Math.cos(angle) * radius, 26, 10 + Math.sin(angle) * radius);
-    camera.lookAt(10, 3, 10);
+    var angle = Math.PI * 0.72 + sway;
+    var horiz = 32;
+    var lookY = 3.4;
+    var lift = horiz * Math.tan(32 * Math.PI / 180);
+    camera.position.set(10 + Math.sin(angle) * horiz, lookY + lift, 10 + Math.cos(angle) * horiz);
+    camera.lookAt(10, lookY, 7);
   }
 
   function tick(now) {
     frameCamera(now);
-    if (ghostGroup && mode !== "inside") {
-      var pulse = 0.42 + Math.sin(now / 280) * 0.14;
+    var closed = mode === "inside";
+    if (interiorLight) interiorLight.intensity = closed ? 3.4 : 1.7;
+    if (interiorCool) interiorCool.intensity = closed ? 1.1 : 0.45;
+    if (ghostGroup && !closed) {
+      var pulse = 0.72 + Math.sin(now / 280) * 0.28;
       ghostGroup.traverse(function (child) {
-        if (child.isMesh && child.material && child.material.transparent) {
-          child.material.opacity = pulse;
+        if (child.isMesh && child.material && child.material.emissive) {
+          var base = child.userData.baseGlow == null ? 0.5 : child.userData.baseGlow;
+          child.material.emissiveIntensity = base * pulse;
         }
       });
+    }
+    if (guideGroup) {
+      var spark = guideGroup.getObjectByName("snap-spark");
+      if (spark) {
+        var flare = 1 + Math.sin(now / 160) * 0.18;
+        spark.scale.set(flare, flare, flare);
+        spark.rotation.y = now / 900;
+      }
+      var owl = guideGroup.getObjectByName("owl-beacon");
+      if (owl) owl.position.y = (owl.userData.baseY || 9.4) + Math.sin(now / 680) * 0.28;
     }
     if (renderer && scene && camera) renderer.render(scene, camera);
     requestAnimationFrame(tick);
