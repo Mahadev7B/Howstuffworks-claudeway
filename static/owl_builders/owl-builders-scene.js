@@ -59,7 +59,7 @@
   }
 
   function paintBrick(ctx, w, h) {
-    ctx.fillStyle = "#6e332c";
+    ctx.fillStyle = "#c9aa96";
     ctx.fillRect(0, 0, w, h);
     var bw = Math.max(8, w / 4);
     var bh = Math.max(6, h / 9);
@@ -68,8 +68,10 @@
     for (row = 0; row < h / bh + 1; row += 1) {
       var offset = (row % 2) ? bw / 2 : 0;
       for (col = -1; col < w / bw + 2; col += 1) {
-        var shade = 90 + Math.floor(rnd() * 50);
-        ctx.fillStyle = "rgb(" + (shade + 70) + "," + Math.floor(shade * 0.42) + "," + Math.floor(shade * 0.34) + ")";
+        var r = 176 + Math.floor(rnd() * 42);
+        var g = 92 + Math.floor(rnd() * 28);
+        var b = 68 + Math.floor(rnd() * 16);
+        ctx.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
         ctx.fillRect(col * bw + offset + gap, row * bh + gap, bw - gap * 2, bh - gap * 2);
       }
     }
@@ -90,7 +92,7 @@
 
   function paintStone(ctx, w, h) {
     var rnd = seedRand(23);
-    ctx.fillStyle = "#8d867c";
+    ctx.fillStyle = "#d9d2c6";
     ctx.fillRect(0, 0, w, h);
     var y = 2;
     var row = 0;
@@ -99,8 +101,8 @@
       var x = (row % 2) ? -8 : 2;
       while (x < w) {
         var bw = 16 + Math.floor(rnd() * 36);
-        var g = 118 + Math.floor(rnd() * 55);
-        ctx.fillStyle = "rgb(" + (g - 8) + "," + (g - 6) + "," + (g - 14) + ")";
+        var tone = 176 + Math.floor(rnd() * 42);
+        ctx.fillStyle = "rgb(" + tone + "," + (tone - 6) + "," + (tone - 16) + ")";
         ctx.fillRect(x, y, bw - 2, bh - 2);
         ctx.strokeStyle = "rgba(70, 64, 58, 0.45)";
         ctx.strokeRect(x + 0.5, y + 0.5, bw - 3, bh - 3);
@@ -371,26 +373,26 @@
         addBox(g, L, baseH, T + 0.1, 0, baseH / 2, 0, panelMaterial(style, "base"), "base");
       }
       var top = H - baseH;
-      var bays = Math.max(1, Math.round(L / 3.5));
+      var bays = Math.max(1, Math.round(L / 3.2));
       var bayW = L / bays;
+      var frame = lambert(0x1a1c1f, 0x000000, 0);
       var i;
       for (i = 0; i < bays; i += 1) {
         var cx = -L / 2 + bayW * (i + 0.5);
-        if (o.door && Math.abs(cx) < doorW / 2 + bayW * 0.2) continue;
-        var slot = (i % 4 === 0) ? "pier" : "wall";
-        if (i % 2 === 1) {
-          var winH = top * 0.78;
-          var winW = bayW * 0.72;
-          addBox(g, bayW, top, T, cx, baseH + top / 2, 0, panelMaterial(style, slot), slot);
-          var win = addBox(
-            g, winW, winH, T + 0.05, cx, baseH + top * 0.56, 0.02,
-            frost(0xfff1dd, 0xfffaf4, 0.18)
-          );
-          addEdges(g, win, 0x141414, 0.9);
-          addBox(g, winW + 0.12, 0.08, T + 0.12, cx, baseH + top * 0.56 + winH / 2, 0, panelMaterial(style, "trim"), "trim");
-          addBox(g, winW + 0.12, 0.08, T + 0.12, cx, baseH + top * 0.56 - winH / 2, 0, panelMaterial(style, "trim"), "trim");
+        if (o.door && Math.abs(cx) < doorW / 2 + bayW * 0.15) continue;
+        var pier = i % 3 === 0;
+        if (pier) {
+          addBox(g, bayW * 0.72, top, T + 0.06, cx, baseH + top / 2, 0, panelMaterial(style, "pier"), "pier");
         } else {
-          addBox(g, bayW - 0.08, top, T + 0.04, cx, baseH + top / 2, 0, panelMaterial(style, slot), slot);
+          var winH = top * 0.92;
+          var winW = bayW * 0.86;
+          var wy = baseH + top * 0.5;
+          addBox(g, 0.08, winH, T + 0.14, cx - winW / 2, wy, 0.02, frame, "trim");
+          addBox(g, 0.08, winH, T + 0.14, cx + winW / 2, wy, 0.02, frame, "trim");
+          addBox(g, winW, 0.08, T + 0.14, cx, wy + winH / 2, 0.02, frame, "trim");
+          addBox(g, winW, 0.08, T + 0.14, cx, wy - winH / 2, 0.02, frame, "trim");
+          var win = addBox(g, winW - 0.12, winH - 0.12, 0.05, cx, wy, 0.04, frost(0xd7f4ff, 0xf7fdff, 0.26));
+          addEdges(g, win, 0xb7f6ff, 0.85);
         }
       }
       if (o.door) doorUnit(g, doorW, doorH, T, true);
@@ -448,6 +450,14 @@
     addBox(g, rw, 0.16, 0.16, 0, y - 0.02, -rd / 2, panelMaterial(style, "trim"), "trim");
     addBox(g, 0.16, 0.16, rd, rw / 2, y - 0.02, 0, panelMaterial(style, "trim"), "trim");
     addBox(g, 0.16, 0.16, rd, -rw / 2, y - 0.02, 0, panelMaterial(style, "trim"), "trim");
+    var lamp;
+    for (lamp = -2; lamp <= 2; lamp += 1) {
+      var lx = rw * 0.16 * lamp;
+      addBox(g, 0.18, 0.04, 0.18, lx, y - 0.34, -rd * 0.36, basic(0xffe4b8, 1));
+      var down = new THREE.PointLight(0xffc48a, 0.42, 5, 2);
+      down.position.set(lx, y - 0.5, -rd * 0.36);
+      g.add(down);
+    }
     parent.add(g);
   }
 
@@ -460,11 +470,11 @@
     var railH = 1.15;
     var railMat = frost(0xe7f7ff, 0xffffff, clad ? 0.2 : 0.32);
     var front = addBox(g, w, railH, 0.06, 0, y + 0.2 + railH / 2, -d / 2, railMat);
-    addEdges(g, front, clad ? 0x22262a : 0xf7fdff, 0.85);
+    addEdges(g, front, clad ? 0xd7fbff : 0xf7fdff, 0.9);
     var sideL = addBox(g, 0.06, railH, d, -w / 2, y + 0.2 + railH / 2, 0, railMat);
     var sideR = addBox(g, 0.06, railH, d, w / 2, y + 0.2 + railH / 2, 0, railMat);
-    addEdges(g, sideL, clad ? 0x22262a : 0xf7fdff, 0.75);
-    addEdges(g, sideR, clad ? 0x22262a : 0xf7fdff, 0.75);
+    addEdges(g, sideL, clad ? 0xd7fbff : 0xf7fdff, 0.8);
+    addEdges(g, sideR, clad ? 0xd7fbff : 0xf7fdff, 0.8);
     var cap = clad ? panelMaterial("mixed", "trim") : basic(0xf7fdff, 1);
     addBox(g, w, 0.06, 0.08, 0, y + 0.2 + railH, -d / 2, cap, clad ? "trim" : null);
     parent.add(g);
@@ -511,13 +521,23 @@
     }
   }
 
+  function interiorMat(color) {
+    var key = "int-" + color;
+    if (cache[key]) return cache[key];
+    var mat = new THREE.MeshBasicMaterial({ color: color });
+    mat.toneMapped = false;
+    mat.userData.keep = true;
+    cache[key] = mat;
+    return mat;
+  }
+
   function sofa(parent, x, y, z, rot, color) {
     var g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = rot || 0;
-    var mat = lambert(color, color, 0.45);
-    addBox(g, 3.3, 0.55, 1.15, 0, 0.45, 0, mat);
-    addBox(g, 3.3, 0.85, 0.32, 0, 0.95, 0.42, mat);
+    var mat = interiorMat(color);
+    addBox(g, 4.2, 0.7, 1.45, 0, 0.5, 0, mat);
+    addBox(g, 4.2, 1.05, 0.38, 0, 1.05, 0.52, mat);
     addBox(g, 0.28, 0.7, 1.15, -1.55, 0.7, 0, mat);
     addBox(g, 0.28, 0.7, 1.15, 1.55, 0.7, 0, mat);
     parent.add(g);
@@ -529,9 +549,9 @@
   }
 
   function bed(parent, x, y, z) {
-    addBox(parent, 2.6, 0.4, 1.7, x, y + 0.45, z, lambert(0xf2efe8, 0xc4a574, 0.35));
-    addBox(parent, 2.5, 0.28, 0.4, x, y + 0.78, z + 0.6, lambert(0xffffff, 0xffe2c0, 0.4));
-    addBox(parent, 2.7, 0.7, 0.16, x, y + 0.85, z - 0.8, mapped("wood"), "soffit");
+    addBox(parent, 2.8, 0.45, 1.9, x, y + 0.48, z, interiorMat(0xf4efe6));
+    addBox(parent, 2.6, 0.32, 0.46, x, y + 0.82, z + 0.65, interiorMat(0xfff6e8));
+    addBox(parent, 2.9, 0.75, 0.18, x, y + 0.9, z - 0.85, interiorMat(0xc4a574));
   }
 
   function stairRun(parent, x, z, stepsN, rise, run, clad) {
@@ -548,72 +568,77 @@
     parent.add(light);
   }
 
+  function owlEye(parent, x, y, z) {
+    var eye = new THREE.Group();
+    eye.position.set(x, y, z);
+    var iris = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 14), basic(0xffd970, 1));
+    eye.add(iris);
+    var ring = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.2, 28), basic(0xfff1b0, 1));
+    ring.position.z = 0.04;
+    eye.add(ring);
+    var pupil = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), basic(0x120c08, 1));
+    pupil.position.z = 0.11;
+    eye.add(pupil);
+    var catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), basic(0xffffff, 1));
+    catchlight.position.set(-0.04, 0.045, 0.14);
+    eye.add(catchlight);
+    parent.add(eye);
+  }
+
   function makeOwl(scale) {
     var owl = new THREE.Group();
     owl.name = "glass-owl";
-    var bodyMat = frost(0xe8942a, 0xfff3c4, 0.82);
-    var bodyGeo = new THREE.IcosahedronGeometry(0.62, 0);
-    var body = new THREE.Mesh(bodyGeo, bodyMat);
-    body.scale.set(0.92, 1.22, 0.74);
+    var bodyMat = frost(0xe8942a, 0xffd970, 0.84);
+    var edge = 0xffd970;
+    var body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.58, 0), bodyMat);
+    body.scale.set(1.05, 1.12, 0.86);
     body.position.y = 0.78;
     owl.add(body);
-    addEdges(owl, body, 0xffe7a3, 1);
-    var headGeo = new THREE.IcosahedronGeometry(0.4, 0);
-    var head = new THREE.Mesh(headGeo, bodyMat);
-    head.position.y = 1.72;
+    addEdges(owl, body, edge, 1);
+    var chest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 0), bodyMat);
+    chest.scale.set(0.85, 1.05, 0.55);
+    chest.position.set(0, 0.82, 0.28);
+    owl.add(chest);
+    addEdges(owl, chest, edge, 0.9);
+    var head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), bodyMat);
+    head.scale.set(1.12, 0.92, 0.9);
+    head.position.set(0, 1.72, 0.02);
     owl.add(head);
-    addEdges(owl, head, 0xfff1c2, 1);
-    var earMat = bodyMat;
-    var earL = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 4), earMat);
-    earL.position.set(-0.2, 2.18, 0);
+    addEdges(owl, head, edge, 1);
+    var earL = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.12, 5), bodyMat);
+    earL.position.set(-0.24, 2.05, 0.06);
+    earL.rotation.z = 0.15;
     var earR = earL.clone();
-    earR.position.x = 0.2;
+    earR.position.x = 0.24;
+    earR.rotation.z = -0.15;
     owl.add(earL, earR);
-    addEdges(owl, earL, 0xfff1c2, 0.9);
-    addEdges(owl, earR, 0xfff1c2, 0.9);
-    var wingGeo = new THREE.IcosahedronGeometry(0.4, 0);
-    var wingL = new THREE.Mesh(wingGeo, bodyMat);
-    wingL.scale.set(0.32, 0.95, 0.55);
-    wingL.position.set(-0.62, 0.85, 0);
-    wingL.rotation.z = 0.35;
+    addEdges(owl, earL, edge, 0.95);
+    addEdges(owl, earR, edge, 0.95);
+    var wingL = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), bodyMat);
+    wingL.scale.set(0.62, 0.34, 0.14);
+    wingL.position.set(-0.72, 0.78, -0.12);
+    wingL.rotation.z = 0.55;
     var wingR = wingL.clone();
-    wingR.position.x = 0.62;
-    wingR.rotation.z = -0.35;
+    wingR.position.x = 0.72;
+    wingR.rotation.z = -0.55;
     owl.add(wingL, wingR);
-    var beak = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.24, 4), basic(0xffd37a, 1));
+    addEdges(owl, wingL, edge, 1);
+    addEdges(owl, wingR, edge, 1);
+    var beak = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 3), basic(0xffb43a, 1));
     beak.rotation.x = Math.PI / 2;
-    beak.position.set(0, 1.58, 0.36);
+    beak.position.set(0, 1.48, 0.5);
     owl.add(beak);
-    var eyeMat = basic(0xffe7a0, 1);
-    var eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), eyeMat);
-    eyeL.position.set(-0.16, 1.74, 0.3);
-    var eyeR = eyeL.clone();
-    eyeR.position.x = 0.16;
-    owl.add(eyeL, eyeR);
-    var shine = basic(0xfffcef, 1);
-    var sL = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), shine);
-    sL.position.set(-0.12, 1.78, 0.4);
-    var sR = sL.clone();
-    sR.position.x = 0.18;
-    owl.add(sL, sR);
-    var pupil = basic(0xc9862a, 1);
-    var pL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), pupil);
-    pL.position.set(-0.16, 1.73, 0.42);
-    var pR = pL.clone();
-    pR.position.x = 0.16;
-    owl.add(pL, pR);
-    var halo = new THREE.Mesh(
-      new THREE.SphereGeometry(0.62, 12, 10),
-      basic(0xffb347, 0.1)
-    );
-    halo.position.y = 1.15;
-    halo.scale.set(1, 1.25, 0.8);
+    owlEye(owl, -0.28, 1.74, 0.46);
+    owlEye(owl, 0.28, 1.74, 0.46);
+    var halo = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 10), basic(0xffb347, 0.08));
+    halo.position.set(0, 1.15, -0.05);
+    halo.scale.set(1.15, 1.2, 0.85);
     owl.add(halo);
-    var light = new THREE.PointLight(0xffc14d, 1.35, 16, 2);
-    light.position.set(0, 1.2, 0.4);
+    var light = new THREE.PointLight(0xffd970, 1.5, 16, 2);
+    light.position.set(0, 1.35, 0.55);
     owl.add(light);
     owl.scale.setScalar(scale || 1);
-    owl.rotation.y = Math.PI;
+    owl.rotation.y = Math.PI + 0.42;
     return owl;
   }
 
@@ -664,7 +689,7 @@
     }
     if (showRoof) {
       roof(root, W, D, H + 0.85, 1.55, false);
-      perch(root, 0.2, H + 1.05, -D / 2 + 0.2, 1.85);
+      perch(root, -1.2, H + 1.15, -D / 2 - 0.35, 2.35);
       addBox(root, W - 1.4, 2.2, D - 1.4, 0, 2.4, 0, basic(0x7ad8ff, 0.08));
     }
     return root;
@@ -693,14 +718,21 @@
     steps(root, 0, -D / 2 - 1.15, 3, 6.6, clad);
     var floorMat = clad ? mapped("wood") : frost(0x9ad7ff, 0xf4fbff, 0.3);
     addBox(root, W - 0.8, 0.14, D - 0.8, 0, 0.7, 0, floorMat, clad ? "soffit" : null);
-    sofa(root, -4.2, 0.7, -1.2, 0.4, clad ? 0xc4b29a : 0xd5ecf6);
-    island(root, 4.6, 0.7, 1.6);
-    addBox(root, 2.2, 0.12, 1.2, 0.4, 1.15, 2.2, clad ? lambert(0xe7d7c4, 0xb08960, 0.3) : frost(0xdff6ff, 0xffffff, 0.4));
-    stairRun(root, -6.4, -2.2, 8, 0.72, 0.72, clad);
+    if (clad) {
+      addBox(root, W - 1.4, H - 0.8, 0.1, 0, 0.9 + H * 0.42, D / 2 - 0.45, lambert(0xf6ead8, 0xffc48a, 0.45));
+      addBox(root, 0.1, H - 0.9, D - 1.6, -W / 2 + 0.5, 0.9 + H * 0.4, 0, lambert(0xf3e2cc, 0xffb36b, 0.28));
+    }
+    sofa(root, -3.6, 0.7, -3.4, 0.15, clad ? 0xd7c4a4 : 0xd5ecf6);
+    addBox(root, 1.6, 0.12, 0.9, -3.5, 1.05, -4.6, clad ? lambert(0xe7d3b4, 0xc49a62, 0.4) : frost(0xdff6ff, 0xffffff, 0.4));
+    island(root, 4.8, 0.7, 1.4);
+    addBox(root, 2.4, 0.12, 1.3, 1.2, 1.15, 0.2, clad ? lambert(0xe7d7c4, 0xb08960, 0.35) : frost(0xdff6ff, 0xffffff, 0.4));
+    stairRun(root, -6.2, -3.6, 8, 0.72, 0.72, clad);
     addBox(root, 0.08, H - 1.2, D - 3, -1.2, 0.7 + (H - 1.2) / 2, 0.4, frost(0xd7f4ff, 0xffffff, clad ? 0.12 : 0.22));
     if (clad) {
-      roomLight(root, -3.5, 3.2, -1, 0xffb36b, 1.6, 16);
-      roomLight(root, 4.2, 3.1, 1.4, 0xffc48a, 1.15, 14);
+      roomLight(root, -3.5, 3.4, -2.4, 0xffb36b, 2.2, 18);
+      roomLight(root, 3.2, 3.2, 0.4, 0xffc48a, 1.5, 16);
+      addBox(root, 0.22, 0.06, 0.22, -3.4, H - 0.15, -2.6, basic(0xffe4b8, 1));
+      addBox(root, 0.22, 0.06, 0.22, 2.4, H - 0.15, 0.2, basic(0xffe4b8, 1));
     } else {
       addBox(root, W - 2, 1.4, D - 2, 0, 2.2, 0, basic(0x8adfff, 0.07));
     }
@@ -719,10 +751,17 @@
       wall(root, { x: 0, z: D / 2, length: W, height: H, base: slabY + 0.2, rot: Math.PI, clad: clad, style: style });
       wall(root, { x: -W / 2, z: 0, length: D, height: H, base: slabY + 0.2, rot: -Math.PI / 2, clad: clad, style: style });
       roof(root, W, D, slabY + H + 0.45, 1.9, clad, style);
-      bed(root, 3.2, slabY + 0.2, 1.1);
-      bed(root, -3.4, slabY + 0.2, -0.4);
-      if (clad) roomLight(root, 0, slabY + 3.2, 0, 0xffc48a, 1.3, 16);
-      perch(root, -1.8, slabY + H + 0.7, -D / 2 - 0.15, clad ? 1.4 : 1.3);
+      bed(root, 3.6, slabY + 0.2, -1.4);
+      bed(root, -3.2, slabY + 0.2, 0.6);
+      if (clad) {
+        addBox(root, W - 1.6, H - 0.7, 0.1, 0, slabY + 0.5 + H * 0.4, D / 2 - 0.45, lambert(0xf6ead8, 0xffc48a, 0.4));
+        addBox(root, 1.5, 1.6, 0.28, -5.4, slabY + 1.5, 2.2, lambert(0xc4a574, 0xffb36b, 0.35));
+        addBox(root, 1.35, 0.08, 0.22, -5.35, slabY + 1.9, 2.34, lambert(0xf4efe6, 0xffe1b8, 0.5));
+        addBox(root, 1.35, 0.08, 0.22, -5.35, slabY + 1.35, 2.34, lambert(0xf4efe6, 0xffe1b8, 0.5));
+        roomLight(root, 0.4, slabY + 3.4, -1, 0xffc48a, 1.6, 16);
+        addBox(root, 0.2, 0.05, 0.2, 1.2, slabY + H - 0.2, -1.2, basic(0xffe4b8, 1));
+      }
+      perch(root, -2.4, slabY + H + 0.85, -D / 2 - 0.55, clad ? 2.05 : 1.85);
       if (clad) {
         addBox(root, W - 2.4, H * 0.42, D - 2.4, 0, 1.5, 0, basic(0xffb066, 0.22));
         addBox(root, W - 2.6, H * 0.36, D - 2.6, 0, slabY + 1.7, 0, basic(0xffc48a, 0.2));
@@ -763,10 +802,14 @@
     wingBox(root, main);
     steps(root, main.x, main.z - main.d / 2 - 0.7, 4, 8.5, true);
     addBox(root, main.w - 1, 0.12, main.d - 1, main.x, 0.78, main.z, mapped("wood"), "soffit");
-    sofa(root, main.x - 5, 0.75, main.z - 1.5, 0.2, 0xcbb59a);
-    addBox(root, 3.2, 0.12, 1.5, main.x - 0.2, 1.2, main.z + 1.5, lambert(0xe8d3b4, 0xb08960, 0.35));
-    island(root, main.x + 6.2, 0.75, main.z + 2.4);
-    stairRun(root, main.x - 7.2, main.z - 3.2, 9, 0.7, 0.68, true);
+    addBox(root, main.w - 1.8, main.h - 1.1, 0.12, main.x, 1.3 + main.h * 0.35, main.z + main.d / 2 - 0.55, lambert(0xf6ead8, 0xffc48a, 0.5));
+    sofa(root, main.x - 4.2, 0.75, main.z - 4.2, 0.1, 0xd8c4a2);
+    addBox(root, 1.7, 0.12, 0.95, main.x - 4.1, 1.12, main.z - 5.5, lambert(0xe8d3b4, 0xc49a62, 0.45));
+    addBox(root, 2.6, 0.12, 1.35, main.x + 0.4, 1.18, main.z - 1.2, lambert(0xe7d7c4, 0xb08960, 0.4));
+    island(root, main.x + 6.2, 0.75, main.z + 2.2);
+    stairRun(root, main.x - 7.4, main.z - 4.4, 9, 0.7, 0.68, true);
+    addBox(root, 0.22, 0.05, 0.22, main.x - 3.5, main.h - 0.15, main.z - 3.2, basic(0xffe4b8, 1));
+    addBox(root, 0.22, 0.05, 0.22, main.x + 1.5, main.h - 0.15, main.z - 0.4, basic(0xffe4b8, 1));
     roomLight(root, main.x - 4, 3.3, main.z - 1, 0xffb15f, 2.1, 18);
     roomLight(root, main.x + 2, 3.2, main.z + 1.2, 0xffc48a, 1.5, 16);
     roomLight(root, main.x + 6, 3.0, main.z + 2, 0xffd2a0, 1.1, 12);
@@ -775,8 +818,12 @@
     addBox(root, main.w - 0.6, 0.12, main.d - 0.6, main.x, deckY + 0.15, main.z, mapped("wood"), "soffit");
     wingBox(root, { x: main.x, z: main.z, w: main.w, d: main.d, h: 6.2, base: deckY + 0.25, style: style });
     roof(root, main.w, main.d, deckY + 6.7, 2.05, true, style, main.x, main.z);
-    bed(root, main.x + 4.5, deckY + 0.2, main.z + 1);
-    bed(root, main.x - 4.2, deckY + 0.2, main.z - 1.2);
+    bed(root, main.x + 4.2, deckY + 0.2, main.z - 2.2);
+    bed(root, main.x - 3.6, deckY + 0.2, main.z - 1.4);
+    addBox(root, 1.6, 1.8, 0.28, main.x - 7.2, deckY + 1.6, main.z + 2.4, lambert(0xc4a574, 0xffb36b, 0.35));
+    addBox(root, 1.4, 0.08, 0.22, main.x - 7.15, deckY + 2.05, main.z + 2.55, lambert(0xf4efe6, 0xffe1b8, 0.55));
+    addBox(root, 1.4, 0.08, 0.22, main.x - 7.15, deckY + 1.4, main.z + 2.55, lambert(0xf4efe6, 0xffe1b8, 0.55));
+    addBox(root, 0.2, 0.05, 0.2, main.x, deckY + 5.6, main.z - 2, basic(0xffe4b8, 1));
     roomLight(root, main.x, deckY + 3.4, main.z, 0xffc48a, 1.45, 18);
     var tower = { x: 12.4, z: 3.6, w: 9.2, d: 9.2 };
     wingBox(root, { x: tower.x, z: tower.z, w: tower.w, d: tower.d, h: 6.4, base: 0.55, style: "stone" });
@@ -805,9 +852,14 @@
     var pool = addBox(root, 18.5, 0.45, 7.2, -1.5, 0.32, -16.4, waterMaterial());
     pool.name = "reflection-pool";
     addBox(root, 19.4, 0.22, 8.1, -1.5, 0.12, -16.4, lambert(0xd5cfc3, 0x000000, 0));
-    addBox(root, 17.2, 0.08, 6.2, -1.5, 0.5, -16.4, basic(0x9af6ff, 0.45));
+    addBox(root, 17.2, 0.08, 6.2, -1.5, 0.52, -16.4, basic(0x9af6ff, 0.4));
+    var strip;
+    for (strip = 0; strip < 4; strip += 1) {
+      addBox(root, 15.5, 0.05, 0.14, -1.5, 0.2, -18.6 + strip * 1.5, basic(0x7af6ff, 0.95));
+    }
     addBox(root, 3.6, 0.36, 3.6, 9.2, 0.3, -16.4, waterMaterial());
-    roomLight(root, -1.5, 0.8, -16.4, 0x7af0ff, 2.4, 22);
+    roomLight(root, -1.5, 0.45, -16.4, 0x7af6ff, 2.8, 24);
+    roomLight(root, 2.5, 0.4, -17.2, 0xb7fbff, 1.4, 12);
     tree(root, -16, -6, 5.4, true);
     tree(root, -14.5, 6.5, 4.2, true);
     tree(root, 18.5, -2, 4.8, true);
@@ -825,7 +877,7 @@
       root.add(lamp);
       addBox(root, 0.18, 0.18, 0.18, lx, 0.85, -11.2, basic(0xffe1b0, 1));
     }
-    perch(root, main.x - 1.6, deckY + 7.15, main.z - main.d / 2 + 0.15, 2.85);
+    perch(root, main.x - 0.4, deckY + 7.25, main.z - main.d / 2 + 0.35, 2.55);
     return root;
   }
 

@@ -1231,7 +1231,7 @@
 
   var PHASE_DIST = {
     plinth: 24, walls: 26, enclosed: 26, door: 27, starter: 28,
-    expand: 32, upstairs: 34, twostory: 40, wrapped: 40, wings: 44, dream: 48
+    expand: 32, upstairs: 34, twostory: 40, wrapped: 40, wings: 42, dream: 44
   };
   var PHASE_LOOK = {
     plinth: 2.4, walls: 2.8, enclosed: 3, door: 3.1, starter: 3.2,
@@ -1252,7 +1252,8 @@
     var elapsed = spinFrom === null ? 0 : now - spinFrom;
     var auto = (!reduced && mode === "inside" && !orbit.drag) ? elapsed * 0.00012 : 0;
     var angle = 0.48 + orbit.yaw + auto;
-    var elev = 24 * Math.PI / 180;
+    var hero = spec.phase === "dream" || spec.phase === "wings";
+    var elev = (hero ? 20 : 24) * Math.PI / 180;
     var lookZ = spec.phase === "dream" ? 7.5 : 10;
     camera.position.set(
       10 - Math.sin(angle) * dist,
