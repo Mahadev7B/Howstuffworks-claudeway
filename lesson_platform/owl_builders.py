@@ -735,6 +735,8 @@ def build_view(
         "resumed": bool(resumed),
         "exterior_style": None,
         "coming_soon_audio_id": coming_soon_id() if complete else None,
+        "level": 1,
+        "next_level": 2 if complete else None,
     }
 
 

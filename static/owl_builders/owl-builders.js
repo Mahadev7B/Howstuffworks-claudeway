@@ -1,4 +1,4 @@
-/* Owl Builders Level 1. The owl picks every piece. The camera stays guided. */
+/* Owl Builders levels 1–4. The owl picks every piece. Free build stays locked. */
 (function () {
   "use strict";
 
@@ -59,6 +59,14 @@
   var freshPanel = document.getElementById("fresh-confirm");
   var freshYes = document.getElementById("fresh-yes");
   var freshNo = document.getElementById("fresh-no");
+  var nextBtn = document.getElementById("next-level");
+  var swatches = document.getElementById("swatches");
+  var levelSwitch = document.getElementById("level-switch");
+  var gameRoot = document.querySelector(".game");
+  var keyLight = null;
+  var warmScene = false;
+  var orbit = { yaw: 0, drag: null };
+  var spinFrom = null;
 
   var STEP_LABEL = {
     intro: "Let's begin",
@@ -69,7 +77,28 @@
     floor: "The floor",
     door: "The door",
     roof: "The roof",
-    celebrate: "Your home"
+    celebrate: "Your home",
+    expand: "Downstairs",
+    stair: "The upstairs",
+    upper: "Glass walls",
+    wrap: "The outside",
+    wings: "New wings",
+    garden: "The garden"
+  };
+
+  var NEXT_LABEL = {
+    1: "Build upstairs",
+    2: "Add real walls",
+    3: "Dream home"
+  };
+
+  var LEVEL_PIECE = {
+    expand: "Downstairs rooms",
+    stair: "Stair and balcony",
+    upper: "Upstairs glass",
+    wrap: "Brick, siding, or stone",
+    wings: "Tower and porch",
+    garden: "Pool and trees"
   };
 
   function readManifest() {
@@ -286,16 +315,36 @@
     csrf = data.csrf_token || csrf;
     mode = data.camera === "inside" ? "inside" : "guided";
     if (data.free_camera === true) mode = "guided";
+    var level = data.level || 1;
+    if (gameRoot) {
+      gameRoot.setAttribute("data-level", String(level));
+      gameRoot.setAttribute("data-style", data.exterior_style || "mixed");
+    }
     homeTitle.textContent = data.home_title || "Your first home";
-    stepLabel.textContent = STEP_LABEL[data.step] || "Your home";
-    pieceLabel.textContent = offerWords(data.offer);
+    var stepName = STEP_LABEL[data.step] || "Your home";
+    stepLabel.textContent = level > 1 ? ("Level " + level + " · " + stepName) : stepName;
+    pieceLabel.textContent = offerWords(data.offer, data);
     if (data.caption) caption.textContent = data.caption;
     var building = data.step && data.step !== "intro" && data.step !== "celebrate";
     beginBtn.hidden = data.step !== "intro";
     placeBtn.hidden = !building;
     ownBtn.hidden = data.build_on_your_own !== true;
     againBtn.hidden = data.step !== "celebrate";
+    againBtn.textContent = level > 1 ? "Play this level again" : "Build with Owl again";
+    if (nextBtn) {
+      nextBtn.hidden = !(data.step === "celebrate" && data.next_level);
+      if (data.next_level) nextBtn.textContent = NEXT_LABEL[level] || "Next level";
+    }
+    markSwatches(data.exterior_style || "mixed");
+    if (swatches) {
+      swatches.hidden = !(level === 3 && (data.step === "wrap" || data.step === "celebrate"));
+    }
+    if (levelSwitch && data.step !== "celebrate") levelSwitch.hidden = true;
     if (data.step !== "celebrate") soon.hidden = true;
+    if (data.step === "celebrate") {
+      orbit.yaw = 0;
+      spinFrom = null;
+    }
     startScreen.hidden = true;
     freshPanel.hidden = true;
     draft = null;
@@ -303,9 +352,12 @@
     syncHouse();
     syncOverlay();
     if (data.preload) preload(data.preload);
+    if (data.step === "celebrate") refreshSwitch();
   }
 
-  function offerWords(offer) {
+  function offerWords(offer, data) {
+    var view = data || state;
+    if (view && view.level > 1) return LEVEL_PIECE[view.step] || "";
     if (!offer) return "";
     if (offer.type === "wall") return offer.size_ft + " ft wall";
     if (offer.type === "floor") return "Floor";
@@ -520,13 +572,18 @@
       return;
     }
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+        preserveDrawingBuffer: true
+      });
     } catch (err) {
       fallback.hidden = false;
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x0a1829);
+    renderer.setClearColor(0x081424);
     if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
     if (THREE.ACESFilmicToneMapping) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -542,12 +599,12 @@
     canvas.setAttribute("aria-label", "A glowing glass home on a dark night grid");
     scene = new THREE.Scene();
     scene.background = navyBackdrop();
-    scene.fog = new THREE.Fog(0x0a1829, 46, 118);
+    scene.fog = new THREE.Fog(0x081424, 78, 168);
     camera = new THREE.PerspectiveCamera(38, 1, 0.1, 300);
     scene.add(new THREE.HemisphereLight(0x9fd0e6, 0x0a1829, 0.5));
-    var key = new THREE.DirectionalLight(0xe9f8ff, 1.25);
-    key.position.set(-18, 30, -16);
-    scene.add(key);
+    keyLight = new THREE.DirectionalLight(0xe9f8ff, 1.25);
+    keyLight.position.set(-18, 30, -16);
+    scene.add(keyLight);
     var rim = new THREE.DirectionalLight(0x8ae0ff, 0.72);
     rim.position.set(22, 12, 18);
     scene.add(rim);
@@ -590,9 +647,9 @@
     board.height = 256;
     var ctx = board.getContext("2d");
     var grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, "#0c1d33");
-    grad.addColorStop(0.55, "#0b1c30");
-    grad.addColorStop(1, "#0a1829");
+    grad.addColorStop(0, "#0e223b");
+    grad.addColorStop(0.55, "#0b1c34");
+    grad.addColorStop(1, "#081424");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 16, 256);
     var tex = new THREE.CanvasTexture(board);
@@ -808,23 +865,108 @@
       var child = group.children[0];
       group.remove(child);
       child.traverse(function (node) {
-        if (node.geometry && node.geometry.dispose) node.geometry.dispose();
-        if (node.material && node.material.dispose) node.material.dispose();
+        if (node.geometry && node.geometry.dispose && !(node.geometry.userData && node.geometry.userData.keep)) {
+          node.geometry.dispose();
+        }
+        var mats = node.material ? [].concat(node.material) : [];
+        mats.forEach(function (mat) {
+          if (mat && mat.dispose && !(mat.userData && mat.userData.keep)) mat.dispose();
+        });
       });
+    }
+  }
+
+  function houseSpec() {
+    var level = (state && state.level) || 1;
+    var step = (state && state.step) || "intro";
+    var pieces = (state && state.pieces) || [];
+    var walls = 0;
+    var hasFloor = false;
+    var hasDoor = false;
+    var hasRoof = false;
+    pieces.forEach(function (piece) {
+      if (!piece) return;
+      if (piece.type === "wall") walls += 1;
+      else if (piece.type === "floor") hasFloor = true;
+      else if (piece.type === "door") hasDoor = true;
+      else if (piece.type === "roof") hasRoof = true;
+    });
+    var phase = "plinth";
+    if (level <= 1) {
+      if (step === "celebrate" || hasRoof) phase = "starter";
+      else if (hasDoor) phase = "door";
+      else if (hasFloor || walls >= 4) phase = "enclosed";
+      else if (walls >= 1) phase = "walls";
+    } else if (level === 2) {
+      if (step === "intro" || step === "expand") phase = "starter";
+      else if (step === "stair") phase = "expand";
+      else if (step === "upper") phase = "upstairs";
+      else phase = "twostory";
+    } else if (level === 3) {
+      phase = step === "intro" ? "twostory" : "wrapped";
+    } else if (step === "intro" || step === "wings") {
+      phase = "wrapped";
+    } else if (step === "garden") {
+      phase = "wings";
+    } else {
+      phase = "dream";
+    }
+    return {
+      phase: phase,
+      style: (state && state.exterior_style) || "mixed",
+      walls: walls,
+      hasFloor: hasFloor,
+      hasDoor: hasDoor,
+      hasRoof: hasRoof
+    };
+  }
+
+  function tuneLights(spec) {
+    warmScene = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
+    if (interiorLight) interiorLight.color.set(warmScene ? 0xffb36b : 0x8ae0ff);
+    if (keyLight) {
+      keyLight.color.set(warmScene ? 0xffe2c4 : 0xe9f8ff);
+      keyLight.intensity = warmScene ? 1.05 : 1.25;
     }
   }
 
   function syncHouse() {
     if (!lockedGroup) return;
     var pieces = (state && state.pieces) || [];
-    var key = JSON.stringify(pieces);
+    var spec = houseSpec();
+    var key = JSON.stringify({
+      level: state && state.level,
+      step: state && state.step,
+      style: spec.style,
+      phase: spec.phase,
+      walls: spec.walls,
+      hasFloor: spec.hasFloor,
+      hasDoor: spec.hasDoor,
+      hasRoof: spec.hasRoof
+    });
+    if (gameRoot) gameRoot.setAttribute("data-phase", spec.phase);
     if (key !== lastPieces) {
       lastPieces = key;
       clearGroup(lockedGroup);
-      pieces.forEach(function (piece) {
-        lockedGroup.add(pieceGroup(piece, "locked"));
-      });
+      var built = false;
+      if (window.OwlArchitect) {
+        try {
+          var house = window.OwlArchitect.createHouse(spec);
+          var shift = spec.phase === "dream" || spec.phase === "wings" ? -1 : 0;
+          house.position.set(10 + shift, 0, 10);
+          lockedGroup.add(house);
+          built = true;
+        } catch (err) {
+          built = false;
+        }
+      }
+      if (!built) {
+        pieces.forEach(function (piece) {
+          lockedGroup.add(pieceGroup(piece, "locked"));
+        });
+      }
     }
+    tuneLights(spec);
     clearGroup(ghostGroup);
     clearGroup(activeGroup);
     if (state && state.offer && mode !== "inside") {
@@ -891,6 +1033,12 @@
   }
 
   function makeOwlBeacon() {
+    if (window.OwlArchitect && window.OwlArchitect.makeOwl) {
+      var crystal = window.OwlArchitect.makeOwl(1.35);
+      crystal.name = "owl-beacon";
+      ignorePointer(crystal);
+      return crystal;
+    }
     var owl = new THREE.Group();
     owl.name = "owl-beacon";
     var gold = new THREE.MeshStandardMaterial({
@@ -923,10 +1071,49 @@
     return owl;
   }
 
+  function drawStageGuide() {
+    var spans = { expand: 11, stair: 12, upper: 12, wrap: 12, wings: 16, garden: 18 };
+    var span = spans[state.step] || 10;
+    var path = [
+      [10 - span, 10 - span * 0.72],
+      [10 + span, 10 - span * 0.72],
+      [10 + span, 10 + span * 0.72],
+      [10 - span, 10 + span * 0.72],
+      [10 - span, 10 - span * 0.72]
+    ];
+    var vectors = [];
+    var i;
+    for (i = 0; i < path.length; i += 1) vectors.push(new THREE.Vector3(path[i][0], 0.16, path[i][1]));
+    var geo = new THREE.BufferGeometry().setFromPoints(vectors);
+    var dashed = new THREE.Line(geo, new THREE.LineDashedMaterial({
+      color: 0x9af6ff,
+      dashSize: 0.85,
+      gapSize: 0.42,
+      transparent: true,
+      opacity: 1
+    }));
+    dashed.computeLineDistances();
+    guideGroup.add(dashed);
+    var spark = makeSpark();
+    spark.position.set(path[1][0], 0.22, path[1][1]);
+    guideGroup.add(spark);
+    if (!lockedGroup || !lockedGroup.getObjectByName("glass-owl")) {
+      var owl = makeOwlBeacon();
+      owl.position.set(10, 11.2, 10 - span * 0.3);
+      owl.userData.baseY = 11.2;
+      guideGroup.add(owl);
+    }
+    ignorePointer(guideGroup);
+  }
+
   function syncGuide() {
     if (!guideGroup) return;
     clearGroup(guideGroup);
-    if (!state || !state.offer || mode === "inside") return;
+    if (!state || mode === "inside") return;
+    if (!state.offer) {
+      if (state.step && state.step !== "intro" && state.step !== "celebrate") drawStageGuide();
+      return;
+    }
     var path = footprint(state.offer);
     var vectors = [];
     var i;
@@ -975,7 +1162,6 @@
     owl.position.set((a[0] + b[0]) / 2, 11.2, (a[1] + b[1]) / 2);
     owl.userData.baseY = 11.2;
     owl.scale.setScalar(1.45);
-    owl.lookAt(end[0], 11.2, end[1]);
     guideGroup.add(owl);
     ignorePointer(guideGroup);
   }
@@ -1009,6 +1195,10 @@
   }
 
   function onPointerDown(event) {
+    if (mode === "inside") {
+      orbit.drag = { x: event.clientX, yaw: orbit.yaw };
+      return;
+    }
     if (mode !== "guided" || !state || !state.offer || busy) return;
     var point = feetAt(event);
     if (!point) return;
@@ -1021,6 +1211,10 @@
   }
 
   function onPointerMove(event) {
+    if (orbit.drag) {
+      orbit.yaw = orbit.drag.yaw - (event.clientX - orbit.drag.x) * 0.005;
+      return;
+    }
     if (!dragging || !grab || !state || !state.offer) return;
     var point = feetAt(event);
     if (!point) return;
@@ -1030,30 +1224,53 @@
   }
 
   function onPointerUp() {
+    orbit.drag = null;
     dragging = false;
     grab = null;
   }
 
+  var PHASE_DIST = {
+    plinth: 24, walls: 26, enclosed: 26, door: 27, starter: 28,
+    expand: 32, upstairs: 34, twostory: 40, wrapped: 40, wings: 44, dream: 48
+  };
+  var PHASE_LOOK = {
+    plinth: 2.4, walls: 2.8, enclosed: 3, door: 3.1, starter: 3.2,
+    expand: 3.6, upstairs: 4.6, twostory: 5.2, wrapped: 5.2, wings: 6.2, dream: 6.4
+  };
+
   function frameCamera(now) {
     if (!camera) return;
+    var spec = houseSpec();
+    var dist = PHASE_DIST[spec.phase] || 36;
+    var lookY = PHASE_LOOK[spec.phase] || 3.4;
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var sway = 0;
-    if (!reduced) {
-      sway = mode === "inside" ? Math.sin(now / 9000) * 0.42 : Math.sin(now / 12000) * 0.06;
+    if (mode === "inside") {
+      if (spinFrom === null) spinFrom = now;
+    } else {
+      spinFrom = null;
     }
-    var angle = Math.PI * 0.72 + sway;
-    var horiz = 32;
-    var lookY = 3.4;
-    var lift = horiz * Math.tan(32 * Math.PI / 180);
-    camera.position.set(10 + Math.sin(angle) * horiz, lookY + lift, 10 + Math.cos(angle) * horiz);
-    camera.lookAt(10, lookY, 7);
+    var elapsed = spinFrom === null ? 0 : now - spinFrom;
+    var auto = (!reduced && mode === "inside" && !orbit.drag) ? elapsed * 0.00012 : 0;
+    var angle = 0.48 + orbit.yaw + auto;
+    var elev = 24 * Math.PI / 180;
+    var lookZ = spec.phase === "dream" ? 7.5 : 10;
+    camera.position.set(
+      10 - Math.sin(angle) * dist,
+      lookY + dist * Math.tan(elev),
+      lookZ - Math.cos(angle) * dist
+    );
+    camera.lookAt(10, lookY * 0.48, lookZ);
   }
 
   function tick(now) {
     frameCamera(now);
     var closed = mode === "inside";
-    if (interiorLight) interiorLight.intensity = closed ? 3.4 : 1.7;
-    if (interiorCool) interiorCool.intensity = closed ? 1.1 : 0.45;
+    if (interiorLight) interiorLight.intensity = warmScene ? 0.45 : (closed ? 2.2 : 1.5);
+    if (interiorCool) interiorCool.intensity = warmScene ? 0.12 : (closed ? 0.7 : 0.4);
+    if (window.OwlArchitect && lockedGroup) {
+      var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.OwlArchitect.tick(lockedGroup, now, reducedMotion);
+    }
     if (ghostGroup && !closed) {
       var pulse = 0.72 + Math.sin(now / 280) * 0.28;
       ghostGroup.traverse(function (child) {
@@ -1082,18 +1299,127 @@
   });
 
   placeBtn.addEventListener("click", function () {
+    if (state && state.level > 1) {
+      var body = { action: "place" };
+      if (state.level >= 3) body.exterior_style = state.exterior_style || "mixed";
+      send(body);
+      return;
+    }
     var piece = currentPiece();
     if (!piece) return;
     send({ action: "place", piece: piece });
   });
+
+  function markSwatches(style) {
+    ["brick", "siding", "stone"].forEach(function (name) {
+      var btn = document.getElementById("swatch-" + name);
+      if (!btn) return;
+      var on = style === name;
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.classList.toggle("is-selected", on);
+    });
+  }
+
+  function fillSwatches() {
+    if (!window.OwlArchitect || !window.OwlArchitect.fillSwatch) return;
+    ["brick", "siding", "stone"].forEach(function (name) {
+      var btn = document.getElementById("swatch-" + name);
+      var chip = btn && btn.querySelector("canvas");
+      if (chip) window.OwlArchitect.fillSwatch(chip, name);
+    });
+  }
+
+  function refreshSwitch() {
+    if (!levelSwitch || !state || state.step !== "celebrate") {
+      if (levelSwitch) levelSwitch.hidden = true;
+      return;
+    }
+    fetch("/api/owl-builders/progress", {
+      method: "GET",
+      headers: {
+        "Accept": "application/json",
+        "X-Owl-Player": playerToken()
+      },
+      credentials: "same-origin"
+    }).then(function (response) {
+      return response.json();
+    }).then(function (data) {
+      if (!state || state.step !== "celebrate" || !levelSwitch) return;
+      var rows = (data && data.levels) || [];
+      levelSwitch.textContent = "";
+      rows.forEach(function (row) {
+        if (!row || row.status === "locked") return;
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.setAttribute("data-level", String(row.level));
+        btn.textContent = "Level " + row.level;
+        if (Number(row.level) === (state.level || 1)) btn.setAttribute("aria-pressed", "true");
+        levelSwitch.appendChild(btn);
+      });
+      levelSwitch.hidden = levelSwitch.children.length < 2;
+    }).catch(function () {
+      if (levelSwitch) levelSwitch.hidden = true;
+    });
+  }
+
+  async function startLevel(level, replay) {
+    if (busy) return;
+    busy = true;
+    try {
+      var result = await post("/api/owl-builders/session", { replay: !!replay, level: level });
+      var data = result.data || {};
+      if (data.ok !== true) {
+        caption.textContent = data.caption || "Let's finish the home before this one.";
+        return;
+      }
+      soon.hidden = true;
+      show(data);
+      playList(data.playlist || []);
+    } catch (err) {
+      caption.textContent = "The owl blinked. Tap again.";
+    } finally {
+      busy = false;
+    }
+  }
 
   replayBtn.addEventListener("click", function () {
     if (!state) {
       openStart();
       return;
     }
+    if ((state.level || 1) > 1) {
+      if (state.caption) caption.textContent = state.caption;
+      return;
+    }
     playList(promptsFor(state.step));
   });
+
+  if (nextBtn) {
+    nextBtn.addEventListener("click", function () {
+      if (!state || !state.next_level) return;
+      startLevel(state.next_level, false);
+    });
+  }
+
+  if (swatches) {
+    swatches.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-style]");
+      if (!btn || busy || !state) return;
+      var style = btn.getAttribute("data-style");
+      var next = state.exterior_style === style ? "mixed" : style;
+      send({ action: "style", exterior_style: next });
+    });
+  }
+
+  if (levelSwitch) {
+    levelSwitch.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-level]");
+      if (!btn) return;
+      var level = Number(btn.getAttribute("data-level"));
+      if (!level || (state && (state.level || 1) === level)) return;
+      startLevel(level, false);
+    });
+  }
 
   startPlay.addEventListener("click", function () {
     beginGame();
@@ -1185,6 +1511,9 @@
     placeBtn.hidden = true;
     ownBtn.hidden = true;
     againBtn.hidden = true;
+    if (nextBtn) nextBtn.hidden = true;
+    if (swatches) swatches.hidden = true;
+    if (levelSwitch) levelSwitch.hidden = true;
     homeTitle.textContent = "Your first home";
     stepLabel.textContent = "Let's begin";
     pieceLabel.textContent = "";
@@ -1222,27 +1551,13 @@
     }
   });
 
-  againBtn.addEventListener("click", async function () {
-    if (busy) return;
-    busy = true;
-    try {
-      var result = await post("/api/owl-builders/session", { replay: true });
-      var data = result.data || {};
-      if (data.ok !== true) {
-        caption.textContent = data.caption || "Let's finish this home first.";
-        return;
-      }
-      soon.hidden = true;
-      show(data);
-      playList(data.playlist || promptsFor(data.step));
-    } catch (err) {
-      caption.textContent = "The owl blinked. Tap Build with Owl again.";
-    } finally {
-      busy = false;
-    }
+  againBtn.addEventListener("click", function () {
+    var level = (state && state.level) || 1;
+    startLevel(level, true);
   });
 
   readManifest();
+  fillSwatches();
   setMuted(muted());
   try {
     setupScene();

@@ -1,0 +1,888 @@
+/* Owl Builders scenes for levels 1–4. Procedural only. No remote assets. */
+(function (global) {
+  "use strict";
+
+  var FROST_VERT = [
+    "varying vec3 vNormalView;",
+    "void main() {",
+    "  vec4 mv = modelViewMatrix * vec4(position, 1.0);",
+    "  vNormalView = normalize(normalMatrix * normal);",
+    "  gl_Position = projectionMatrix * mv;",
+    "}"
+  ].join("\n");
+
+  var FROST_FRAG = [
+    "precision highp float;",
+    "varying vec3 vNormalView;",
+    "uniform vec3 uColor;",
+    "uniform vec3 uEdge;",
+    "uniform float uOpacity;",
+    "void main() {",
+    "  float fres = pow(1.0 - abs(dot(normalize(vNormalView), vec3(0.0, 0.0, 1.0))), 1.85);",
+    "  vec3 col = mix(uColor, uEdge, fres);",
+    "  float alpha = mix(uOpacity, 0.96, fres);",
+    "  gl_FragColor = vec4(col, alpha);",
+    "}"
+  ].join("\n");
+
+  var WATER_VERT = [
+    "varying vec2 vUv;",
+    "void main() {",
+    "  vUv = uv;",
+    "  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
+    "}"
+  ].join("\n");
+
+  var WATER_FRAG = [
+    "precision highp float;",
+    "varying vec2 vUv;",
+    "uniform float uTime;",
+    "void main() {",
+    "  float a = sin(vUv.x * 22.0 + uTime * 1.3) * 0.5 + 0.5;",
+    "  float b = sin(vUv.y * 14.0 - uTime * 0.9) * 0.5 + 0.5;",
+    "  float wave = a * b;",
+    "  vec3 deep = vec3(0.02, 0.38, 0.55);",
+    "  vec3 glow = vec3(0.55, 0.98, 1.0);",
+    "  vec3 col = mix(deep, glow, 0.22 + wave * 0.7);",
+    "  gl_FragColor = vec4(col, 0.86);",
+    "}"
+  ].join("\n");
+
+  var cache = {};
+
+  function seedRand(seed) {
+    var s = seed || 1;
+    return function () {
+      s = (s * 16807) % 2147483647;
+      return (s & 2147483647) / 2147483647;
+    };
+  }
+
+  function paintBrick(ctx, w, h) {
+    ctx.fillStyle = "#6e332c";
+    ctx.fillRect(0, 0, w, h);
+    var bw = Math.max(8, w / 4);
+    var bh = Math.max(6, h / 9);
+    var gap = Math.max(2, w / 80);
+    var row, col, rnd = seedRand(11);
+    for (row = 0; row < h / bh + 1; row += 1) {
+      var offset = (row % 2) ? bw / 2 : 0;
+      for (col = -1; col < w / bw + 2; col += 1) {
+        var shade = 90 + Math.floor(rnd() * 50);
+        ctx.fillStyle = "rgb(" + (shade + 70) + "," + Math.floor(shade * 0.42) + "," + Math.floor(shade * 0.34) + ")";
+        ctx.fillRect(col * bw + offset + gap, row * bh + gap, bw - gap * 2, bh - gap * 2);
+      }
+    }
+  }
+
+  function paintSiding(ctx, w, h) {
+    ctx.fillStyle = "#f4f1ea";
+    ctx.fillRect(0, 0, w, h);
+    var band = Math.max(6, h / 14);
+    var i;
+    for (i = 0; i < h / band + 1; i += 1) {
+      ctx.fillStyle = i % 2 ? "#e7e2d8" : "#f7f4ee";
+      ctx.fillRect(0, i * band, w, band - 1);
+      ctx.fillStyle = "rgba(90, 86, 78, 0.28)";
+      ctx.fillRect(0, i * band + band - 1.5, w, 1.5);
+    }
+  }
+
+  function paintStone(ctx, w, h) {
+    var rnd = seedRand(23);
+    ctx.fillStyle = "#8d867c";
+    ctx.fillRect(0, 0, w, h);
+    var y = 2;
+    var row = 0;
+    while (y < h) {
+      var bh = 10 + Math.floor(rnd() * 16);
+      var x = (row % 2) ? -8 : 2;
+      while (x < w) {
+        var bw = 16 + Math.floor(rnd() * 36);
+        var g = 118 + Math.floor(rnd() * 55);
+        ctx.fillStyle = "rgb(" + (g - 8) + "," + (g - 6) + "," + (g - 14) + ")";
+        ctx.fillRect(x, y, bw - 2, bh - 2);
+        ctx.strokeStyle = "rgba(70, 64, 58, 0.45)";
+        ctx.strokeRect(x + 0.5, y + 0.5, bw - 3, bh - 3);
+        x += bw;
+      }
+      y += bh;
+      row += 1;
+    }
+  }
+
+  function paintWood(ctx, w, h) {
+    var rnd = seedRand(41);
+    ctx.fillStyle = "#a87445";
+    ctx.fillRect(0, 0, w, h);
+    var i;
+    for (i = 0; i < 28; i += 1) {
+      ctx.strokeStyle = "rgba(90, 52, 28, " + (0.15 + rnd() * 0.35) + ")";
+      ctx.lineWidth = 1 + rnd() * 2;
+      ctx.beginPath();
+      var y = (i / 28) * h;
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(w * 0.3, y + 4, w * 0.6, y - 3, w, y + 1);
+      ctx.stroke();
+    }
+  }
+
+  function paintGrass(ctx, w, h) {
+    var rnd = seedRand(7);
+    ctx.fillStyle = "#1a4a30";
+    ctx.fillRect(0, 0, w, h);
+    var i;
+    for (i = 0; i < 1400; i += 1) {
+      var g = 50 + Math.floor(rnd() * 70);
+      ctx.fillStyle = "rgb(" + Math.floor(g * 0.35) + "," + g + "," + Math.floor(g * 0.5) + ")";
+      ctx.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 3, 2);
+    }
+  }
+
+  var PAINT = {
+    brick: paintBrick,
+    siding: paintSiding,
+    stone: paintStone,
+    wood: paintWood,
+    grass: paintGrass
+  };
+
+  function canvasBoard(painter) {
+    var board = document.createElement("canvas");
+    board.width = 256;
+    board.height = 256;
+    painter(board.getContext("2d"), 256, 256);
+    return board;
+  }
+
+  function texture(name) {
+    if (cache["tex-" + name]) return cache["tex-" + name];
+    var tex = new THREE.CanvasTexture(canvasBoard(PAINT[name]));
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace || tex.colorSpace;
+    if (tex.anisotropy !== undefined) tex.anisotropy = 4;
+    cache["tex-" + name] = tex;
+    return tex;
+  }
+
+  function keep(material) {
+    material.userData.keep = true;
+    if ("toneMapped" in material) material.toneMapped = false;
+    return material;
+  }
+
+  function frost(color, edge, opacity) {
+    var key = "frost-" + color + "-" + edge + "-" + opacity;
+    if (cache[key]) return cache[key];
+    var mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColor: { value: new THREE.Color(color) },
+        uEdge: { value: new THREE.Color(edge) },
+        uOpacity: { value: opacity }
+      },
+      vertexShader: FROST_VERT,
+      fragmentShader: FROST_FRAG
+    });
+    return keep(mat);
+  }
+
+  function basic(color, opacity) {
+    var key = "basic-" + color + "-" + (opacity == null ? 1 : opacity);
+    if (cache[key]) return cache[key];
+    var mat = new THREE.MeshBasicMaterial({
+      color: color,
+      transparent: opacity != null && opacity < 1,
+      opacity: opacity == null ? 1 : opacity,
+      depthWrite: opacity == null || opacity >= 1
+    });
+    return keep(mat);
+  }
+
+  function lambert(color, emissive, intensity) {
+    var key = "std-" + color + "-" + (emissive || 0) + "-" + (intensity || 0);
+    if (cache[key]) return cache[key];
+    var mat = new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: 0.72,
+      metalness: 0.04,
+      emissive: emissive || 0x000000,
+      emissiveIntensity: intensity || 0
+    });
+    mat.userData.keep = true;
+    return mat;
+  }
+
+  function mapped(name, tint) {
+    var key = "map-" + name + "-" + (tint || 0);
+    if (cache[key]) return cache[key];
+    var mat = new THREE.MeshStandardMaterial({
+      map: texture(name),
+      color: tint || 0xffffff,
+      roughness: name === "siding" ? 0.55 : 0.86,
+      metalness: 0.02
+    });
+    mat.userData.keep = true;
+    return mat;
+  }
+
+  function lineMat(color, opacity) {
+    var key = "line-" + color + "-" + opacity;
+    if (cache[key]) return cache[key];
+    var mat = new THREE.LineBasicMaterial({
+      color: color,
+      transparent: true,
+      opacity: opacity
+    });
+    return keep(mat);
+  }
+
+  function panelMaterial(style, slot) {
+    var look = style || "mixed";
+    if (slot === "base") return mapped("stone");
+    if (slot === "soffit") return mapped("wood");
+    if (slot === "roof") return lambert(0xf3f0e8, 0x000000, 0);
+    if (slot === "trim") return lambert(0x1a1c1f, 0x000000, 0);
+    if (slot === "pier") {
+      if (look === "siding") return mapped("siding");
+      if (look === "stone") return mapped("stone");
+      return mapped("brick");
+    }
+    if (look === "brick") return mapped("brick");
+    if (look === "stone") return mapped("stone");
+    if (look === "siding") return mapped("siding");
+    return mapped("siding");
+  }
+
+  function tileUVs(geo) {
+    geo.computeVertexNormals();
+    var pos = geo.attributes.position;
+    var uv = geo.attributes.uv;
+    var n = geo.attributes.normal;
+    if (!uv || !n) return;
+    var i;
+    for (i = 0; i < pos.count; i += 1) {
+      var nx = Math.abs(n.getX(i));
+      var ny = Math.abs(n.getY(i));
+      var nz = Math.abs(n.getZ(i));
+      var u;
+      var v;
+      if (nx >= ny && nx >= nz) {
+        u = pos.getZ(i);
+        v = pos.getY(i);
+      } else if (ny >= nz) {
+        u = pos.getX(i);
+        v = pos.getZ(i);
+      } else {
+        u = pos.getX(i);
+        v = pos.getY(i);
+      }
+      uv.setXY(i, u / 2.4, v / 1.35);
+    }
+    uv.needsUpdate = true;
+  }
+
+  function addBox(parent, w, h, d, x, y, z, material, slot) {
+    var geo = new THREE.BoxGeometry(Math.max(0.02, w), Math.max(0.02, h), Math.max(0.02, d));
+    if (material && material.map) tileUVs(geo);
+    var mesh = new THREE.Mesh(geo, material);
+    mesh.position.set(x, y, z);
+    if (slot) mesh.userData.slot = slot;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function addEdges(parent, mesh, color, opacity) {
+    var lines = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), lineMat(color, opacity));
+    lines.position.copy(mesh.position);
+    lines.rotation.copy(mesh.rotation);
+    lines.scale.copy(mesh.scale).multiplyScalar(1.012);
+    parent.add(lines);
+  }
+
+  function glowPost(parent, x, y, z, h, clad) {
+    var mat = clad ? panelMaterial("mixed", "trim") : basic(0xf4fbff, 1);
+    addBox(parent, 0.14, h, 0.14, x, y, z, mat, clad ? "trim" : null);
+  }
+
+  function mullions(parent, length, height, baseY, thick, doorW, clad) {
+    var mat = clad ? panelMaterial("mixed", "trim") : basic(0xe7f8ff, 0.95);
+    var step = clad ? 3.4 : 2.8;
+    var x;
+    for (x = -length / 2 + step; x < length / 2 - 0.2; x += step) {
+      if (doorW && Math.abs(x) < doorW / 2 - 0.05) continue;
+      addBox(parent, 0.07, height * 0.88, thick + 0.05, x, baseY + height * 0.44, 0, mat, clad ? "trim" : null);
+    }
+    addBox(parent, length, 0.07, thick + 0.06, 0, baseY + height * 0.62, 0, mat, clad ? "trim" : null);
+  }
+
+  function glassPane(parent, w, h, t, x, y, z) {
+    var mesh = addBox(parent, w, h, t, x, y, z, frost(0xb9e7ff, 0xf7fdff, 0.26));
+    addEdges(parent, mesh, 0xf3fbff, 0.9);
+    var halo = addBox(parent, Math.max(0.05, w - 0.18), Math.max(0.05, h - 0.18), 0.02, x, y, z, basic(0x8ae7ff, 0.14));
+    halo.material = basic(0x8ae7ff, 0.14);
+    return mesh;
+  }
+
+  function doorUnit(parent, w, h, t, clad) {
+    var frame = clad ? panelMaterial("mixed", "trim") : basic(0xf7fdff, 1);
+    addBox(parent, 0.12, h, t + 0.12, -w / 2, h / 2, 0, frame, clad ? "trim" : null);
+    addBox(parent, 0.12, h, t + 0.12, w / 2, h / 2, 0, frame, clad ? "trim" : null);
+    addBox(parent, w, 0.12, t + 0.12, 0, h, 0, frame, clad ? "trim" : null);
+    var pane = addBox(parent, w - 0.28, h - 0.28, 0.06, 0, h / 2 - 0.02, 0.04, frost(0xd7f4ff, 0xffffff, clad ? 0.22 : 0.28));
+    addEdges(parent, pane, clad ? 0xd7dde3 : 0xf7fdff, 0.85);
+    addBox(parent, 0.06, 0.7, 0.1, w * 0.28, h * 0.48, 0.12, clad ? lambert(0xc6a15a, 0x6a4a16, 0.4) : basic(0xfff6d2, 1));
+  }
+
+  function wall(parent, o) {
+    var g = new THREE.Group();
+    g.position.set(o.x, o.base || 0, o.z);
+    g.rotation.y = o.rot || 0;
+    var L = o.length;
+    var H = o.height;
+    var T = o.thick || 0.14;
+    var clad = !!o.clad;
+    var style = o.style || "mixed";
+    var doorW = o.door ? (o.doorW || 2.55) : 0;
+    var doorH = o.door ? (o.doorH || 5.05) : 0;
+    if (!clad) {
+      if (o.door) {
+        var side = (L - doorW) / 2;
+        glassPane(g, side - 0.08, H, T, -L / 2 + side / 2, H / 2, 0);
+        glassPane(g, side - 0.08, H, T, L / 2 - side / 2, H / 2, 0);
+        glassPane(g, doorW, H - doorH, T, 0, doorH + (H - doorH) / 2, 0);
+        doorUnit(g, doorW, doorH, T, false);
+      } else {
+        glassPane(g, L, H, T, 0, H / 2, 0);
+      }
+      mullions(g, L, H, 0, T, doorW, false);
+      glowPost(g, -L / 2, H / 2, 0, H, false);
+      glowPost(g, L / 2, H / 2, 0, H, false);
+    } else {
+      var baseH = Math.min(1.2, H * 0.18);
+      if (o.door) {
+        var sideW = (L - doorW) / 2;
+        addBox(g, sideW, baseH, T + 0.08, -L / 2 + sideW / 2, baseH / 2, 0, panelMaterial(style, "base"), "base");
+        addBox(g, sideW, baseH, T + 0.08, L / 2 - sideW / 2, baseH / 2, 0, panelMaterial(style, "base"), "base");
+      } else {
+        addBox(g, L, baseH, T + 0.1, 0, baseH / 2, 0, panelMaterial(style, "base"), "base");
+      }
+      var top = H - baseH;
+      var bays = Math.max(1, Math.round(L / 3.5));
+      var bayW = L / bays;
+      var i;
+      for (i = 0; i < bays; i += 1) {
+        var cx = -L / 2 + bayW * (i + 0.5);
+        if (o.door && Math.abs(cx) < doorW / 2 + bayW * 0.2) continue;
+        var slot = (i % 4 === 0) ? "pier" : "wall";
+        if (i % 2 === 1) {
+          var winH = top * 0.78;
+          var winW = bayW * 0.72;
+          addBox(g, bayW, top, T, cx, baseH + top / 2, 0, panelMaterial(style, slot), slot);
+          var win = addBox(
+            g, winW, winH, T + 0.05, cx, baseH + top * 0.56, 0.02,
+            frost(0xfff1dd, 0xfffaf4, 0.18)
+          );
+          addEdges(g, win, 0x141414, 0.9);
+          addBox(g, winW + 0.12, 0.08, T + 0.12, cx, baseH + top * 0.56 + winH / 2, 0, panelMaterial(style, "trim"), "trim");
+          addBox(g, winW + 0.12, 0.08, T + 0.12, cx, baseH + top * 0.56 - winH / 2, 0, panelMaterial(style, "trim"), "trim");
+        } else {
+          addBox(g, bayW - 0.08, top, T + 0.04, cx, baseH + top / 2, 0, panelMaterial(style, slot), slot);
+        }
+      }
+      if (o.door) doorUnit(g, doorW, doorH, T, true);
+      mullions(g, L, H, baseH, T, doorW, true);
+    }
+    parent.add(g);
+    return g;
+  }
+
+  function plinth(parent, w, d, y, clad, style) {
+    var mat = clad ? panelMaterial(style, "base") : frost(0x9fdfff, 0xf4fbff, 0.42);
+    var lower = addBox(parent, w + 3.4, 0.28, d + 3.2, 0, y, 0, mat, clad ? "base" : null);
+    var upper = addBox(parent, w + 1.4, 0.32, d + 1.3, 0, y + 0.32, 0, mat, clad ? "base" : null);
+    if (!clad) {
+      addEdges(parent, lower, 0xf7fdff, 0.95);
+      addEdges(parent, upper, 0xf7fdff, 0.95);
+    }
+  }
+
+  function steps(parent, x, z, count, width, clad) {
+    var i;
+    var mat = clad ? lambert(0xc5c1b8, 0x000000, 0) : frost(0xc6ecff, 0xffffff, 0.48);
+    for (i = 0; i < count; i += 1) {
+      var depth = 1.15;
+      var box = addBox(
+        parent,
+        width + i * 0.15,
+        0.28,
+        depth,
+        x,
+        0.16 + i * 0.22,
+        z - i * 0.95,
+        mat,
+        null
+      );
+      if (!clad) addEdges(parent, box, 0xf7fdff, 0.9);
+    }
+  }
+
+  function roof(parent, w, d, y, overhang, clad, style, cx, cz) {
+    var g = new THREE.Group();
+    g.position.set(cx || 0, 0, cz || 0);
+    var rw = w + overhang * 2;
+    var rd = d + overhang * 2;
+    if (!clad) {
+      var slab = addBox(g, rw, 0.42, rd, 0, y, 0, frost(0xd5f3ff, 0xffffff, 0.4));
+      addEdges(g, slab, 0xf7fdff, 1);
+      addBox(g, rw * 0.92, 0.06, rd * 0.92, 0, y - 0.2, 0, basic(0x9ae8ff, 0.16));
+      parent.add(g);
+      return;
+    }
+    addBox(g, rw, 0.34, rd, 0, y, 0, panelMaterial(style, "roof"), "roof");
+    addBox(g, rw - 0.2, 0.12, rd - 0.2, 0, y - 0.22, 0, panelMaterial(style, "soffit"), "soffit");
+    addBox(g, rw, 0.16, 0.16, 0, y - 0.02, rd / 2, panelMaterial(style, "trim"), "trim");
+    addBox(g, rw, 0.16, 0.16, 0, y - 0.02, -rd / 2, panelMaterial(style, "trim"), "trim");
+    addBox(g, 0.16, 0.16, rd, rw / 2, y - 0.02, 0, panelMaterial(style, "trim"), "trim");
+    addBox(g, 0.16, 0.16, rd, -rw / 2, y - 0.02, 0, panelMaterial(style, "trim"), "trim");
+    parent.add(g);
+  }
+
+  function balcony(parent, w, d, y, clad, cx, cz) {
+    var g = new THREE.Group();
+    g.position.set(cx || 0, 0, cz || 0);
+    var slabMat = clad ? lambert(0xe7e2d8, 0x000000, 0) : frost(0xd4f2ff, 0xffffff, 0.38);
+    var slab = addBox(g, w, 0.16, d, 0, y, 0, slabMat);
+    if (!clad) addEdges(g, slab, 0xf7fdff, 0.9);
+    var railH = 1.15;
+    var railMat = frost(0xe7f7ff, 0xffffff, clad ? 0.2 : 0.32);
+    var front = addBox(g, w, railH, 0.06, 0, y + 0.2 + railH / 2, -d / 2, railMat);
+    addEdges(g, front, clad ? 0x22262a : 0xf7fdff, 0.85);
+    var sideL = addBox(g, 0.06, railH, d, -w / 2, y + 0.2 + railH / 2, 0, railMat);
+    var sideR = addBox(g, 0.06, railH, d, w / 2, y + 0.2 + railH / 2, 0, railMat);
+    addEdges(g, sideL, clad ? 0x22262a : 0xf7fdff, 0.75);
+    addEdges(g, sideR, clad ? 0x22262a : 0xf7fdff, 0.75);
+    var cap = clad ? panelMaterial("mixed", "trim") : basic(0xf7fdff, 1);
+    addBox(g, w, 0.06, 0.08, 0, y + 0.2 + railH, -d / 2, cap, clad ? "trim" : null);
+    parent.add(g);
+  }
+
+  function contact(parent, w, d) {
+    var mesh = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 28),
+      basic(0x02060e, 0.38)
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = 0.02;
+    mesh.scale.set(w, d, 1);
+    parent.add(mesh);
+  }
+
+  function shrub(parent, x, z, s, clad) {
+    var mat = clad ? lambert(0x2f6b3e, 0x12331c, 0.25) : frost(0xb7eadf, 0xf4fffb, 0.4);
+    var a = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 0), mat);
+    a.position.set(x, 0.5 * s, z);
+    a.scale.set(s, s * 0.8, s);
+    parent.add(a);
+    var b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), mat);
+    b.position.set(x + 0.4 * s, 0.36 * s, z + 0.18 * s);
+    b.scale.setScalar(s * 0.85);
+    parent.add(b);
+  }
+
+  function tree(parent, x, z, h, warm) {
+    addBox(parent, 0.32, h * 0.55, 0.32, x, h * 0.28, z, mapped("wood"), "soffit");
+    var leaf = lambert(warm ? 0x3e7d49 : 0x2f6a40, warm ? 0x1a3a22 : 0x102818, 0.28);
+    var top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 0), leaf);
+    top.position.set(x, h * 0.72, z);
+    top.scale.set(h * 0.42, h * 0.32, h * 0.42);
+    parent.add(top);
+    var side = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), leaf);
+    side.position.set(x + h * 0.12, h * 0.58, z + 0.1);
+    side.scale.set(h * 0.28, h * 0.22, h * 0.28);
+    parent.add(side);
+    if (warm) {
+      var light = new THREE.PointLight(0xffc48a, 0.7, 7, 2);
+      light.position.set(x, 0.45, z + 0.4);
+      parent.add(light);
+    }
+  }
+
+  function sofa(parent, x, y, z, rot, color) {
+    var g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rot || 0;
+    var mat = lambert(color, color, 0.45);
+    addBox(g, 3.3, 0.55, 1.15, 0, 0.45, 0, mat);
+    addBox(g, 3.3, 0.85, 0.32, 0, 0.95, 0.42, mat);
+    addBox(g, 0.28, 0.7, 1.15, -1.55, 0.7, 0, mat);
+    addBox(g, 0.28, 0.7, 1.15, 1.55, 0.7, 0, mat);
+    parent.add(g);
+  }
+
+  function island(parent, x, y, z) {
+    addBox(parent, 2.4, 0.85, 1.05, x, y + 0.5, z, lambert(0xd9d3c8, 0x8a6a42, 0.25));
+    addBox(parent, 2.1, 0.08, 0.7, x, y + 0.98, z, basic(0xfff1d2, 0.85));
+  }
+
+  function bed(parent, x, y, z) {
+    addBox(parent, 2.6, 0.4, 1.7, x, y + 0.45, z, lambert(0xf2efe8, 0xc4a574, 0.35));
+    addBox(parent, 2.5, 0.28, 0.4, x, y + 0.78, z + 0.6, lambert(0xffffff, 0xffe2c0, 0.4));
+    addBox(parent, 2.7, 0.7, 0.16, x, y + 0.85, z - 0.8, mapped("wood"), "soffit");
+  }
+
+  function stairRun(parent, x, z, stepsN, rise, run, clad) {
+    var mat = clad ? mapped("wood") : frost(0xd7f3ff, 0xffffff, 0.42);
+    var i;
+    for (i = 0; i < stepsN; i += 1) {
+      addBox(parent, 1.5, rise * 0.92, run * 0.92, x, rise * (i + 0.5), z + i * run, mat, clad ? "soffit" : null);
+    }
+  }
+
+  function roomLight(parent, x, y, z, color, intensity, dist) {
+    var light = new THREE.PointLight(color, intensity, dist || 14, 2);
+    light.position.set(x, y, z);
+    parent.add(light);
+  }
+
+  function makeOwl(scale) {
+    var owl = new THREE.Group();
+    owl.name = "glass-owl";
+    var bodyMat = frost(0xe8942a, 0xfff3c4, 0.82);
+    var bodyGeo = new THREE.IcosahedronGeometry(0.62, 0);
+    var body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.scale.set(0.92, 1.22, 0.74);
+    body.position.y = 0.78;
+    owl.add(body);
+    addEdges(owl, body, 0xffe7a3, 1);
+    var headGeo = new THREE.IcosahedronGeometry(0.4, 0);
+    var head = new THREE.Mesh(headGeo, bodyMat);
+    head.position.y = 1.72;
+    owl.add(head);
+    addEdges(owl, head, 0xfff1c2, 1);
+    var earMat = bodyMat;
+    var earL = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 4), earMat);
+    earL.position.set(-0.2, 2.18, 0);
+    var earR = earL.clone();
+    earR.position.x = 0.2;
+    owl.add(earL, earR);
+    addEdges(owl, earL, 0xfff1c2, 0.9);
+    addEdges(owl, earR, 0xfff1c2, 0.9);
+    var wingGeo = new THREE.IcosahedronGeometry(0.4, 0);
+    var wingL = new THREE.Mesh(wingGeo, bodyMat);
+    wingL.scale.set(0.32, 0.95, 0.55);
+    wingL.position.set(-0.62, 0.85, 0);
+    wingL.rotation.z = 0.35;
+    var wingR = wingL.clone();
+    wingR.position.x = 0.62;
+    wingR.rotation.z = -0.35;
+    owl.add(wingL, wingR);
+    var beak = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.24, 4), basic(0xffd37a, 1));
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 1.58, 0.36);
+    owl.add(beak);
+    var eyeMat = basic(0xffe7a0, 1);
+    var eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), eyeMat);
+    eyeL.position.set(-0.16, 1.74, 0.3);
+    var eyeR = eyeL.clone();
+    eyeR.position.x = 0.16;
+    owl.add(eyeL, eyeR);
+    var shine = basic(0xfffcef, 1);
+    var sL = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), shine);
+    sL.position.set(-0.12, 1.78, 0.4);
+    var sR = sL.clone();
+    sR.position.x = 0.18;
+    owl.add(sL, sR);
+    var pupil = basic(0xc9862a, 1);
+    var pL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), pupil);
+    pL.position.set(-0.16, 1.73, 0.42);
+    var pR = pL.clone();
+    pR.position.x = 0.16;
+    owl.add(pL, pR);
+    var halo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.62, 12, 10),
+      basic(0xffb347, 0.1)
+    );
+    halo.position.y = 1.15;
+    halo.scale.set(1, 1.25, 0.8);
+    owl.add(halo);
+    var light = new THREE.PointLight(0xffc14d, 1.35, 16, 2);
+    light.position.set(0, 1.2, 0.4);
+    owl.add(light);
+    owl.scale.setScalar(scale || 1);
+    owl.rotation.y = Math.PI;
+    return owl;
+  }
+
+  function perch(parent, x, y, z, scale) {
+    var owl = makeOwl(scale);
+    owl.position.set(x, y, z);
+    owl.userData.baseY = y;
+    parent.add(owl);
+    return owl;
+  }
+
+  function shrubsAround(parent, w, d, clad) {
+    var spots = [
+      [-w / 2 - 1.1, -d / 2 + 0.4, 1.05],
+      [-w / 2 - 0.2, -d / 2 - 1.3, 0.85],
+      [w / 2 + 0.8, -d / 2 + 0.2, 1.15],
+      [w / 2 + 1.2, d / 2 - 1, 0.9],
+      [-w / 2 - 1.3, d / 2 - 0.4, 1],
+      [w / 2 - 0.4, d / 2 + 1.2, 0.75],
+      [-2.2, -d / 2 - 1.5, 0.7],
+      [2.4, -d / 2 - 1.6, 0.8]
+    ];
+    spots.forEach(function (spot) {
+      shrub(parent, spot[0], spot[1], spot[2], clad);
+    });
+  }
+
+  function buildStarter(spec) {
+    var root = new THREE.Group();
+    var phase = spec.phase;
+    var W = 15.6;
+    var D = 11.2;
+    var H = 6.7;
+    var sides = phase === "walls" ? Math.max(1, Math.min(4, spec.walls || 1)) : (phase === "plinth" ? 0 : 4);
+    var showDoor = phase === "door" || phase === "starter";
+    var showRoof = phase === "starter";
+    contact(root, W * 0.72, D * 0.62);
+    plinth(root, W, D, 0.16, false);
+    if (sides >= 1) {
+      wall(root, { x: 0, z: -D / 2, length: W, height: H, base: 0.55, door: showDoor, rot: 0 });
+    }
+    if (sides >= 2) wall(root, { x: W / 2, z: 0, length: D, height: H, base: 0.55, rot: Math.PI / 2 });
+    if (sides >= 3) wall(root, { x: 0, z: D / 2, length: W, height: H, base: 0.55, rot: Math.PI });
+    if (sides >= 4) wall(root, { x: -W / 2, z: 0, length: D, height: H, base: 0.55, rot: -Math.PI / 2 });
+    if (showDoor) steps(root, 0, -D / 2 - 1.05, 3, 6.2, false);
+    if (phase !== "plinth") {
+      addBox(root, W - 0.6, 0.16, D - 0.6, 0, 0.62, 0, frost(0x9ad7ff, 0xf4fbff, 0.32));
+    }
+    if (showRoof) {
+      roof(root, W, D, H + 0.85, 1.55, false);
+      perch(root, 0.2, H + 1.05, -D / 2 + 0.2, 1.85);
+      addBox(root, W - 1.4, 2.2, D - 1.4, 0, 2.4, 0, basic(0x7ad8ff, 0.08));
+    }
+    return root;
+  }
+
+  function buildShell(spec) {
+    var root = new THREE.Group();
+    var phase = spec.phase;
+    var clad = phase === "wrapped";
+    var style = spec.style || "mixed";
+    var upper = phase === "upstairs" || phase === "twostory" || phase === "wrapped";
+    var upperWalls = phase === "twostory" || phase === "wrapped";
+    var W = 18.2;
+    var D = 13.4;
+    var H = 6.35;
+    contact(root, W * 0.78, D * 0.7);
+    if (clad) {
+      var lawn = addBox(root, W + 16, 0.08, D + 14, 0, 0.04, 0.4, mapped("grass"));
+      lawn.receiveShadow = false;
+    }
+    plinth(root, W, D, 0.18, clad, style);
+    wall(root, { x: 0, z: -D / 2, length: W, height: H, base: 0.62, door: true, clad: clad, style: style });
+    wall(root, { x: W / 2, z: 0, length: D, height: H, base: 0.62, rot: Math.PI / 2, clad: clad, style: style });
+    wall(root, { x: 0, z: D / 2, length: W, height: H, base: 0.62, rot: Math.PI, clad: clad, style: style });
+    wall(root, { x: -W / 2, z: 0, length: D, height: H, base: 0.62, rot: -Math.PI / 2, clad: clad, style: style });
+    steps(root, 0, -D / 2 - 1.15, 3, 6.6, clad);
+    var floorMat = clad ? mapped("wood") : frost(0x9ad7ff, 0xf4fbff, 0.3);
+    addBox(root, W - 0.8, 0.14, D - 0.8, 0, 0.7, 0, floorMat, clad ? "soffit" : null);
+    sofa(root, -4.2, 0.7, -1.2, 0.4, clad ? 0xc4b29a : 0xd5ecf6);
+    island(root, 4.6, 0.7, 1.6);
+    addBox(root, 2.2, 0.12, 1.2, 0.4, 1.15, 2.2, clad ? lambert(0xe7d7c4, 0xb08960, 0.3) : frost(0xdff6ff, 0xffffff, 0.4));
+    stairRun(root, -6.4, -2.2, 8, 0.72, 0.72, clad);
+    addBox(root, 0.08, H - 1.2, D - 3, -1.2, 0.7 + (H - 1.2) / 2, 0.4, frost(0xd7f4ff, 0xffffff, clad ? 0.12 : 0.22));
+    if (clad) {
+      roomLight(root, -3.5, 3.2, -1, 0xffb36b, 1.6, 16);
+      roomLight(root, 4.2, 3.1, 1.4, 0xffc48a, 1.15, 14);
+    } else {
+      addBox(root, W - 2, 1.4, D - 2, 0, 2.2, 0, basic(0x8adfff, 0.07));
+    }
+    if (!upper) {
+      roof(root, W, D, H + 0.95, 1.7, clad, style);
+      shrubsAround(root, W, D, clad);
+      perch(root, 0.4, H + 1.15, -D / 2 + 0.2, 1.7);
+      return root;
+    }
+    var slabY = H + 0.85;
+    balcony(root, W + 1.6, D + 1.5, slabY, clad);
+    addBox(root, W - 0.4, 0.12, D - 0.4, 0, slabY + 0.12, 0, floorMat, clad ? "soffit" : null);
+    if (upperWalls) {
+      wall(root, { x: 0, z: -D / 2, length: W, height: H, base: slabY + 0.2, clad: clad, style: style });
+      wall(root, { x: W / 2, z: 0, length: D, height: H, base: slabY + 0.2, rot: Math.PI / 2, clad: clad, style: style });
+      wall(root, { x: 0, z: D / 2, length: W, height: H, base: slabY + 0.2, rot: Math.PI, clad: clad, style: style });
+      wall(root, { x: -W / 2, z: 0, length: D, height: H, base: slabY + 0.2, rot: -Math.PI / 2, clad: clad, style: style });
+      roof(root, W, D, slabY + H + 0.45, 1.9, clad, style);
+      bed(root, 3.2, slabY + 0.2, 1.1);
+      bed(root, -3.4, slabY + 0.2, -0.4);
+      if (clad) roomLight(root, 0, slabY + 3.2, 0, 0xffc48a, 1.3, 16);
+      perch(root, -1.8, slabY + H + 0.7, -D / 2 - 0.15, clad ? 1.4 : 1.3);
+      if (clad) {
+        addBox(root, W - 2.4, H * 0.42, D - 2.4, 0, 1.5, 0, basic(0xffb066, 0.22));
+        addBox(root, W - 2.6, H * 0.36, D - 2.6, 0, slabY + 1.7, 0, basic(0xffc48a, 0.2));
+      }
+    } else {
+      perch(root, -5.5, slabY + 1.3, -1, 1.15);
+    }
+    shrubsAround(root, W, D, clad);
+    return root;
+  }
+
+  function wingBox(parent, o) {
+    wall(parent, {
+      x: o.x, z: o.z - o.d / 2, length: o.w, height: o.h, base: o.base || 0.5,
+      door: !!o.door, clad: true, style: o.style || "mixed", rot: 0
+    });
+    wall(parent, {
+      x: o.x + o.w / 2, z: o.z, length: o.d, height: o.h, base: o.base || 0.5,
+      clad: true, style: o.style || "mixed", rot: Math.PI / 2
+    });
+    wall(parent, {
+      x: o.x, z: o.z + o.d / 2, length: o.w, height: o.h, base: o.base || 0.5,
+      clad: true, style: o.style || "mixed", rot: Math.PI
+    });
+    wall(parent, {
+      x: o.x - o.w / 2, z: o.z, length: o.d, height: o.h, base: o.base || 0.5,
+      clad: true, style: o.style || "mixed", rot: -Math.PI / 2
+    });
+  }
+
+  function buildDream(full) {
+    var root = new THREE.Group();
+    var style = "mixed";
+    addBox(root, 62, 0.08, 48, 2, 0.03, -1, mapped("grass"));
+    contact(root, 16, 12);
+    var main = { x: -3.2, z: 0.4, w: 22, d: 14.5, h: 6.5 };
+    plinth(root, 40, 28, 0.12, true, style);
+    wingBox(root, main);
+    steps(root, main.x, main.z - main.d / 2 - 0.7, 4, 8.5, true);
+    addBox(root, main.w - 1, 0.12, main.d - 1, main.x, 0.78, main.z, mapped("wood"), "soffit");
+    sofa(root, main.x - 5, 0.75, main.z - 1.5, 0.2, 0xcbb59a);
+    addBox(root, 3.2, 0.12, 1.5, main.x - 0.2, 1.2, main.z + 1.5, lambert(0xe8d3b4, 0xb08960, 0.35));
+    island(root, main.x + 6.2, 0.75, main.z + 2.4);
+    stairRun(root, main.x - 7.2, main.z - 3.2, 9, 0.7, 0.68, true);
+    roomLight(root, main.x - 4, 3.3, main.z - 1, 0xffb15f, 2.1, 18);
+    roomLight(root, main.x + 2, 3.2, main.z + 1.2, 0xffc48a, 1.5, 16);
+    roomLight(root, main.x + 6, 3.0, main.z + 2, 0xffd2a0, 1.1, 12);
+    var deckY = main.h + 0.7;
+    balcony(root, main.w + 2.2, main.d + 1.8, deckY, true, main.x, main.z);
+    addBox(root, main.w - 0.6, 0.12, main.d - 0.6, main.x, deckY + 0.15, main.z, mapped("wood"), "soffit");
+    wingBox(root, { x: main.x, z: main.z, w: main.w, d: main.d, h: 6.2, base: deckY + 0.25, style: style });
+    roof(root, main.w, main.d, deckY + 6.7, 2.05, true, style, main.x, main.z);
+    bed(root, main.x + 4.5, deckY + 0.2, main.z + 1);
+    bed(root, main.x - 4.2, deckY + 0.2, main.z - 1.2);
+    roomLight(root, main.x, deckY + 3.4, main.z, 0xffc48a, 1.45, 18);
+    var tower = { x: 12.4, z: 3.6, w: 9.2, d: 9.2 };
+    wingBox(root, { x: tower.x, z: tower.z, w: tower.w, d: tower.d, h: 6.4, base: 0.55, style: "stone" });
+    var tDeck = 7.15;
+    balcony(root, tower.w + 0.8, tower.d + 0.8, tDeck, true, tower.x, tower.z);
+    wingBox(root, { x: tower.x, z: tower.z, w: tower.w, d: tower.d, h: 5.6, base: tDeck + 0.2, style: "stone" });
+    var lookY = tDeck + 5.9;
+    wall(root, { x: tower.x, z: tower.z - tower.d / 2, length: tower.w, height: 4.4, base: lookY, clad: false });
+    wall(root, { x: tower.x + tower.w / 2, z: tower.z, length: tower.d, height: 4.4, base: lookY, rot: Math.PI / 2, clad: false });
+    wall(root, { x: tower.x, z: tower.z + tower.d / 2, length: tower.w, height: 4.4, base: lookY, rot: Math.PI, clad: false });
+    wall(root, { x: tower.x - tower.w / 2, z: tower.z, length: tower.d, height: 4.4, base: lookY, rot: -Math.PI / 2, clad: false });
+    roof(root, tower.w, tower.d, lookY + 4.7, 1.15, true, style, tower.x, tower.z);
+    roomLight(root, tower.x, 3.4, tower.z, 0xffc48a, 1.2, 12);
+    roomLight(root, tower.x, lookY + 2.2, tower.z, 0xffe1b8, 1.4, 12);
+    addBox(root, 1.6, 0.9, 1.1, tower.x, lookY + 0.7, tower.z, lambert(0xf4efe6, 0xffd7a8, 0.45));
+    var pav = { x: 11.2, z: -7.4, w: 13.5, d: 7.6 };
+    wingBox(root, { x: pav.x, z: pav.z, w: pav.w, d: pav.d, h: 5.8, base: 0.55, style: style, door: true });
+    roof(root, pav.w, pav.d, 6.7, 1.35, true, style, pav.x, pav.z);
+    sofa(root, pav.x - 2, 0.7, pav.z, 0, 0xd9c2a4);
+    roomLight(root, pav.x, 2.8, pav.z, 0xffc48a, 1.3, 14);
+    shrubsAround(root, 30, 20, true);
+    if (!full) {
+      perch(root, main.x, deckY + 7.15, main.z - main.d / 2 + 0.4, 1.7);
+      return root;
+    }
+    var pool = addBox(root, 18.5, 0.45, 7.2, -1.5, 0.32, -16.4, waterMaterial());
+    pool.name = "reflection-pool";
+    addBox(root, 19.4, 0.22, 8.1, -1.5, 0.12, -16.4, lambert(0xd5cfc3, 0x000000, 0));
+    addBox(root, 17.2, 0.08, 6.2, -1.5, 0.5, -16.4, basic(0x9af6ff, 0.45));
+    addBox(root, 3.6, 0.36, 3.6, 9.2, 0.3, -16.4, waterMaterial());
+    roomLight(root, -1.5, 0.8, -16.4, 0x7af0ff, 2.4, 22);
+    tree(root, -16, -6, 5.4, true);
+    tree(root, -14.5, 6.5, 4.2, true);
+    tree(root, 18.5, -2, 4.8, true);
+    tree(root, 16.5, 8.2, 3.6, true);
+    tree(root, -8, -12.5, 3.1, true);
+    shrub(root, -6.5, -10.5, 1.1, true);
+    shrub(root, 4.5, -10.2, 0.9, true);
+    shrub(root, 14, -11, 1, true);
+    var i;
+    for (i = 0; i < 5; i += 1) {
+      var lx = -8 + i * 3.2;
+      addBox(root, 0.08, 0.7, 0.08, lx, 0.4, -11.2, lambert(0x222222, 0x000000, 0));
+      var lamp = new THREE.PointLight(0xffc48a, 0.45, 5, 2);
+      lamp.position.set(lx, 0.8, -11.2);
+      root.add(lamp);
+      addBox(root, 0.18, 0.18, 0.18, lx, 0.85, -11.2, basic(0xffe1b0, 1));
+    }
+    perch(root, main.x - 1.6, deckY + 7.15, main.z - main.d / 2 + 0.15, 2.85);
+    return root;
+  }
+
+  function waterMaterial() {
+    if (cache.water) return cache.water;
+    var mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: WATER_VERT,
+      fragmentShader: WATER_FRAG
+    });
+    mat.userData.keep = true;
+    mat.userData.water = true;
+    mat.toneMapped = false;
+    cache.water = mat;
+    return mat;
+  }
+
+  function createHouse(spec) {
+    var phase = (spec && spec.phase) || "plinth";
+    var house;
+    if (phase === "dream") house = buildDream(true);
+    else if (phase === "wings") house = buildDream(false);
+    else if (phase === "expand" || phase === "upstairs" || phase === "twostory" || phase === "wrapped") {
+      house = buildShell(spec || { phase: phase });
+    } else {
+      house = buildStarter(spec || { phase: phase, walls: 0 });
+    }
+    house.name = "owl-house";
+    return house;
+  }
+
+  function fillSwatch(canvas, style) {
+    var painter = PAINT[style];
+    if (!canvas || !painter) return;
+    var ctx = canvas.getContext("2d");
+    painter(ctx, canvas.width, canvas.height);
+  }
+
+  function tick(root, now, reduced) {
+    if (!root) return;
+    var owl = root.getObjectByName("glass-owl");
+    if (owl && !reduced) {
+      var base = owl.userData.baseY || owl.position.y;
+      owl.position.y = base + Math.sin(now / 700) * 0.07;
+    }
+    var pool = root.getObjectByName("reflection-pool");
+    if (pool && pool.material && pool.material.uniforms && pool.material.uniforms.uTime) {
+      pool.material.uniforms.uTime.value = reduced ? 0 : now / 1000;
+    }
+  }
+
+  global.OwlArchitect = {
+    createHouse: createHouse,
+    makeOwl: makeOwl,
+    fillSwatch: fillSwatch,
+    tick: tick
+  };
+})(window);

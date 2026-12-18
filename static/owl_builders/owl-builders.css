@@ -302,6 +302,61 @@ img.owl {
 
 .actions .primary { flex: 1 1 220px; }
 
+.swatches {
+  position: absolute;
+  z-index: 4;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 12px;
+}
+
+.swatches button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 96px;
+  padding: 8px 8px 10px;
+  background: rgba(8, 16, 32, 0.72);
+  border-color: rgba(255, 255, 255, 0.72);
+  color: #f7f4ee;
+  font-size: 24px;
+}
+
+.swatches .chip {
+  width: 84px;
+  height: 72px;
+  display: block;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 4px;
+  background: #ddd;
+}
+
+.swatches button.is-selected {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px var(--gold);
+}
+
+.level-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.level-switch button {
+  flex: 1 1 120px;
+  min-height: var(--tap-min);
+  font-size: 24px;
+}
+
+.level-switch button[aria-pressed="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
 .actions:not(:has(button:not([hidden]))) {
   display: none;
 }

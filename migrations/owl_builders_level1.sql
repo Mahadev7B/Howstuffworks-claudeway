@@ -173,7 +173,8 @@ CREATE TABLE IF NOT EXISTS game_sessions (
   ended_at     TIMESTAMPTZ NULL,
   CONSTRAINT game_sessions_level_chk CHECK (level BETWEEN 1 AND 4),
   CONSTRAINT game_sessions_step_chk CHECK (current_step IN (
-    'intro', 'wall_1', 'wall_2', 'wall_3', 'wall_4', 'floor', 'door', 'roof', 'celebrate'
+    'intro', 'wall_1', 'wall_2', 'wall_3', 'wall_4', 'floor', 'door', 'roof', 'celebrate',
+    'expand', 'stair', 'upper', 'wrap', 'wings', 'garden'
   ))
 );
 
@@ -265,7 +266,7 @@ COMMENT ON TABLE game_players IS
   'Owl Builders player. anon_token_hash is SHA-256 of a random guest token used for game saves only. No child name, age, email, IP, voice, location, or account link.';
 
 COMMENT ON TABLE game_level_progress IS
-  'Per-player Owl Builders level status. Level 4 stays locked until a later release.';
+  'Per-player Owl Builders level status for levels 1 through 4. A level stays locked until the one before it is complete.';
 
 COMMENT ON TABLE game_homes IS
   'Saved homes. Titles come from a preset list. Each piece is type, size_ft, x, y, and rotation.';
@@ -279,13 +280,33 @@ COMMENT ON FUNCTION game_sessions_cleanup(INTEGER) IS
 COMMENT ON FUNCTION game_players_purge(INTEGER) IS
   'Delete Owl Builders players last seen more than months ago, and their homes, progress, and sessions.';
 
--- Version 1. A later boot reads this and returns before any DDL.
+-- Widen the step check on databases created before levels 2–4.
+-- Fresh installs already include the new steps in CREATE TABLE.
+DO $$
+DECLARE
+  def text;
+BEGIN
+  SELECT pg_get_constraintdef(oid) INTO def
+  FROM pg_constraint
+  WHERE conname = 'game_sessions_step_chk'
+    AND conrelid = 'game_sessions'::regclass;
+  IF def IS NULL OR position('expand' in def) = 0 THEN
+    ALTER TABLE game_sessions DROP CONSTRAINT IF EXISTS game_sessions_step_chk;
+    ALTER TABLE game_sessions
+      ADD CONSTRAINT game_sessions_step_chk CHECK (current_step IN (
+        'intro', 'wall_1', 'wall_2', 'wall_3', 'wall_4', 'floor', 'door', 'roof', 'celebrate',
+        'expand', 'stair', 'upper', 'wrap', 'wings', 'garden'
+      ));
+  END IF;
+END $$;
+
+-- Version 2. A later boot reads this and returns before any DDL.
 CREATE TABLE IF NOT EXISTS owl_builders_schema_version (
   id integer PRIMARY KEY,
   version integer NOT NULL
 );
 
 INSERT INTO owl_builders_schema_version (id, version)
-VALUES (1, 1)
+VALUES (1, 2)
 ON CONFLICT (id) DO UPDATE
 SET version = GREATEST(owl_builders_schema_version.version, EXCLUDED.version);
