@@ -1155,26 +1155,39 @@
   function seatLevel1Ghost(group, offer) {
     if (!group || !offer) return;
     var span = 18.6;
-    var base = 1.28;
+    var base = 1.31;
     var height = 10.15;
     if (offer.type === "door") {
-      group.position.set(10 - 3.05, base + 3.25, 10 - span / 2 + 0.1);
+      group.position.set(10 + 3.15, base + 3.55, 10 - span / 2 + 0.1);
+      var doorGlow = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.2, 6.4),
+        new THREE.MeshBasicMaterial({
+          color: 0xff8a28,
+          transparent: true,
+          opacity: 0.7,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        })
+      );
+      doorGlow.material.toneMapped = false;
+      doorGlow.position.set(0, 0.1, -0.2);
+      group.add(doorGlow);
     } else if (offer.type === "roof") {
-      group.position.set(10, base + height + 0.42, 10);
+      group.position.set(10, base + height + 0.7, 10);
       group.scale.set(1, 1, 1);
       group.traverse(function (child) { if (child !== group) child.visible = false; });
       var preview = new THREE.Mesh(
-        new THREE.BoxGeometry(20.1, 0.78, 20.1),
+        new THREE.BoxGeometry(20.3, 1.2, 20.3),
         new THREE.MeshPhysicalMaterial({
-          color: 0xb7e4f2,
-          emissive: 0x6aa8c0,
-          emissiveIntensity: 0.12,
-          roughness: 0.42,
+          color: 0x4f9fbe,
+          emissive: 0x8fd4ea,
+          emissiveIntensity: 0.16,
+          roughness: 0.28,
           metalness: 0,
-          transmission: 0.62,
-          thickness: 0.7,
+          transmission: 0.78,
+          thickness: 1.1,
           transparent: true,
-          opacity: 0.28,
+          opacity: 0.22,
           side: THREE.DoubleSide,
           depthWrite: false
         })
@@ -1361,7 +1374,7 @@
     var hero = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
     var level1 = (spec.level || 1) === 1;
     var angle = (level1 ? 0.7 : (hero ? 0.62 : 0.48)) + orbit.yaw + auto;
-    var elev = (level1 ? 13 : (hero ? 16 : 20)) * Math.PI / 180;
+    var elev = (level1 ? 18 : (hero ? 16 : 20)) * Math.PI / 180;
     var box = new THREE.Box3();
     if (lockedGroup) box.setFromObject(lockedGroup);
     if (!level1 && guideGroup && guideGroup.children.length) box.expandByObject(guideGroup);
