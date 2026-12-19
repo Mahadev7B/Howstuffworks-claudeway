@@ -59,18 +59,20 @@
   }
 
   function paintBrick(ctx, w, h) {
-    ctx.fillStyle = "#c9aa96";
+    ctx.fillStyle = "#8d8178";
     ctx.fillRect(0, 0, w, h);
-    var bw = Math.max(8, w / 4);
-    var bh = Math.max(6, h / 9);
-    var gap = Math.max(2, w / 80);
+    var rows = 16;
+    var cols = 8;
+    var bh = h / rows;
+    var bw = w / cols;
+    var gap = Math.max(2, w / 128);
     var row, col, rnd = seedRand(11);
-    for (row = 0; row < h / bh + 1; row += 1) {
+    for (row = 0; row < rows; row += 1) {
       var offset = (row % 2) ? bw / 2 : 0;
-      for (col = -1; col < w / bw + 2; col += 1) {
-        var r = 176 + Math.floor(rnd() * 42);
-        var g = 92 + Math.floor(rnd() * 28);
-        var b = 68 + Math.floor(rnd() * 16);
+      for (col = -1; col < cols + 1; col += 1) {
+        var r = 148 + Math.floor(rnd() * 36);
+        var g = 72 + Math.floor(rnd() * 22);
+        var b = 52 + Math.floor(rnd() * 14);
         ctx.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
         ctx.fillRect(col * bw + offset + gap, row * bh + gap, bw - gap * 2, bh - gap * 2);
       }
@@ -78,34 +80,34 @@
   }
 
   function paintSiding(ctx, w, h) {
-    ctx.fillStyle = "#f4f1ea";
+    ctx.fillStyle = "#f3f0ea";
     ctx.fillRect(0, 0, w, h);
-    var band = Math.max(6, h / 14);
+    var band = h / 16;
     var i;
-    for (i = 0; i < h / band + 1; i += 1) {
-      ctx.fillStyle = i % 2 ? "#e7e2d8" : "#f7f4ee";
-      ctx.fillRect(0, i * band, w, band - 1);
-      ctx.fillStyle = "rgba(90, 86, 78, 0.28)";
-      ctx.fillRect(0, i * band + band - 1.5, w, 1.5);
+    for (i = 0; i < 16; i += 1) {
+      ctx.fillStyle = i % 2 ? "#ebe6de" : "#f7f4ef";
+      ctx.fillRect(0, i * band, w, band - 2);
+      ctx.fillStyle = "rgba(120, 112, 102, 0.35)";
+      ctx.fillRect(0, i * band + band - 3, w, 3);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.fillRect(0, i * band, w, 1.5);
     }
   }
 
   function paintStone(ctx, w, h) {
     var rnd = seedRand(23);
-    ctx.fillStyle = "#d9d2c6";
+    ctx.fillStyle = "#b7aea2";
     ctx.fillRect(0, 0, w, h);
-    var y = 2;
+    var y = 0;
     var row = 0;
     while (y < h) {
-      var bh = 10 + Math.floor(rnd() * 16);
-      var x = (row % 2) ? -8 : 2;
+      var bh = h / 10;
+      var x = (row % 2) ? -w / 16 : 0;
       while (x < w) {
-        var bw = 16 + Math.floor(rnd() * 36);
-        var tone = 176 + Math.floor(rnd() * 42);
-        ctx.fillStyle = "rgb(" + tone + "," + (tone - 6) + "," + (tone - 16) + ")";
-        ctx.fillRect(x, y, bw - 2, bh - 2);
-        ctx.strokeStyle = "rgba(70, 64, 58, 0.45)";
-        ctx.strokeRect(x + 0.5, y + 0.5, bw - 3, bh - 3);
+        var bw = w / 7 + (rnd() - 0.5) * (w / 28);
+        var tone = 168 + Math.floor(rnd() * 36);
+        ctx.fillStyle = "rgb(" + tone + "," + (tone - 8) + "," + (tone - 18) + ")";
+        ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
         x += bw;
       }
       y += bh;
@@ -115,17 +117,56 @@
 
   function paintWood(ctx, w, h) {
     var rnd = seedRand(41);
-    ctx.fillStyle = "#a87445";
+    ctx.fillStyle = "#8d5a32";
     ctx.fillRect(0, 0, w, h);
     var i;
-    for (i = 0; i < 28; i += 1) {
-      ctx.strokeStyle = "rgba(90, 52, 28, " + (0.15 + rnd() * 0.35) + ")";
-      ctx.lineWidth = 1 + rnd() * 2;
+    for (i = 0; i < 48; i += 1) {
+      ctx.strokeStyle = "rgba(62, 34, 16, " + (0.18 + rnd() * 0.32) + ")";
+      ctx.lineWidth = 1 + rnd() * 2.4;
       ctx.beginPath();
-      var y = (i / 28) * h;
+      var y = (i / 48) * h;
       ctx.moveTo(0, y);
-      ctx.bezierCurveTo(w * 0.3, y + 4, w * 0.6, y - 3, w, y + 1);
+      ctx.bezierCurveTo(w * 0.3, y + 5, w * 0.65, y - 4, w, y + 1);
       ctx.stroke();
+    }
+  }
+
+  function paintHeight(name, ctx, w, h) {
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, w, h);
+    if (name === "brick") {
+      ctx.fillStyle = "#3a3a3a";
+      ctx.fillRect(0, 0, w, h);
+      paintBrick(ctx, w, h);
+      // Mortar stays darker in the height field by redrawing gaps from the albedo pass.
+      var rows = 16;
+      var cols = 8;
+      var bh = h / rows;
+      var bw = w / cols;
+      var gap = Math.max(2, w / 128);
+      var row, col;
+      ctx.fillStyle = "#2c2c2c";
+      ctx.fillRect(0, 0, w, h);
+      for (row = 0; row < rows; row += 1) {
+        var offset = (row % 2) ? bw / 2 : 0;
+        for (col = -1; col < cols + 1; col += 1) {
+          ctx.fillStyle = "#d0d0d0";
+          ctx.fillRect(col * bw + offset + gap, row * bh + gap, bw - gap * 2, bh - gap * 2);
+        }
+      }
+    } else if (name === "siding") {
+      var band = h / 16;
+      var i;
+      for (i = 0; i < 16; i += 1) {
+        ctx.fillStyle = "#c8c8c8";
+        ctx.fillRect(0, i * band, w, band - 3);
+        ctx.fillStyle = "#4a4a4a";
+        ctx.fillRect(0, i * band + band - 3, w, 3);
+      }
+    } else if (name === "stone") {
+      paintStone(ctx, w, h);
+    } else if (name === "wood") {
+      paintWood(ctx, w, h);
     }
   }
 
@@ -149,23 +190,83 @@
     grass: paintGrass
   };
 
-  function canvasBoard(painter) {
+  function canvasBoard(painter, size) {
     var board = document.createElement("canvas");
-    board.width = 256;
-    board.height = 256;
-    painter(board.getContext("2d"), 256, 256);
+    board.width = size || 512;
+    board.height = size || 512;
+    painter(board.getContext("2d"), board.width, board.height);
     return board;
   }
 
-  function texture(name) {
-    if (cache["tex-" + name]) return cache["tex-" + name];
-    var tex = new THREE.CanvasTexture(canvasBoard(PAINT[name]));
+  function wrapTex(board, srgb) {
+    var tex = new THREE.CanvasTexture(board);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.colorSpace = THREE.SRGBColorSpace || tex.colorSpace;
+    if (srgb) tex.colorSpace = THREE.SRGBColorSpace || tex.colorSpace;
     if (tex.anisotropy !== undefined) tex.anisotropy = 4;
-    cache["tex-" + name] = tex;
     return tex;
+  }
+
+  function normalFromHeight(board) {
+    var w = board.width;
+    var h = board.height;
+    var src = board.getContext("2d").getImageData(0, 0, w, h).data;
+    var out = document.createElement("canvas");
+    out.width = w;
+    out.height = h;
+    var ctx = out.getContext("2d");
+    var img = ctx.createImageData(w, h);
+    function sample(x, y) {
+      x = (x + w) % w;
+      y = (y + h) % h;
+      return src[(y * w + x) * 4] / 255;
+    }
+    var x, y;
+    for (y = 0; y < h; y += 1) {
+      for (x = 0; x < w; x += 1) {
+        var dx = sample(x + 1, y) - sample(x - 1, y);
+        var dy = sample(x, y + 1) - sample(x, y - 1);
+        var nx = -dx * 2.4;
+        var ny = -dy * 2.4;
+        var nz = 1;
+        var len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        var i = (y * w + x) * 4;
+        img.data[i] = Math.round((nx / len * 0.5 + 0.5) * 255);
+        img.data[i + 1] = Math.round((ny / len * 0.5 + 0.5) * 255);
+        img.data[i + 2] = Math.round((nz / len * 0.5 + 0.5) * 255);
+        img.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return wrapTex(out, false);
+  }
+
+  function textureSet(name) {
+    if (cache["set-" + name]) return cache["set-" + name];
+    var albedo = canvasBoard(PAINT[name], 512);
+    var height = canvasBoard(function (ctx, w, h) { paintHeight(name, ctx, w, h); }, 512);
+    var rough = canvasBoard(function (ctx, w, h) {
+      paintHeight(name, ctx, w, h);
+      var img = ctx.getImageData(0, 0, w, h);
+      var i;
+      for (i = 0; i < img.data.length; i += 4) {
+        var v = 255 - img.data[i];
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.max(70, v);
+      }
+      ctx.putImageData(img, 0, 0);
+    }, 512);
+    var set = {
+      map: wrapTex(albedo, true),
+      normalMap: normalFromHeight(height),
+      roughnessMap: wrapTex(rough, false)
+    };
+    cache["set-" + name] = set;
+    cache["tex-" + name] = set.map;
+    return set;
+  }
+
+  function texture(name) {
+    return textureSet(name).map;
   }
 
   function keep(material) {
@@ -220,11 +321,15 @@
   function mapped(name, tint) {
     var key = "map-" + name + "-" + (tint || 0);
     if (cache[key]) return cache[key];
+    var set = textureSet(name);
     var mat = new THREE.MeshStandardMaterial({
-      map: texture(name),
+      map: set.map,
+      normalMap: set.normalMap,
+      roughnessMap: set.roughnessMap,
       color: tint || 0xffffff,
-      roughness: name === "siding" ? 0.55 : 0.86,
-      metalness: 0.02
+      roughness: 1,
+      metalness: name === "wood" ? 0.04 : 0.02,
+      normalScale: new THREE.Vector2(name === "siding" ? 0.7 : 1.15, name === "siding" ? 0.7 : 1.15)
     });
     mat.userData.keep = true;
     return mat;
@@ -597,7 +702,7 @@
       side: THREE.DoubleSide,
       uniforms: {
         uColor: { value: new THREE.Color(0xe8942a) },
-        uEdge: { value: new THREE.Color(0xffd970) },
+        uEdge: { value: new THREE.Color(0xffe7a0) },
         uOpacity: { value: 0.82 }
       },
       vertexShader: FROST_VERT,
@@ -615,7 +720,7 @@
         child.material = goldGlass();
         var edges = new THREE.LineSegments(
           new THREE.EdgesGeometry(child.geometry, 14),
-          lineMat(0xffd970, 1)
+          lineMat(0xffe6a3, 1)
         );
         child.add(edges);
       } else if (name === "eye" || name === "ring") {
@@ -1076,13 +1181,254 @@
     return mat;
   }
 
+  function cladMat(style, zone) {
+    var look = style || "mixed";
+    if (look === "brick" || look === "siding" || look === "stone") return mapped(look);
+    if (zone === "base" || zone === "stone") return mapped("stone");
+    if (zone === "brick") return mapped("brick");
+    if (zone === "wood") return mapped("wood");
+    return mapped("siding");
+  }
+
+  function frameMat() {
+    if (cache.frame) return cache.frame;
+    var mat = new THREE.MeshStandardMaterial({
+      color: 0x1a1d22,
+      roughness: 0.38,
+      metalness: 0.62
+    });
+    mat.userData.keep = true;
+    cache.frame = mat;
+    return mat;
+  }
+
+  function windowGlass() {
+    if (cache.windowGlass) return cache.windowGlass;
+    var mat = new THREE.MeshPhysicalMaterial({
+      color: 0xfff6ea,
+      metalness: 0.04,
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.16,
+      envMapIntensity: 1.45,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    mat.userData.keep = true;
+    cache.windowGlass = mat;
+    return mat;
+  }
+
+  function warmPane(parent, w, h, x, y, z, rot) {
+    var g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rot || 0;
+    var frame = frameMat();
+    addBox(g, w, 0.08, 0.12, 0, h / 2, 0, frame);
+    addBox(g, w, 0.08, 0.12, 0, -h / 2, 0, frame);
+    addBox(g, 0.08, h, 0.12, -w / 2, 0, 0, frame);
+    addBox(g, 0.08, h, 0.12, w / 2, 0, 0, frame);
+    addBox(g, 0.05, h, 0.1, 0, 0, 0, frame);
+    addBox(g, w, 0.05, 0.1, 0, 0, 0, frame);
+    addBox(g, w - 0.12, h - 0.12, 0.04, 0, 0, 0.02, windowGlass());
+    parent.add(g);
+  }
+
+  function sconce(parent, x, y, z) {
+    addBox(parent, 0.12, 0.28, 0.16, x, y, z, frameMat());
+    addBox(parent, 0.08, 0.1, 0.08, x, y, z + 0.08, basic(0xffe1b0, 1));
+    var light = new THREE.PointLight(0xffc48a, 0.55, 5, 2);
+    light.position.set(x, y, z + 0.3);
+    parent.add(light);
+  }
+
+  function foliageCluster(parent, x, z, s) {
+    var mat = new THREE.MeshStandardMaterial({ color: 0x1c4630, roughness: 0.92, metalness: 0 });
+    mat.userData.keep = true;
+    var spots = [[0, 0, 1], [0.42, 0.12, 0.72], [-0.36, 0.08, 0.66], [0.1, -0.28, 0.58]];
+    spots.forEach(function (spot) {
+      var leaf = new THREE.Mesh(new THREE.SphereGeometry(0.62 * s * spot[2], 8, 6), mat);
+      leaf.scale.set(1.25, 0.7, 1.05);
+      leaf.position.set(x + spot[0] * s, 0.28 * s * spot[2], z + spot[1] * s);
+      parent.add(leaf);
+    });
+    var lamp = new THREE.PointLight(0xffc48a, 0.42, 4.5, 2);
+    lamp.position.set(x, 0.35, z + 0.2);
+    parent.add(lamp);
+    addBox(parent, 0.08, 0.08, 0.08, x, 0.08, z + 0.15, basic(0xffe1b0, 1));
+  }
+
+  function gardenBed(parent, spots) {
+    spots.forEach(function (spot) { foliageCluster(parent, spot[0], spot[1], spot[2]); });
+  }
+
+  function cladRoof(parent, w, d, y, overhang, cx, cz) {
+    var g = new THREE.Group();
+    g.position.set(cx || 0, 0, cz || 0);
+    var rw = w + overhang * 2;
+    var rd = d + overhang * 2;
+    addBox(g, rw, 0.22, rd, 0, y, 0, lambert(0xf4f1ea, 0x000000, 0));
+    addBox(g, rw - 0.15, 0.1, rd - 0.15, 0, y - 0.16, 0, mapped("wood"));
+    addBox(g, rw, 0.22, 0.14, 0, y - 0.02, rd / 2, frameMat());
+    addBox(g, rw, 0.22, 0.14, 0, y - 0.02, -rd / 2, frameMat());
+    addBox(g, 0.14, 0.22, rd, rw / 2, y - 0.02, 0, frameMat());
+    addBox(g, 0.14, 0.22, rd, -rw / 2, y - 0.02, 0, frameMat());
+    var i;
+    for (i = -2; i <= 2; i += 1) {
+      addBox(g, 0.16, 0.04, 0.16, i * rw * 0.16, y - 0.24, -rd * 0.28, basic(0xffe4b8, 1));
+      var down = new THREE.PointLight(0xffc48a, 0.38, 5, 2);
+      down.position.set(i * rw * 0.16, y - 0.4, -rd * 0.28);
+      g.add(down);
+    }
+    parent.add(g);
+  }
+
+  function buildCladHome(spec) {
+    var root = new THREE.Group();
+    var style = (spec && spec.style) || "mixed";
+    var finished = spec && spec.step === "celebrate";
+    var W = 16.4;
+    var D = 11.6;
+    var H = 5.2;
+    contact(root, 12, 9);
+    addBox(root, W + 3.2, 0.28, D + 2.8, 0, 0.16, 0, mapped("stone"));
+    addBox(root, W + 1.2, 0.22, D + 1.1, 0, 0.4, 0, mapped("stone"));
+    // Front wall is piers and glass openings so the warm rooms read through.
+    addBox(root, 3.3, H, 0.22, -6.4, 0.52 + H / 2, -D / 2, cladMat(style, "siding"));
+    addBox(root, 2.5, H, 0.28, -0.15, 0.52 + H / 2, -D / 2, cladMat(style, "brick"));
+    addBox(root, 2.6, H, 0.22, 6.7, 0.52 + H / 2, -D / 2, cladMat(style, "siding"));
+    addBox(root, 3.6, 0.7, 0.22, -3.7, 0.52 + H - 0.35, -D / 2, cladMat(style, "siding"));
+    addBox(root, 3.8, 0.7, 0.22, 3.5, 0.52 + H - 0.35, -D / 2, cladMat(style, "siding"));
+    addBox(root, 0.22, H, D, -W / 2, 0.52 + H / 2, 0, cladMat(style, "siding"));
+    addBox(root, 0.22, H, D, W / 2, 0.52 + H / 2, 0, cladMat(style, "siding"));
+    addBox(root, W, H, 0.22, 0, 0.52 + H / 2, D / 2, cladMat(style, "siding"));
+    addBox(root, W - 0.6, 0.1, D - 0.6, 0, 0.58, 0, mapped("wood"));
+    // Warm interior visible through the glass.
+    addBox(root, W - 1.2, H - 0.6, 0.08, 0, 0.7 + H * 0.42, D / 2 - 0.4, lambert(0xf6e2c4, 0xffc48a, 0.85));
+    addBox(root, 3.2, 3.2, 0.04, -3.7, 2.3, -D / 2 + 0.35, basic(0xffc98a, 0.82));
+    addBox(root, 3.3, 3.2, 0.04, 3.5, 2.3, -D / 2 + 0.35, basic(0xffc98a, 0.82));
+    sofa(root, -3.4, 0.58, -2.4, 0.05, 0xd7c4a4);
+    addBox(root, 1.6, 0.12, 0.9, -3.3, 1.05, -3.6, lambert(0xe7d3b4, 0xc49a62, 0.35));
+    addBox(root, 1.1, 0.8, 0.06, 3.6, 2.3, D / 2 - 0.55, lambert(0xc4a574, 0xffb36b, 0.4));
+    roomLight(root, -2.6, 2.8, -1.6, 0xffb36b, 3.2, 18);
+    roomLight(root, 3.2, 2.6, 0.4, 0xffc48a, 2.4, 16);
+    addBox(root, W - 1.6, 0.06, 0.18, 0, H + 0.15, -1.2, basic(0xffe4b8, 1));
+    warmPane(root, 3.5, 3.6, 3.5, 2.35, -D / 2 - 0.08, 0);
+    warmPane(root, 3.3, 3.6, -3.7, 2.35, -D / 2 - 0.08, 0);
+    addBox(root, 1.5, 3.3, 0.1, -1.5, 2.2, -D / 2 - 0.18, frameMat());
+    addBox(root, 1.15, 3.0, 0.06, -1.5, 2.1, -D / 2 - 0.12, windowGlass());
+    sconce(root, -3.3, 2.5, -D / 2 - 0.2);
+    sconce(root, 6.2, 2.5, -D / 2 - 0.2);
+    var i;
+    for (i = 0; i < 3; i += 1) {
+      addBox(root, 4.4 - i * 0.25, 0.16, 0.7, 0.1, 0.12 + i * 0.16, -D / 2 - 0.7 - i * 0.55, mapped("stone"));
+    }
+    var slabY = H + 0.7;
+    addBox(root, W + 1.8, 0.18, D + 1.6, 0, slabY, 0, lambert(0xf7f4ee, 0x000000, 0));
+    addBox(root, W + 1.8, 0.08, D + 1.6, 0, slabY - 0.14, 0, mapped("wood"));
+    addBox(root, W + 1.6, 1.05, 0.05, 0, slabY + 0.62, -(D + 1.6) / 2, windowGlass());
+    addBox(root, 0.05, 1.05, D + 1.4, -(W + 1.6) / 2, slabY + 0.62, 0, windowGlass());
+    addBox(root, 0.05, 1.05, D + 1.4, (W + 1.6) / 2, slabY + 0.62, 0, windowGlass());
+    addBox(root, 3.2, H, 0.22, -6.4, slabY + 0.2 + H / 2, -D / 2, cladMat(style, "siding"));
+    addBox(root, 2.6, H, 0.28, -0.4, slabY + 0.2 + H / 2, -D / 2, cladMat(style, "brick"));
+    addBox(root, 2.4, H, 0.22, 6.8, slabY + 0.2 + H / 2, -D / 2, cladMat(style, "siding"));
+    addBox(root, 3.4, 0.65, 0.22, -3.8, slabY + 0.2 + H - 0.32, -D / 2, cladMat(style, "siding"));
+    addBox(root, 4.2, 0.65, 0.22, 3.6, slabY + 0.2 + H - 0.32, -D / 2, cladMat(style, "siding"));
+    addBox(root, 0.22, H, D, -W / 2, slabY + 0.2 + H / 2, 0, cladMat(style, "siding"));
+    addBox(root, 0.22, H, D, W / 2, slabY + 0.2 + H / 2, 0, cladMat(style, "siding"));
+    addBox(root, W, H, 0.22, 0, slabY + 0.2 + H / 2, D / 2, cladMat(style, "siding"));
+    warmPane(root, 4.0, 3.5, 3.6, slabY + 2.55, -D / 2 - 0.08, 0);
+    warmPane(root, 3.1, 3.4, -3.8, slabY + 2.5, -D / 2 - 0.08, 0);
+    addBox(root, 3.0, 3.1, 0.04, -3.8, slabY + 2.4, -D / 2 + 0.35, basic(0xffc98a, 0.8));
+    addBox(root, 3.8, 3.1, 0.04, 3.6, slabY + 2.4, -D / 2 + 0.35, basic(0xffc98a, 0.8));
+    bed(root, 3.4, slabY + 0.25, -1.2);
+    roomLight(root, 1.2, slabY + 2.8, -0.6, 0xffc48a, 2.4, 16);
+    addBox(root, W - 1.8, 0.05, 0.16, 0, slabY + H - 0.05, -0.8, basic(0xffe4b8, 1));
+    cladRoof(root, W, D, slabY + H + 0.42, 1.35, 0, 0);
+    gardenBed(root, [
+      [-7.4, -6.2, 1.15], [-5.4, -7.1, 0.9], [6.6, -6.6, 1.05], [8.2, -4.6, 0.85],
+      [-8.4, 1.4, 1.25], [8.0, 2.2, 1.2], [-7.2, -4.8, 1.05], [7.4, -3.6, 1.0]
+    ]);
+    if (finished) {
+      gardenBed(root, [[-6.6, 5.6, 0.8], [4.8, 6.0, 0.85], [-2.2, -7.4, 0.7], [2.6, -7.5, 0.75]]);
+      perch(root, 1.4, slabY + H + 0.58, -D / 2 + 0.3, 1.15);
+    }
+    return root;
+  }
+
+  function glassConservatory(parent, x, z) {
+    var w = 7.2;
+    var d = 5.4;
+    var h = 3.6;
+    glassSlab(parent, w, 0.12, d, x, 0.2, z, 0.2);
+    pavilionWall(parent, { x: x, z: z - d / 2, length: w, height: h, base: 0.26 });
+    pavilionWall(parent, { x: x + w / 2, z: z, length: d, height: h, base: 0.26, rot: Math.PI / 2 });
+    pavilionWall(parent, { x: x, z: z + d / 2, length: w, height: h, base: 0.26, rot: Math.PI });
+    pavilionWall(parent, { x: x - w / 2, z: z, length: d, height: h, base: 0.26, rot: -Math.PI / 2 });
+    glassSlab(parent, w + 0.5, 0.12, d + 0.4, x, h + 0.34, z, 0.18);
+    glassSofa(parent, x, 0.28, z);
+    roomLight(parent, x, 1.8, z, 0x9fe8ff, 1.1, 10);
+  }
+
+  function lookoutTower(parent, x, z) {
+    var w = 6.4;
+    var d = 6.2;
+    addBox(parent, w, 9.2, d, x, 4.8, z, mapped("stone"));
+    addBox(parent, 1.3, 8.4, 1.3, x, 4.5, z, frost(0x8aeeff, 0xe8ffff, 0.35));
+    roomLight(parent, x, 3.4, z, 0x7af6ff, 1.3, 8);
+    var lookY = 9.5;
+    pavilionWall(parent, { x: x, z: z - d / 2, length: w, height: 3.6, base: lookY });
+    pavilionWall(parent, { x: x + w / 2, z: z, length: d, height: 3.6, base: lookY, rot: Math.PI / 2 });
+    pavilionWall(parent, { x: x, z: z + d / 2, length: w, height: 3.6, base: lookY, rot: Math.PI });
+    pavilionWall(parent, { x: x - w / 2, z: z, length: d, height: 3.6, base: lookY, rot: -Math.PI / 2 });
+    glassSlab(parent, w + 0.8, 0.16, d + 0.8, x, lookY + 3.75, z, 0.22);
+    addBox(parent, w + 0.9, 0.05, 0.08, x, lookY + 3.88, z - (d + 0.8) / 2, basic(0x7af6ff, 1));
+    roomLight(parent, x, lookY + 1.6, z, 0xffe1b8, 1.2, 10);
+  }
+
+  function buildDreamHome(full) {
+    var root = new THREE.Group();
+    var main = buildCladHome({ style: "mixed", step: "celebrate" });
+    // The clad home already includes its owl; the finale owl is placed after the wings.
+    var perched = main.getObjectByName("glass-owl");
+    if (perched) main.remove(perched);
+    root.add(main);
+    lookoutTower(root, 11.6, 3.2);
+    glassConservatory(root, -12.4, -2.2);
+    // Right garden wing.
+    addBox(root, 8.4, 4.6, 6.2, 11.2, 2.6, -5.6, mapped("siding"));
+    addBox(root, 8.6, 0.16, 6.4, 11.2, 5.05, -5.6, mapped("wood"));
+    warmPane(root, 5.4, 3.2, 11.2, 2.5, -8.75, 0);
+    sofa(root, 11.0, 0.5, -5.4, 0, 0xd8c4a2);
+    roomLight(root, 11.2, 2.4, -5.6, 0xffc48a, 1.4, 12);
+    gardenBed(root, [
+      [-8.5, -8.2, 1.1], [-4.2, -8.6, 0.85], [5.4, -8.4, 1], [9.2, -7.2, 0.9],
+      [-14.2, 1.2, 1.05], [15.2, -1.4, 1], [-6.2, 6.4, 0.8], [7.4, 6.8, 0.85]
+    ]);
+    if (!full) {
+      perch(root, 0.6, 12.1, -4.6, 1.35);
+      return root;
+    }
+    var pool = addBox(root, 14.5, 0.28, 5.4, -0.4, 0.22, -11.6, waterMaterial());
+    pool.name = "reflection-pool";
+    addBox(root, 15.4, 0.16, 6.2, -0.4, 0.08, -11.6, mapped("stone"));
+    var strip;
+    for (strip = 0; strip < 3; strip += 1) {
+      addBox(root, 12.6, 0.04, 0.1, -0.4, 0.28, -13.2 + strip * 1.5, basic(0x7af6ff, 0.95));
+    }
+    roomLight(root, -0.4, 0.4, -11.6, 0x7af6ff, 2.2, 16);
+    gardenBed(root, [[-7.2, -12.4, 0.9], [6.4, -12.6, 0.95], [-2.4, -14.2, 0.7], [3.2, -14.0, 0.72]]);
+    perch(root, 0.4, 12.15, -4.4, 2.05);
+    return root;
+  }
+
   function createHouse(spec) {
     var phase = (spec && spec.phase) || "plinth";
     var house;
-    if (phase === "dream") house = buildDream(true);
-    else if (phase === "wings") house = buildDream(false);
+    if (phase === "dream") house = buildDreamHome(true);
+    else if (phase === "wings") house = buildDreamHome(false);
     else if (phase === "wrapped") {
-      house = buildShell(spec || { phase: phase });
+      house = buildCladHome(spec || { phase: phase });
     } else if (phase === "expand" || phase === "upstairs" || phase === "twostory") {
       house = buildGlassHome(spec || { phase: phase });
     } else {

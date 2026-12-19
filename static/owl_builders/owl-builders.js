@@ -951,6 +951,8 @@
     return {
       phase: phase,
       style: (state && state.exterior_style) || "mixed",
+      step: step,
+      level: level,
       walls: walls,
       hasFloor: hasFloor,
       hasDoor: hasDoor,
@@ -1289,8 +1291,10 @@
       spinFrom = null;
     }
     var elapsed = spinFrom === null ? 0 : now - spinFrom;
-    var auto = (!reduced && mode === "inside" && !orbit.drag) ? elapsed * 0.00012 : 0;
-    var angle = 0.48 + orbit.yaw + auto;
+    var auto = (!reduced && mode === "inside" && !orbit.drag && elapsed > 4000) ? (elapsed - 4000) * 0.00012 : 0;
+    var spec = houseSpec();
+    var hero = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
+    var angle = (hero ? 0.62 : 0.48) + orbit.yaw + auto;
     var elev = 20 * Math.PI / 180;
     var box = new THREE.Box3();
     if (lockedGroup) box.setFromObject(lockedGroup);
@@ -1302,7 +1306,7 @@
     // Fit the model and leave at least 15% of the frame empty above its top.
     var fitH = (size.y * 1.22) / (2 * Math.tan(fov / 2) * 0.7);
     var fitW = (Math.max(size.x, size.z) * 1.08) / (2 * Math.tan(fov / 2) * Math.max(0.6, camera.aspect) * 0.78);
-    var dist = Math.max(16, fitH, fitW) * 1.2;
+    var dist = Math.max(16, fitH, fitW) * (hero ? 1.28 : 1.2);
     camera.position.set(
       center.x - Math.sin(angle) * dist * Math.cos(elev),
       center.y + dist * Math.sin(elev) + size.y * 0.08,

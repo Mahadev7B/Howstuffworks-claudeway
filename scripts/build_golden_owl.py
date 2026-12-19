@@ -84,9 +84,9 @@ def wing(mesh: Mesh, side: float) -> None:
 
     def point(s: float, c: float, lift: float = 0.0):
         reach = 0.34 + s * 1.72
-        # Leading edge climbs, then the tip settles. Trailing edge stays lower.
-        lead_y = 1.18 + math.sin(s * math.pi * 0.92) * 0.48 - s * 0.06
-        trail_y = 0.74 + math.sin(s * math.pi) * 0.2 - s * 0.16
+        # Proud celebratory V-sweep: the tips rise above the shoulders.
+        lead_y = 1.16 + math.sin(s * math.pi * 0.88) * 0.72 + s * 0.38
+        trail_y = 0.78 + math.sin(s * math.pi) * 0.32 + s * 0.16
         # Crystal ridges so each facet catches a different highlight.
         ridge = 0.045 * math.sin(s * math.pi * 6.0) * math.sin(c * math.pi)
         y = lead_y * (1.0 - c) + trail_y * c + lift + ridge
