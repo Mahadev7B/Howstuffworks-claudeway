@@ -59,7 +59,7 @@
   }
 
   function paintBrick(ctx, w, h) {
-    ctx.fillStyle = "#8d8178";
+    ctx.fillStyle = "#6e625a";
     ctx.fillRect(0, 0, w, h);
     var rows = 16;
     var cols = 8;
@@ -70,9 +70,9 @@
     for (row = 0; row < rows; row += 1) {
       var offset = (row % 2) ? bw / 2 : 0;
       for (col = -1; col < cols + 1; col += 1) {
-        var r = 148 + Math.floor(rnd() * 36);
-        var g = 72 + Math.floor(rnd() * 22);
-        var b = 52 + Math.floor(rnd() * 14);
+        var r = 132 + Math.floor(rnd() * 58);
+        var g = 58 + Math.floor(rnd() * 32);
+        var b = 40 + Math.floor(rnd() * 18);
         ctx.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
         ctx.fillRect(col * bw + offset + gap, row * bh + gap, bw - gap * 2, bh - gap * 2);
       }
@@ -87,10 +87,10 @@
     for (i = 0; i < 16; i += 1) {
       ctx.fillStyle = i % 2 ? "#ebe6de" : "#f7f4ef";
       ctx.fillRect(0, i * band, w, band - 2);
-      ctx.fillStyle = "rgba(120, 112, 102, 0.35)";
-      ctx.fillRect(0, i * band + band - 3, w, 3);
-      ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
-      ctx.fillRect(0, i * band, w, 1.5);
+      ctx.fillStyle = "rgba(70, 62, 54, 0.62)";
+      ctx.fillRect(0, i * band + band - 4, w, 4);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+      ctx.fillRect(0, i * band, w, 2);
     }
   }
 
@@ -105,8 +105,8 @@
       var x = (row % 2) ? -w / 16 : 0;
       while (x < w) {
         var bw = w / 7 + (rnd() - 0.5) * (w / 28);
-        var tone = 168 + Math.floor(rnd() * 36);
-        ctx.fillStyle = "rgb(" + tone + "," + (tone - 8) + "," + (tone - 18) + ")";
+        var tone = 148 + Math.floor(rnd() * 62);
+        ctx.fillStyle = "rgb(" + tone + "," + (tone - 12) + "," + (tone - 26) + ")";
         ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
         x += bw;
       }
@@ -329,7 +329,7 @@
       color: tint || 0xffffff,
       roughness: 1,
       metalness: name === "wood" ? 0.04 : 0.02,
-      normalScale: new THREE.Vector2(name === "siding" ? 0.7 : 1.15, name === "siding" ? 0.7 : 1.15)
+      normalScale: new THREE.Vector2(name === "siding" ? 1.15 : 1.7, name === "siding" ? 1.15 : 1.7)
     });
     mat.userData.keep = true;
     return mat;
@@ -1209,7 +1209,7 @@
       metalness: 0.04,
       roughness: 0.08,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.08,
       envMapIntensity: 1.45,
       side: THREE.DoubleSide,
       depthWrite: false
@@ -1243,44 +1243,122 @@
   }
 
   function foliageCluster(parent, x, z, s) {
-    var mat = new THREE.MeshStandardMaterial({ color: 0x1c4630, roughness: 0.92, metalness: 0 });
+    var mat = new THREE.MeshStandardMaterial({ color: 0x1a4630, roughness: 0.9, metalness: 0 });
+    var grass = new THREE.MeshStandardMaterial({ color: 0x2f6a3c, roughness: 0.95, metalness: 0 });
     mat.userData.keep = true;
-    var spots = [[0, 0, 1], [0.42, 0.12, 0.72], [-0.36, 0.08, 0.66], [0.1, -0.28, 0.58]];
+    grass.userData.keep = true;
+    addBox(parent, 1.6 * s, 0.16, 1.1 * s, x, 0.1, z, mapped("stone"));
+    var spots = [[0, 0.15, 1], [0.38, 0.55, 0.7], [-0.34, 0.42, 0.66], [0.12, 0.85, 0.52], [-0.08, 0.2, 0.8]];
     spots.forEach(function (spot) {
-      var leaf = new THREE.Mesh(new THREE.SphereGeometry(0.62 * s * spot[2], 8, 6), mat);
-      leaf.scale.set(1.25, 0.7, 1.05);
-      leaf.position.set(x + spot[0] * s, 0.28 * s * spot[2], z + spot[1] * s);
+      var leaf = new THREE.Mesh(new THREE.SphereGeometry(0.48 * s * spot[2], 8, 6), mat);
+      leaf.scale.set(1.2, 0.72, 1.05);
+      leaf.position.set(x + spot[0] * s, 0.22 + spot[1] * s, z + spot[0] * 0.2 * s);
       parent.add(leaf);
     });
-    var lamp = new THREE.PointLight(0xffc48a, 0.42, 4.5, 2);
-    lamp.position.set(x, 0.35, z + 0.2);
+    var blade;
+    for (blade = 0; blade < 5; blade += 1) {
+      var tuft = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.7 * s, 0.04 * s), grass);
+      tuft.position.set(x - 0.4 * s + blade * 0.18 * s, 0.42 * s, z + 0.35 * s);
+      tuft.rotation.z = (blade - 2) * 0.12;
+      parent.add(tuft);
+    }
+    var lamp = new THREE.PointLight(0xffc48a, 0.7, 5.5, 2);
+    lamp.position.set(x, 0.45, z + 0.25);
     parent.add(lamp);
-    addBox(parent, 0.08, 0.08, 0.08, x, 0.08, z + 0.15, basic(0xffe1b0, 1));
+    addBox(parent, 0.1, 0.08, 0.1, x, 0.1, z + 0.2, basic(0xffe1b0, 1));
+  }
+
+  function ornamentalTree(parent, x, z, s) {
+    var bark = mapped("wood");
+    addBox(parent, 0.18 * s, 1.5 * s, 0.18 * s, x, 0.75 * s, z, bark);
+    addBox(parent, 0.7 * s, 0.1 * s, 0.1 * s, x + 0.28 * s, 1.15 * s, z, bark);
+    addBox(parent, 0.1 * s, 0.1 * s, 0.65 * s, x - 0.1 * s, 1.35 * s, z + 0.22 * s, bark);
+    var canopy = new THREE.MeshStandardMaterial({ color: 0x1d4d32, roughness: 0.88 });
+    canopy.userData.keep = true;
+    [[0, 1.7, 0, 0.7], [0.45, 1.45, 0.1, 0.48], [-0.4, 1.5, -0.15, 0.46], [0.1, 1.95, 0.2, 0.4]].forEach(function (c) {
+      var leaf = new THREE.Mesh(new THREE.SphereGeometry(c[3] * s, 8, 6), canopy);
+      leaf.scale.set(1.15, 0.8, 1);
+      leaf.position.set(x + c[0] * s, c[1] * s, z + c[2] * s);
+      parent.add(leaf);
+    });
+    var lamp = new THREE.PointLight(0xffc48a, 0.65, 6, 2);
+    lamp.position.set(x, 0.4, z + 0.3);
+    parent.add(lamp);
   }
 
   function gardenBed(parent, spots) {
     spots.forEach(function (spot) { foliageCluster(parent, spot[0], spot[1], spot[2]); });
   }
 
-  function cladRoof(parent, w, d, y, overhang, cx, cz) {
+  function slateMat() {
+    if (cache.slate) return cache.slate;
+    var mat = new THREE.MeshStandardMaterial({ color: 0x2a3344, roughness: 0.48, metalness: 0.28 });
+    mat.userData.keep = true;
+    cache.slate = mat;
+    return mat;
+  }
+
+  function cladRoof(parent, w, d, y, overhang, cx, cz, cyan) {
     var g = new THREE.Group();
     g.position.set(cx || 0, 0, cz || 0);
     var rw = w + overhang * 2;
     var rd = d + overhang * 2;
-    addBox(g, rw, 0.22, rd, 0, y, 0, lambert(0xf4f1ea, 0x000000, 0));
-    addBox(g, rw - 0.15, 0.1, rd - 0.15, 0, y - 0.16, 0, mapped("wood"));
-    addBox(g, rw, 0.22, 0.14, 0, y - 0.02, rd / 2, frameMat());
-    addBox(g, rw, 0.22, 0.14, 0, y - 0.02, -rd / 2, frameMat());
-    addBox(g, 0.14, 0.22, rd, rw / 2, y - 0.02, 0, frameMat());
-    addBox(g, 0.14, 0.22, rd, -rw / 2, y - 0.02, 0, frameMat());
+    addBox(g, rw, 0.16, rd, 0, y, 0, slateMat());
+    var seam;
+    for (seam = -4; seam <= 4; seam += 1) {
+      addBox(g, 0.045, 0.05, rd - 0.2, seam * (rw / 9), y + 0.1, 0, lambert(0x303a4b, 0x000000, 0));
+    }
+    addBox(g, rw - 0.2, 0.08, rd - 0.2, 0, y - 0.14, 0, mapped("wood"));
+    var coping = lambert(0x242c3a, 0x000000, 0);
+    addBox(g, rw, 0.2, 0.16, 0, y + 0.08, rd / 2, coping);
+    addBox(g, rw, 0.2, 0.16, 0, y + 0.08, -rd / 2, coping);
+    addBox(g, 0.16, 0.2, rd, rw / 2, y + 0.08, 0, coping);
+    addBox(g, 0.16, 0.2, rd, -rw / 2, y + 0.08, 0, coping);
+    if (cyan) {
+      addBox(g, rw + 0.05, 0.04, 0.05, 0, y + 0.2, -rd / 2, basic(0x7af6ff, 1));
+      addBox(g, rw + 0.05, 0.04, 0.05, 0, y + 0.2, rd / 2, basic(0x7af6ff, 1));
+    }
     var i;
-    for (i = -2; i <= 2; i += 1) {
-      addBox(g, 0.16, 0.04, 0.16, i * rw * 0.16, y - 0.24, -rd * 0.28, basic(0xffe4b8, 1));
-      var down = new THREE.PointLight(0xffc48a, 0.38, 5, 2);
-      down.position.set(i * rw * 0.16, y - 0.4, -rd * 0.28);
+    for (i = -3; i <= 3; i += 1) {
+      addBox(g, 0.14, 0.04, 0.14, i * rw * 0.12, y - 0.2, -rd * 0.32, basic(0xffe4b8, 1));
+      var down = new THREE.PointLight(0xffc48a, 0.55, 6, 2);
+      down.position.set(i * rw * 0.12, y - 0.45, -rd * 0.34);
       g.add(down);
     }
     parent.add(g);
+  }
+
+  function recessedWindow(parent, w, h, x, y, z, rot) {
+    var g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rot || 0;
+    var frame = frameMat();
+    addBox(g, w, 0.07, 0.1, 0, h / 2, 0, frame);
+    addBox(g, w, 0.07, 0.1, 0, -h / 2, 0, frame);
+    addBox(g, 0.07, h, 0.1, -w / 2, 0, 0, frame);
+    addBox(g, 0.07, h, 0.1, w / 2, 0, 0, frame);
+    addBox(g, 0.045, h, 0.08, 0, 0, 0, frame);
+    addBox(g, w, 0.045, 0.08, 0, 0, 0, frame);
+    addBox(g, w - 0.12, h - 0.12, 0.03, 0, 0, -0.18, windowGlass());
+    parent.add(g);
+  }
+
+  function furnishRoom(parent, y, warm) {
+    addBox(parent, 14.6, 0.08, 10.2, 0, y + 0.06, 0, mapped("wood"));
+    sofa(parent, -3.2, y, -2.2, 0.04, 0xd8c4a2);
+    addBox(parent, 1.5, 0.28, 0.85, -3.1, y + 0.28, -3.5, lambert(0xc4a574, 0x6a4520, 0.15));
+    addBox(parent, 2.2, 0.78, 1.0, 3.4, y + 0.45, 1.1, lambert(0xe7d3b0, 0x8a6230, 0.12));
+    addBox(parent, 0.38, 0.62, 0.38, 2.6, y + 0.38, 0.2, lambert(0xd9c4a0, 0x000000, 0));
+    addBox(parent, 0.38, 0.62, 0.38, 4.2, y + 0.38, 0.2, lambert(0xd9c4a0, 0x000000, 0));
+    addBox(parent, 1.8, 0.08, 1.1, 0.4, y + 0.72, -0.4, lambert(0xe8d7bc, 0x000000, 0));
+    addBox(parent, 0.08, 0.7, 0.08, 0.4, y + 1.15, -0.4, lambert(0x3a2a1c, 0x000000, 0));
+    addBox(parent, 0.28, 0.08, 0.28, 0.4, y + 1.5, -0.4, basic(0xffcf86, 1));
+    var i;
+    for (i = 0; i < 7; i += 1) {
+      addBox(parent, 1.15, 0.1, 0.38, -6.2, y + 0.2 + i * 0.38, -3.4 + i * 0.38, mapped("wood"));
+    }
+    roomLight(parent, -2.2, y + 2.4, -2.6, warm || 0xffcf86, 3.4, 18);
+    roomLight(parent, 2.8, y + 2.2, -2.2, 0xffcf86, 2.8, 16);
   }
 
   function buildCladHome(spec) {
@@ -1299,22 +1377,20 @@
     addBox(root, 2.6, H, 0.22, 6.7, 0.52 + H / 2, -D / 2, cladMat(style, "siding"));
     addBox(root, 3.6, 0.7, 0.22, -3.7, 0.52 + H - 0.35, -D / 2, cladMat(style, "siding"));
     addBox(root, 3.8, 0.7, 0.22, 3.5, 0.52 + H - 0.35, -D / 2, cladMat(style, "siding"));
-    addBox(root, 0.22, H, D, -W / 2, 0.52 + H / 2, 0, cladMat(style, "siding"));
-    addBox(root, 0.22, H, D, W / 2, 0.52 + H / 2, 0, cladMat(style, "siding"));
-    addBox(root, W, H, 0.22, 0, 0.52 + H / 2, D / 2, cladMat(style, "siding"));
-    addBox(root, W - 0.6, 0.1, D - 0.6, 0, 0.58, 0, mapped("wood"));
-    // Warm interior visible through the glass.
-    addBox(root, W - 1.2, H - 0.6, 0.08, 0, 0.7 + H * 0.42, D / 2 - 0.4, lambert(0xf6e2c4, 0xffc48a, 0.85));
-    addBox(root, 3.2, 3.2, 0.04, -3.7, 2.3, -D / 2 + 0.35, basic(0xffc98a, 0.82));
-    addBox(root, 3.3, 3.2, 0.04, 3.5, 2.3, -D / 2 + 0.35, basic(0xffc98a, 0.82));
-    sofa(root, -3.4, 0.58, -2.4, 0.05, 0xd7c4a4);
-    addBox(root, 1.6, 0.12, 0.9, -3.3, 1.05, -3.6, lambert(0xe7d3b4, 0xc49a62, 0.35));
-    addBox(root, 1.1, 0.8, 0.06, 3.6, 2.3, D / 2 - 0.55, lambert(0xc4a574, 0xffb36b, 0.4));
-    roomLight(root, -2.6, 2.8, -1.6, 0xffb36b, 3.2, 18);
-    roomLight(root, 3.2, 2.6, 0.4, 0xffc48a, 2.4, 16);
-    addBox(root, W - 1.6, 0.06, 0.18, 0, H + 0.15, -1.2, basic(0xffe4b8, 1));
-    warmPane(root, 3.5, 3.6, 3.5, 2.35, -D / 2 - 0.08, 0);
-    warmPane(root, 3.3, 3.6, -3.7, 2.35, -D / 2 - 0.08, 0);
+    addBox(root, 0.28, H, 2.2, -W / 2, 0.52 + H / 2, -3.6, cladMat(style, "brick"));
+    addBox(root, 0.28, H, 2.2, -W / 2, 0.52 + H / 2, 3.6, cladMat(style, "siding"));
+    addBox(root, 0.22, 0.7, D, -W / 2, 0.52 + H - 0.35, 0, cladMat(style, "siding"));
+    addBox(root, 0.28, H, 2.2, W / 2, 0.52 + H / 2, -3.6, cladMat(style, "stone"));
+    addBox(root, 0.28, H, 2.2, W / 2, 0.52 + H / 2, 3.6, cladMat(style, "siding"));
+    addBox(root, 0.22, 0.7, D, W / 2, 0.52 + H - 0.35, 0, cladMat(style, "siding"));
+    addBox(root, W, 1.15, 0.28, 0, 1.1, D / 2, mapped("stone"));
+    addBox(root, W, H - 1.15, 0.22, 0, 1.7 + (H - 1.15) / 2, D / 2, cladMat(style, "siding"));
+    addBox(root, W + 0.1, 0.1, 0.16, 0, 0.52 + H, -D / 2 - 0.02, lambert(0xe7e1d6, 0x000000, 0));
+    furnishRoom(root, 0.52, 0xffcf86);
+    recessedWindow(root, 3.5, 3.7, 3.5, 2.4, -D / 2, 0);
+    recessedWindow(root, 3.3, 3.7, -3.7, 2.4, -D / 2, 0);
+    recessedWindow(root, 2.6, 3.2, -W / 2, 2.3, 0, -Math.PI / 2);
+    recessedWindow(root, 2.6, 3.2, W / 2, 2.3, 0, Math.PI / 2);
     addBox(root, 1.5, 3.3, 0.1, -1.5, 2.2, -D / 2 - 0.18, frameMat());
     addBox(root, 1.15, 3.0, 0.06, -1.5, 2.1, -D / 2 - 0.12, windowGlass());
     sconce(root, -3.3, 2.5, -D / 2 - 0.2);
@@ -1329,30 +1405,38 @@
     addBox(root, W + 1.6, 1.05, 0.05, 0, slabY + 0.62, -(D + 1.6) / 2, windowGlass());
     addBox(root, 0.05, 1.05, D + 1.4, -(W + 1.6) / 2, slabY + 0.62, 0, windowGlass());
     addBox(root, 0.05, 1.05, D + 1.4, (W + 1.6) / 2, slabY + 0.62, 0, windowGlass());
+    if (spec && spec.cyan) {
+      addBox(root, W + 1.7, 0.04, 0.05, 0, slabY + 1.18, -(D + 1.6) / 2, basic(0x7af6ff, 1));
+    }
     addBox(root, 3.2, H, 0.22, -6.4, slabY + 0.2 + H / 2, -D / 2, cladMat(style, "siding"));
     addBox(root, 2.6, H, 0.28, -0.4, slabY + 0.2 + H / 2, -D / 2, cladMat(style, "brick"));
     addBox(root, 2.4, H, 0.22, 6.8, slabY + 0.2 + H / 2, -D / 2, cladMat(style, "siding"));
     addBox(root, 3.4, 0.65, 0.22, -3.8, slabY + 0.2 + H - 0.32, -D / 2, cladMat(style, "siding"));
     addBox(root, 4.2, 0.65, 0.22, 3.6, slabY + 0.2 + H - 0.32, -D / 2, cladMat(style, "siding"));
-    addBox(root, 0.22, H, D, -W / 2, slabY + 0.2 + H / 2, 0, cladMat(style, "siding"));
-    addBox(root, 0.22, H, D, W / 2, slabY + 0.2 + H / 2, 0, cladMat(style, "siding"));
+    addBox(root, 0.28, H, 2.2, -W / 2, slabY + 0.2 + H / 2, -3.6, cladMat(style, "brick"));
+    addBox(root, 0.28, H, 2.2, -W / 2, slabY + 0.2 + H / 2, 3.6, cladMat(style, "siding"));
+    addBox(root, 0.22, 0.65, D, -W / 2, slabY + 0.2 + H - 0.32, 0, cladMat(style, "siding"));
+    addBox(root, 0.28, H, 2.2, W / 2, slabY + 0.2 + H / 2, -3.6, cladMat(style, "stone"));
+    addBox(root, 0.28, H, 2.2, W / 2, slabY + 0.2 + H / 2, 3.6, cladMat(style, "siding"));
+    addBox(root, 0.22, 0.65, D, W / 2, slabY + 0.2 + H - 0.32, 0, cladMat(style, "siding"));
     addBox(root, W, H, 0.22, 0, slabY + 0.2 + H / 2, D / 2, cladMat(style, "siding"));
-    warmPane(root, 4.0, 3.5, 3.6, slabY + 2.55, -D / 2 - 0.08, 0);
-    warmPane(root, 3.1, 3.4, -3.8, slabY + 2.5, -D / 2 - 0.08, 0);
-    addBox(root, 3.0, 3.1, 0.04, -3.8, slabY + 2.4, -D / 2 + 0.35, basic(0xffc98a, 0.8));
-    addBox(root, 3.8, 3.1, 0.04, 3.6, slabY + 2.4, -D / 2 + 0.35, basic(0xffc98a, 0.8));
-    bed(root, 3.4, slabY + 0.25, -1.2);
-    roomLight(root, 1.2, slabY + 2.8, -0.6, 0xffc48a, 2.4, 16);
-    addBox(root, W - 1.8, 0.05, 0.16, 0, slabY + H - 0.05, -0.8, basic(0xffe4b8, 1));
-    cladRoof(root, W, D, slabY + H + 0.42, 1.35, 0, 0);
+    recessedWindow(root, 4.0, 3.6, 3.6, slabY + 2.55, -D / 2, 0);
+    recessedWindow(root, 3.1, 3.5, -3.8, slabY + 2.5, -D / 2, 0);
+    recessedWindow(root, 2.5, 3.1, -W / 2, slabY + 2.4, 0, -Math.PI / 2);
+    recessedWindow(root, 2.5, 3.1, W / 2, slabY + 2.4, 0, Math.PI / 2);
+    furnishRoom(root, slabY + 0.2, 0xffcf86);
+    bed(root, 3.4, slabY + 0.25, 1.6);
+    cladRoof(root, W, D, slabY + H + 0.42, 1.35, 0, 0, !!(spec && spec.cyan));
     gardenBed(root, [
       [-7.4, -6.2, 1.15], [-5.4, -7.1, 0.9], [6.6, -6.6, 1.05], [8.2, -4.6, 0.85],
       [-8.4, 1.4, 1.25], [8.0, 2.2, 1.2], [-7.2, -4.8, 1.05], [7.4, -3.6, 1.0]
     ]);
+    ornamentalTree(root, -9.2, -5.4, 1.15);
+    ornamentalTree(root, 9.4, -4.8, 1.05);
     if (finished) {
-      gardenBed(root, [[-6.6, 5.6, 0.8], [4.8, 6.0, 0.85], [-2.2, -7.4, 0.7], [2.6, -7.5, 0.75]]);
-      perch(root, 1.4, slabY + H + 0.58, -D / 2 + 0.3, 1.15);
+      gardenBed(root, [[-6.6, 5.6, 0.9], [4.8, 6.0, 0.95], [-2.2, -7.6, 0.8], [2.6, -7.7, 0.85]]);
     }
+    perch(root, 1.4, slabY + H + 0.58, -D / 2 + 0.3, 1.35);
     return root;
   }
 
@@ -1366,58 +1450,73 @@
     pavilionWall(parent, { x: x, z: z + d / 2, length: w, height: h, base: 0.26, rot: Math.PI });
     pavilionWall(parent, { x: x - w / 2, z: z, length: d, height: h, base: 0.26, rot: -Math.PI / 2 });
     glassSlab(parent, w + 0.5, 0.12, d + 0.4, x, h + 0.34, z, 0.18);
-    glassSofa(parent, x, 0.28, z);
-    roomLight(parent, x, 1.8, z, 0x9fe8ff, 1.1, 10);
+    sofa(parent, x - 0.4, 0.28, z, 0, 0xe7d3b0);
+    addBox(parent, 1.3, 0.22, 0.7, x + 0.6, 0.42, z - 1.1, lambert(0xc4a574, 0x6a4520, 0.2));
+    roomLight(parent, x, 1.6, z, 0xffcf86, 1.6, 10);
+    addBox(parent, 0.2, 0.06, 0.2, x, 0.12, z, basic(0xffe1b0, 1));
   }
 
   function lookoutTower(parent, x, z) {
     var w = 6.4;
     var d = 6.2;
-    addBox(parent, w, 9.2, d, x, 4.8, z, mapped("stone"));
-    addBox(parent, 1.3, 8.4, 1.3, x, 4.5, z, frost(0x8aeeff, 0xe8ffff, 0.35));
-    roomLight(parent, x, 3.4, z, 0x7af6ff, 1.3, 8);
-    var lookY = 9.5;
-    pavilionWall(parent, { x: x, z: z - d / 2, length: w, height: 3.6, base: lookY });
-    pavilionWall(parent, { x: x + w / 2, z: z, length: d, height: 3.6, base: lookY, rot: Math.PI / 2 });
-    pavilionWall(parent, { x: x, z: z + d / 2, length: w, height: 3.6, base: lookY, rot: Math.PI });
-    pavilionWall(parent, { x: x - w / 2, z: z, length: d, height: 3.6, base: lookY, rot: -Math.PI / 2 });
-    glassSlab(parent, w + 0.8, 0.16, d + 0.8, x, lookY + 3.75, z, 0.22);
-    addBox(parent, w + 0.9, 0.05, 0.08, x, lookY + 3.88, z - (d + 0.8) / 2, basic(0x7af6ff, 1));
-    roomLight(parent, x, lookY + 1.6, z, 0xffe1b8, 1.2, 10);
+    addBox(parent, w, 11.2, d, x, 5.8, z, mapped("stone"));
+    addBox(parent, 1.15, 15.6, 1.15, x, 8.0, z, frost(0x8aeeff, 0xe8ffff, 0.42));
+    roomLight(parent, x, 5.2, z, 0x7af6ff, 2.0, 12);
+    var lookY = 11.6;
+    pavilionWall(parent, { x: x, z: z - d / 2, length: w, height: 5.0, base: lookY });
+    pavilionWall(parent, { x: x + w / 2, z: z, length: d, height: 5.0, base: lookY, rot: Math.PI / 2 });
+    pavilionWall(parent, { x: x, z: z + d / 2, length: w, height: 5.0, base: lookY, rot: Math.PI });
+    pavilionWall(parent, { x: x - w / 2, z: z, length: d, height: 5.0, base: lookY, rot: -Math.PI / 2 });
+    addBox(parent, w + 0.9, 0.16, d + 0.9, x, lookY + 5.15, z, slateMat());
+    addBox(parent, w + 1.0, 0.06, 0.07, x, lookY + 5.28, z - (d + 0.9) / 2, basic(0x7af6ff, 1));
+    addBox(parent, w + 1.0, 0.06, 0.07, x, lookY + 5.28, z + (d + 0.9) / 2, basic(0x7af6ff, 1));
+    roomLight(parent, x, lookY + 2.2, z, 0xffcf86, 1.6, 10);
   }
 
   function buildDreamHome(full) {
     var root = new THREE.Group();
-    var main = buildCladHome({ style: "mixed", step: "celebrate" });
+    var main = buildCladHome({ style: "mixed", step: "celebrate", cyan: true });
     // The clad home already includes its owl; the finale owl is placed after the wings.
     var perched = main.getObjectByName("glass-owl");
     if (perched) main.remove(perched);
     root.add(main);
-    lookoutTower(root, 11.6, 3.2);
-    glassConservatory(root, -12.4, -2.2);
-    // Right garden wing.
-    addBox(root, 8.4, 4.6, 6.2, 11.2, 2.6, -5.6, mapped("siding"));
-    addBox(root, 8.6, 0.16, 6.4, 11.2, 5.05, -5.6, mapped("wood"));
-    warmPane(root, 5.4, 3.2, 11.2, 2.5, -8.75, 0);
-    sofa(root, 11.0, 0.5, -5.4, 0, 0xd8c4a2);
-    roomLight(root, 11.2, 2.4, -5.6, 0xffc48a, 1.4, 12);
+    lookoutTower(root, 10.8, 4.4);
+    // Screen-right glass conservatory, screen-left architectural pavilion.
+    glassConservatory(root, -12.6, -1.6);
+    addBox(root, 7.6, 1.2, 6.0, 12.0, 0.8, -5.2, mapped("stone"));
+    addBox(root, 7.2, 3.4, 5.6, 12.0, 3.1, -5.2, mapped("brick"));
+    addBox(root, 7.6, 0.12, 6.0, 12.0, 4.9, -5.2, mapped("wood"));
+    recessedWindow(root, 5.2, 2.8, 12.0, 2.8, -8.05, 0);
+    addBox(root, 7.4, 0.9, 0.05, 12.0, 5.5, -8.1, windowGlass());
+    sofa(root, 11.6, 0.55, -5.0, 0, 0xe0c8a4);
+    roomLight(root, 12.0, 2.6, -5.2, 0xffcf86, 1.8, 12);
     gardenBed(root, [
-      [-8.5, -8.2, 1.1], [-4.2, -8.6, 0.85], [5.4, -8.4, 1], [9.2, -7.2, 0.9],
-      [-14.2, 1.2, 1.05], [15.2, -1.4, 1], [-6.2, 6.4, 0.8], [7.4, 6.8, 0.85]
+      [-8.8, -7.4, 1.15], [-5.2, -7.8, 0.95], [6.2, -7.6, 1.05], [9.6, -6.4, 0.95],
+      [-14.6, 1.6, 1.1], [15.4, -0.6, 1.05]
     ]);
+    ornamentalTree(root, -15.2, -4.2, 1.25);
+    ornamentalTree(root, 16.0, -3.4, 1.15);
     if (!full) {
-      perch(root, 0.6, 12.1, -4.6, 1.35);
+      perch(root, 0.6, 12.1, -4.6, 1.55);
       return root;
     }
-    var pool = addBox(root, 14.5, 0.28, 5.4, -0.4, 0.22, -11.6, waterMaterial());
+    var pool = addBox(root, 13.6, 0.22, 4.6, -0.6, 0.2, -11.4, waterMaterial());
     pool.name = "reflection-pool";
-    addBox(root, 15.4, 0.16, 6.2, -0.4, 0.08, -11.6, mapped("stone"));
+    addBox(root, 14.6, 0.14, 5.5, -0.6, 0.08, -11.4, mapped("stone"));
+    addBox(root, 13.8, 0.08, 0.18, -0.6, 0.3, -9.15, mapped("stone"));
+    addBox(root, 13.8, 0.08, 0.18, -0.6, 0.3, -13.65, mapped("stone"));
     var strip;
     for (strip = 0; strip < 3; strip += 1) {
-      addBox(root, 12.6, 0.04, 0.1, -0.4, 0.28, -13.2 + strip * 1.5, basic(0x7af6ff, 0.95));
+      addBox(root, 11.8, 0.04, 0.08, -0.6, 0.26, -12.6 + strip * 1.2, basic(0x7af6ff, 0.95));
     }
-    roomLight(root, -0.4, 0.4, -11.6, 0x7af6ff, 2.2, 16);
-    gardenBed(root, [[-7.2, -12.4, 0.9], [6.4, -12.6, 0.95], [-2.4, -14.2, 0.7], [3.2, -14.0, 0.72]]);
+    roomLight(root, -0.6, 0.35, -11.4, 0x5ee7ff, 2.4, 16);
+    var paver;
+    for (paver = 0; paver < 4; paver += 1) {
+      addBox(root, 1.5, 0.08, 0.7, 0.2, 0.08, -7.6 - paver * 0.85, mapped("stone"));
+    }
+    gardenBed(root, [[-8.6, -11.2, 0.95], [7.4, -11.0, 1.0], [-8.2, -14.6, 0.85], [6.8, -14.8, 0.9]]);
+    ornamentalTree(root, -10.4, -13.6, 1.05);
+    ornamentalTree(root, 9.2, -13.8, 1.0);
     perch(root, 0.4, 12.15, -4.4, 2.05);
     return root;
   }
