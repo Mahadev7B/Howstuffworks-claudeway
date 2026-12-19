@@ -1155,22 +1155,22 @@
   function seatLevel1Ghost(group, offer) {
     if (!group || !offer) return;
     var span = 18.6;
-    var base = 1.31;
+    var base = 1.52;
     var height = 10.15;
     if (offer.type === "door") {
       group.position.set(10 + 3.15, base + 3.55, 10 - span / 2 + 0.1);
       var doorGlow = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.2, 6.4),
+        new THREE.PlaneGeometry(3.1, 6.3),
         new THREE.MeshBasicMaterial({
-          color: 0xff8a28,
+          color: 0xff9a3c,
           transparent: true,
-          opacity: 0.7,
+          opacity: 0.5,
           depthWrite: false,
           side: THREE.DoubleSide
         })
       );
       doorGlow.material.toneMapped = false;
-      doorGlow.position.set(0, 0.1, -0.2);
+      doorGlow.position.set(0, 0.1, -0.35);
       group.add(doorGlow);
     } else if (offer.type === "roof") {
       group.position.set(10, base + height + 0.7, 10);
@@ -1195,7 +1195,7 @@
       group.add(preview);
       var rim = new THREE.LineSegments(
         new THREE.EdgesGeometry(preview.geometry),
-        new THREE.LineBasicMaterial({ color: 0xf4fdff, transparent: true, opacity: 0.9 })
+        new THREE.LineBasicMaterial({ color: 0x9fe4f4, transparent: true, opacity: 0.42 })
       );
       group.add(rim);
       return;
