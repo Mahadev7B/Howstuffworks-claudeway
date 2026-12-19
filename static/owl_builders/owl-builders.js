@@ -1009,7 +1009,9 @@
     clearGroup(ghostGroup);
     clearGroup(activeGroup);
     if (state && state.offer && mode !== "inside") {
-      ghostGroup.add(pieceGroup(state.offer, "ghost"));
+      var ghost = pieceGroup(state.offer, "ghost");
+      if ((state.level || 1) === 1) seatLevel1Ghost(ghost, state.offer);
+      ghostGroup.add(ghost);
       if (draft) activeGroup.add(pieceGroup(shownPiece(), "active"));
     }
     syncGuide();
@@ -1147,10 +1149,23 @@
     ignorePointer(guideGroup);
   }
 
+  function seatLevel1Ghost(group, offer) {
+    if (!group || !offer) return;
+    if (offer.type === "door") {
+      group.position.set(10 - 3.15, 1.18 + 3.15, 10 - 19.2 / 2 + 0.08);
+    } else if (offer.type === "roof") {
+      group.position.set(10, 1.18 + 8.35 - 0.18, 10);
+      group.scale.set(0.9, 1, 0.9);
+    } else if (offer.type === "wall") {
+      group.position.y = 1.18 + 8.35 / 2;
+    }
+  }
+
   function syncGuide() {
     if (!guideGroup) return;
     clearGroup(guideGroup);
     if (!state || mode === "inside") return;
+    if ((state.level || 1) === 1) return;
     if (!state.offer) {
       if (state.step && state.step !== "intro" && state.step !== "celebrate") drawStageGuide();
       return;
@@ -1295,11 +1310,11 @@
     var spec = houseSpec();
     var hero = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
     var level1 = (spec.level || 1) === 1;
-    var angle = (level1 ? 0.7 : (hero ? 0.62 : 0.48)) + orbit.yaw + auto;
-    var elev = (level1 ? 12 : (hero ? 16 : 20)) * Math.PI / 180;
+    var angle = (level1 ? 0.68 : (hero ? 0.62 : 0.48)) + orbit.yaw + auto;
+    var elev = (level1 ? 27 : (hero ? 16 : 20)) * Math.PI / 180;
     var box = new THREE.Box3();
     if (lockedGroup) box.setFromObject(lockedGroup);
-    if (guideGroup && guideGroup.children.length) box.expandByObject(guideGroup);
+    if (!level1 && guideGroup && guideGroup.children.length) box.expandByObject(guideGroup);
     if (box.isEmpty()) box.set(new THREE.Vector3(2, 0, 2), new THREE.Vector3(18, 6, 18));
     var size = box.getSize(new THREE.Vector3());
     var center = box.getCenter(new THREE.Vector3());
@@ -1307,13 +1322,13 @@
     // Fit the model and leave at least 15% of the frame empty above its top.
     var fitH = (size.y * 1.22) / (2 * Math.tan(fov / 2) * 0.7);
     var fitW = (Math.max(size.x, size.z) * 1.08) / (2 * Math.tan(fov / 2) * Math.max(0.6, camera.aspect) * 0.78);
-    var dist = Math.max(16, fitH, fitW) * (level1 ? 1.22 : (hero ? 1.06 : 1.2));
+    var dist = Math.max(16, fitH, fitW) * (level1 ? 1.34 : (hero ? 1.06 : 1.2));
     camera.position.set(
       center.x - Math.sin(angle) * dist * Math.cos(elev),
       center.y + dist * Math.sin(elev) + size.y * 0.08,
       center.z - Math.cos(angle) * dist * Math.cos(elev)
     );
-    camera.lookAt(center.x, center.y - size.y * (level1 ? 0.04 : 0.14), center.z);
+    camera.lookAt(center.x, center.y + size.y * (level1 ? 0.02 : -0.14), center.z);
   }
 
   function tick(now) {
