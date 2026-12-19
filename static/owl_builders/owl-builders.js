@@ -1,4 +1,4 @@
-/* Owl Builders Level 1. The owl picks every piece. The camera stays guided. */
+/* Owl Builders levels 1–4. The owl picks every piece. Free build stays locked. */
 (function () {
   "use strict";
 
@@ -28,6 +28,8 @@
   var ground = null;
   var interiorLight = null;
   var interiorCool = null;
+  var composer = null;
+  var bloomPass = null;
   var pointer = new THREE.Vector2();
   var lastPieces = "";
   var opusOk = null;
@@ -59,6 +61,14 @@
   var freshPanel = document.getElementById("fresh-confirm");
   var freshYes = document.getElementById("fresh-yes");
   var freshNo = document.getElementById("fresh-no");
+  var nextBtn = document.getElementById("next-level");
+  var swatches = document.getElementById("swatches");
+  var levelSwitch = document.getElementById("level-switch");
+  var gameRoot = document.querySelector(".game");
+  var keyLight = null;
+  var warmScene = false;
+  var orbit = { yaw: 0, drag: null };
+  var spinFrom = null;
 
   var STEP_LABEL = {
     intro: "Let's begin",
@@ -69,7 +79,28 @@
     floor: "The floor",
     door: "The door",
     roof: "The roof",
-    celebrate: "Your home"
+    celebrate: "Your home",
+    expand: "Downstairs",
+    stair: "The upstairs",
+    upper: "Glass walls",
+    wrap: "The outside",
+    wings: "New wings",
+    garden: "The garden"
+  };
+
+  var NEXT_LABEL = {
+    1: "Build upstairs",
+    2: "Add real walls",
+    3: "Dream home"
+  };
+
+  var LEVEL_PIECE = {
+    expand: "Downstairs rooms",
+    stair: "Stair and balcony",
+    upper: "Upstairs glass",
+    wrap: "Brick, siding, or stone",
+    wings: "Tower and porch",
+    garden: "Pool and trees"
   };
 
   function readManifest() {
@@ -286,16 +317,36 @@
     csrf = data.csrf_token || csrf;
     mode = data.camera === "inside" ? "inside" : "guided";
     if (data.free_camera === true) mode = "guided";
+    var level = data.level || 1;
+    if (gameRoot) {
+      gameRoot.setAttribute("data-level", String(level));
+      gameRoot.setAttribute("data-style", data.exterior_style || "mixed");
+    }
     homeTitle.textContent = data.home_title || "Your first home";
-    stepLabel.textContent = STEP_LABEL[data.step] || "Your home";
-    pieceLabel.textContent = offerWords(data.offer);
+    var stepName = STEP_LABEL[data.step] || "Your home";
+    stepLabel.textContent = level > 1 ? ("Level " + level + " · " + stepName) : stepName;
+    pieceLabel.textContent = offerWords(data.offer, data);
     if (data.caption) caption.textContent = data.caption;
     var building = data.step && data.step !== "intro" && data.step !== "celebrate";
     beginBtn.hidden = data.step !== "intro";
     placeBtn.hidden = !building;
     ownBtn.hidden = data.build_on_your_own !== true;
     againBtn.hidden = data.step !== "celebrate";
+    againBtn.textContent = level > 1 ? "Play this level again" : "Build with Owl again";
+    if (nextBtn) {
+      nextBtn.hidden = !(data.step === "celebrate" && data.next_level);
+      if (data.next_level) nextBtn.textContent = NEXT_LABEL[level] || "Next level";
+    }
+    markSwatches(data.exterior_style || "mixed");
+    if (swatches) {
+      swatches.hidden = !(level === 3 && (data.step === "wrap" || data.step === "celebrate"));
+    }
+    if (levelSwitch && data.step !== "celebrate") levelSwitch.hidden = true;
     if (data.step !== "celebrate") soon.hidden = true;
+    if (data.step === "celebrate") {
+      orbit.yaw = 0;
+      spinFrom = null;
+    }
     startScreen.hidden = true;
     freshPanel.hidden = true;
     draft = null;
@@ -303,9 +354,12 @@
     syncHouse();
     syncOverlay();
     if (data.preload) preload(data.preload);
+    if (data.step === "celebrate") refreshSwitch();
   }
 
-  function offerWords(offer) {
+  function offerWords(offer, data) {
+    var view = data || state;
+    if (view && view.level > 1) return LEVEL_PIECE[view.step] || "";
     if (!offer) return "";
     if (offer.type === "wall") return offer.size_ft + " ft wall";
     if (offer.type === "floor") return "Floor";
@@ -520,17 +574,22 @@
       return;
     }
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+        preserveDrawingBuffer: true
+      });
     } catch (err) {
       fallback.hidden = false;
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x0a1829);
+    renderer.setClearColor(0x061120);
     if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
     if (THREE.ACESFilmicToneMapping) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.02;
     }
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -542,12 +601,13 @@
     canvas.setAttribute("aria-label", "A glowing glass home on a dark night grid");
     scene = new THREE.Scene();
     scene.background = navyBackdrop();
-    scene.fog = new THREE.Fog(0x0a1829, 46, 118);
-    camera = new THREE.PerspectiveCamera(38, 1, 0.1, 300);
+    scene.fog = new THREE.Fog(0x071628, 86, 180);
+    camera = new THREE.PerspectiveCamera(36, 1, 0.1, 300);
+    installEnvironment();
     scene.add(new THREE.HemisphereLight(0x9fd0e6, 0x0a1829, 0.5));
-    var key = new THREE.DirectionalLight(0xe9f8ff, 1.25);
-    key.position.set(-18, 30, -16);
-    scene.add(key);
+    keyLight = new THREE.DirectionalLight(0xe9f8ff, 1.25);
+    keyLight.position.set(-18, 30, -16);
+    scene.add(keyLight);
     var rim = new THREE.DirectionalLight(0x8ae0ff, 0.72);
     rim.position.set(22, 12, 18);
     scene.add(rim);
@@ -577,6 +637,13 @@
     scene.add(guideGroup);
     raycaster = new THREE.Raycaster();
     resize();
+    installBloom();
+    if (window.OwlArchitect && window.OwlArchitect.whenOwlReady) {
+      window.OwlArchitect.whenOwlReady(function () {
+        lastPieces = "";
+        syncHouse();
+      });
+    }
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
@@ -590,9 +657,9 @@
     board.height = 256;
     var ctx = board.getContext("2d");
     var grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, "#0c1d33");
-    grad.addColorStop(0.55, "#0b1c30");
-    grad.addColorStop(1, "#0a1829");
+    grad.addColorStop(0, "#0e223d");
+    grad.addColorStop(0.55, "#0a1a30");
+    grad.addColorStop(1, "#061120");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 16, 256);
     var tex = new THREE.CanvasTexture(board);
@@ -610,8 +677,8 @@
     function fade(x, z) {
       var dist = Math.hypot(x - cx, z - cz) / 28;
       var glow = Math.max(0, 1 - dist);
-      glow = glow * glow * 0.22;
-      return [0.45 * glow, 0.72 * glow, 0.82 * glow];
+      glow = glow * glow * 0.34;
+      return [0.42 * glow, 0.78 * glow, 0.95 * glow];
     }
     function push(x1, z1, x2, z2) {
       var c1 = fade(x1, z1);
@@ -667,6 +734,33 @@
     renderer.setSize(width, height, false);
     camera.aspect = width / Math.max(1, height);
     camera.updateProjectionMatrix();
+    if (composer) composer.setSize(width, height);
+    if (bloomPass) bloomPass.setSize(width, height);
+  }
+
+  function installEnvironment() {
+    if (!THREE.PMREMGenerator || !renderer) return;
+    var pmrem = new THREE.PMREMGenerator(renderer);
+    var env = new THREE.Scene();
+    env.background = new THREE.Color(0x0e223d);
+    env.add(new THREE.HemisphereLight(0xb7dcff, 0x061120, 1.15));
+    var glow = new THREE.DirectionalLight(0xffe2b0, 1.4);
+    glow.position.set(-3, 5, 2);
+    env.add(glow);
+    var rim = new THREE.DirectionalLight(0x8ad8ff, 0.9);
+    rim.position.set(4, 2, -3);
+    env.add(rim);
+    scene.environment = pmrem.fromScene(env, 0.04).texture;
+    pmrem.dispose();
+  }
+
+  function installBloom() {
+    if (!THREE.EffectComposer || !THREE.RenderPass || !THREE.UnrealBloomPass) return;
+    composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    var size = renderer.getSize(new THREE.Vector2());
+    bloomPass = new THREE.UnrealBloomPass(size, 0.28, 0.22, 0.94);
+    composer.addPass(bloomPass);
   }
 
   function frostMaterial(kind) {
@@ -808,23 +902,110 @@
       var child = group.children[0];
       group.remove(child);
       child.traverse(function (node) {
-        if (node.geometry && node.geometry.dispose) node.geometry.dispose();
-        if (node.material && node.material.dispose) node.material.dispose();
+        if (node.geometry && node.geometry.dispose && !(node.geometry.userData && node.geometry.userData.keep)) {
+          node.geometry.dispose();
+        }
+        var mats = node.material ? [].concat(node.material) : [];
+        mats.forEach(function (mat) {
+          if (mat && mat.dispose && !(mat.userData && mat.userData.keep)) mat.dispose();
+        });
       });
+    }
+  }
+
+  function houseSpec() {
+    var level = (state && state.level) || 1;
+    var step = (state && state.step) || "intro";
+    var pieces = (state && state.pieces) || [];
+    var walls = 0;
+    var hasFloor = false;
+    var hasDoor = false;
+    var hasRoof = false;
+    pieces.forEach(function (piece) {
+      if (!piece) return;
+      if (piece.type === "wall") walls += 1;
+      else if (piece.type === "floor") hasFloor = true;
+      else if (piece.type === "door") hasDoor = true;
+      else if (piece.type === "roof") hasRoof = true;
+    });
+    var phase = "plinth";
+    if (level <= 1) {
+      if (step === "celebrate" || hasRoof) phase = "starter";
+      else if (hasDoor) phase = "door";
+      else if (hasFloor || walls >= 4) phase = "enclosed";
+      else if (walls >= 1) phase = "walls";
+    } else if (level === 2) {
+      if (step === "intro" || step === "expand") phase = "starter";
+      else if (step === "stair") phase = "expand";
+      else if (step === "upper") phase = "upstairs";
+      else phase = "twostory";
+    } else if (level === 3) {
+      phase = step === "intro" ? "twostory" : "wrapped";
+    } else if (step === "intro" || step === "wings") {
+      phase = "wrapped";
+    } else if (step === "garden") {
+      phase = "wings";
+    } else {
+      phase = "dream";
+    }
+    return {
+      phase: phase,
+      style: (state && state.exterior_style) || "mixed",
+      step: step,
+      level: level,
+      walls: walls,
+      hasFloor: hasFloor,
+      hasDoor: hasDoor,
+      hasRoof: hasRoof
+    };
+  }
+
+  function tuneLights(spec) {
+    warmScene = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
+    if (interiorLight) interiorLight.color.set(warmScene ? 0xffb36b : 0x8ae0ff);
+    if (keyLight) {
+      keyLight.color.set(warmScene ? 0xffe2c4 : 0xe9f8ff);
+      keyLight.intensity = warmScene ? 1.05 : 1.25;
     }
   }
 
   function syncHouse() {
     if (!lockedGroup) return;
     var pieces = (state && state.pieces) || [];
-    var key = JSON.stringify(pieces);
+    var spec = houseSpec();
+    var key = JSON.stringify({
+      level: state && state.level,
+      step: state && state.step,
+      style: spec.style,
+      phase: spec.phase,
+      walls: spec.walls,
+      hasFloor: spec.hasFloor,
+      hasDoor: spec.hasDoor,
+      hasRoof: spec.hasRoof
+    });
+    if (gameRoot) gameRoot.setAttribute("data-phase", spec.phase);
     if (key !== lastPieces) {
       lastPieces = key;
       clearGroup(lockedGroup);
-      pieces.forEach(function (piece) {
-        lockedGroup.add(pieceGroup(piece, "locked"));
-      });
+      var built = false;
+      if (window.OwlArchitect) {
+        try {
+          var house = window.OwlArchitect.createHouse(spec);
+          var shift = spec.phase === "dream" || spec.phase === "wings" ? -1 : 0;
+          house.position.set(10 + shift, 0, 10);
+          lockedGroup.add(house);
+          built = true;
+        } catch (err) {
+          built = false;
+        }
+      }
+      if (!built) {
+        pieces.forEach(function (piece) {
+          lockedGroup.add(pieceGroup(piece, "locked"));
+        });
+      }
     }
+    tuneLights(spec);
     clearGroup(ghostGroup);
     clearGroup(activeGroup);
     if (state && state.offer && mode !== "inside") {
@@ -865,6 +1046,7 @@
     var spark = new THREE.Group();
     spark.name = "snap-spark";
     var core = new THREE.MeshBasicMaterial({ color: 0xfff6d4 });
+    core.toneMapped = false;
     var armA = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.07, 0.07), core);
     var armB = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.35), core);
     var armC = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.05, 0.07), core);
@@ -880,10 +1062,11 @@
         side: THREE.DoubleSide
       })
     );
+    halo.material.toneMapped = false;
     halo.rotation.x = -Math.PI / 2;
     halo.position.y = 0.03;
     spark.add(halo);
-    var flare = new THREE.PointLight(0xfff1c4, 0.55, 7, 2);
+    var flare = new THREE.PointLight(0xfff1c4, 1.4, 9, 2);
     flare.position.y = 0.4;
     spark.add(flare);
     ignorePointer(spark);
@@ -891,6 +1074,12 @@
   }
 
   function makeOwlBeacon() {
+    if (window.OwlArchitect && window.OwlArchitect.makeOwl) {
+      var crystal = window.OwlArchitect.makeOwl(0.48);
+      crystal.name = "owl-beacon";
+      ignorePointer(crystal);
+      return crystal;
+    }
     var owl = new THREE.Group();
     owl.name = "owl-beacon";
     var gold = new THREE.MeshStandardMaterial({
@@ -923,16 +1112,19 @@
     return owl;
   }
 
-  function syncGuide() {
-    if (!guideGroup) return;
-    clearGroup(guideGroup);
-    if (!state || !state.offer || mode === "inside") return;
-    var path = footprint(state.offer);
+  function drawStageGuide() {
+    var spans = { expand: 11, stair: 12, upper: 12, wrap: 12, wings: 16, garden: 18 };
+    var span = spans[state.step] || 10;
+    var path = [
+      [10 - span, 10 - span * 0.72],
+      [10 + span, 10 - span * 0.72],
+      [10 + span, 10 + span * 0.72],
+      [10 - span, 10 + span * 0.72],
+      [10 - span, 10 - span * 0.72]
+    ];
     var vectors = [];
     var i;
-    for (i = 0; i < path.length; i += 1) {
-      vectors.push(new THREE.Vector3(path[i][0], 0.16, path[i][1]));
-    }
+    for (i = 0; i < path.length; i += 1) vectors.push(new THREE.Vector3(path[i][0], 0.16, path[i][1]));
     var geo = new THREE.BufferGeometry().setFromPoints(vectors);
     var dashed = new THREE.Line(geo, new THREE.LineDashedMaterial({
       color: 0x9af6ff,
@@ -943,7 +1135,44 @@
     }));
     dashed.computeLineDistances();
     guideGroup.add(dashed);
-    var step = 1.35;
+    var spark = makeSpark();
+    spark.position.set(path[1][0], 0.22, path[1][1]);
+    guideGroup.add(spark);
+    if (!lockedGroup || !lockedGroup.getObjectByName("glass-owl")) {
+      var owl = makeOwlBeacon();
+      owl.position.set(10, 11.2, 10 - span * 0.3);
+      owl.userData.baseY = 11.2;
+      guideGroup.add(owl);
+    }
+    ignorePointer(guideGroup);
+  }
+
+  function syncGuide() {
+    if (!guideGroup) return;
+    clearGroup(guideGroup);
+    if (!state || mode === "inside") return;
+    if (!state.offer) {
+      if (state.step && state.step !== "intro" && state.step !== "celebrate") drawStageGuide();
+      return;
+    }
+    var path = footprint(state.offer);
+    var vectors = [];
+    var i;
+    for (i = 0; i < path.length; i += 1) {
+      vectors.push(new THREE.Vector3(path[i][0], 0.16, path[i][1]));
+    }
+    var geo = new THREE.BufferGeometry().setFromPoints(vectors);
+    var dashed = new THREE.Line(geo, new THREE.LineDashedMaterial({
+      color: 0x7af4ff,
+      dashSize: 0.55,
+      gapSize: 0.28,
+      transparent: true,
+      opacity: 1
+    }));
+    dashed.material.toneMapped = false;
+    dashed.computeLineDistances();
+    guideGroup.add(dashed);
+    var step = 0.72;
     var cursor = 0;
     var travel = 0;
     for (i = 1; i < path.length; i += 1) {
@@ -955,10 +1184,11 @@
       while (cursor < travel + seg) {
         var t = (cursor - travel) / seg;
         var dot = new THREE.Mesh(
-          new THREE.SphereGeometry(0.09, 8, 6),
-          new THREE.MeshBasicMaterial({ color: 0xd8fbff })
+          new THREE.SphereGeometry(0.2, 10, 8),
+          new THREE.MeshBasicMaterial({ color: 0x7af6ff })
         );
-        dot.position.set(ax + (bx - ax) * t, 0.28, az + (bz - az) * t);
+        dot.material.toneMapped = false;
+        dot.position.set(ax + (bx - ax) * t, 0.58, az + (bz - az) * t);
         guideGroup.add(dot);
         cursor += step;
       }
@@ -967,7 +1197,8 @@
     var end = path[path.length - 1];
     if (path.length > 2 && path[0][0] === end[0] && path[0][1] === end[1]) end = path[path.length - 2];
     var spark = makeSpark();
-    spark.position.set(end[0], 0.22, end[1]);
+    spark.position.set(end[0], 0.62, end[1]);
+    spark.scale.setScalar(1.35);
     guideGroup.add(spark);
     var a = path[0];
     var b = path[1];
@@ -975,7 +1206,6 @@
     owl.position.set((a[0] + b[0]) / 2, 11.2, (a[1] + b[1]) / 2);
     owl.userData.baseY = 11.2;
     owl.scale.setScalar(1.45);
-    owl.lookAt(end[0], 11.2, end[1]);
     guideGroup.add(owl);
     ignorePointer(guideGroup);
   }
@@ -1009,6 +1239,10 @@
   }
 
   function onPointerDown(event) {
+    if (mode === "inside") {
+      orbit.drag = { x: event.clientX, yaw: orbit.yaw };
+      return;
+    }
     if (mode !== "guided" || !state || !state.offer || busy) return;
     var point = feetAt(event);
     if (!point) return;
@@ -1021,6 +1255,10 @@
   }
 
   function onPointerMove(event) {
+    if (orbit.drag) {
+      orbit.yaw = orbit.drag.yaw - (event.clientX - orbit.drag.x) * 0.005;
+      return;
+    }
     if (!dragging || !grab || !state || !state.offer) return;
     var point = feetAt(event);
     if (!point) return;
@@ -1030,30 +1268,62 @@
   }
 
   function onPointerUp() {
+    orbit.drag = null;
     dragging = false;
     grab = null;
   }
 
+  var PHASE_DIST = {
+    plinth: 24, walls: 26, enclosed: 26, door: 27, starter: 28,
+    expand: 32, upstairs: 34, twostory: 40, wrapped: 40, wings: 42, dream: 44
+  };
+  var PHASE_LOOK = {
+    plinth: 2.4, walls: 2.8, enclosed: 3, door: 3.1, starter: 3.2,
+    expand: 3.6, upstairs: 4.6, twostory: 5.2, wrapped: 5.2, wings: 6.2, dream: 6.4
+  };
+
   function frameCamera(now) {
     if (!camera) return;
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var sway = 0;
-    if (!reduced) {
-      sway = mode === "inside" ? Math.sin(now / 9000) * 0.42 : Math.sin(now / 12000) * 0.06;
+    if (mode === "inside") {
+      if (spinFrom === null) spinFrom = now;
+    } else {
+      spinFrom = null;
     }
-    var angle = Math.PI * 0.72 + sway;
-    var horiz = 32;
-    var lookY = 3.4;
-    var lift = horiz * Math.tan(32 * Math.PI / 180);
-    camera.position.set(10 + Math.sin(angle) * horiz, lookY + lift, 10 + Math.cos(angle) * horiz);
-    camera.lookAt(10, lookY, 7);
+    var elapsed = spinFrom === null ? 0 : now - spinFrom;
+    var auto = (!reduced && mode === "inside" && !orbit.drag && elapsed > 4000) ? (elapsed - 4000) * 0.00012 : 0;
+    var spec = houseSpec();
+    var hero = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
+    var angle = (hero ? 0.62 : 0.48) + orbit.yaw + auto;
+    var elev = (hero ? 16 : 20) * Math.PI / 180;
+    var box = new THREE.Box3();
+    if (lockedGroup) box.setFromObject(lockedGroup);
+    if (guideGroup && guideGroup.children.length) box.expandByObject(guideGroup);
+    if (box.isEmpty()) box.set(new THREE.Vector3(2, 0, 2), new THREE.Vector3(18, 6, 18));
+    var size = box.getSize(new THREE.Vector3());
+    var center = box.getCenter(new THREE.Vector3());
+    var fov = camera.fov * Math.PI / 180;
+    // Fit the model and leave at least 15% of the frame empty above its top.
+    var fitH = (size.y * 1.22) / (2 * Math.tan(fov / 2) * 0.7);
+    var fitW = (Math.max(size.x, size.z) * 1.08) / (2 * Math.tan(fov / 2) * Math.max(0.6, camera.aspect) * 0.78);
+    var dist = Math.max(16, fitH, fitW) * (hero ? 1.06 : 1.2);
+    camera.position.set(
+      center.x - Math.sin(angle) * dist * Math.cos(elev),
+      center.y + dist * Math.sin(elev) + size.y * 0.08,
+      center.z - Math.cos(angle) * dist * Math.cos(elev)
+    );
+    camera.lookAt(center.x, center.y - size.y * 0.14, center.z);
   }
 
   function tick(now) {
     frameCamera(now);
     var closed = mode === "inside";
-    if (interiorLight) interiorLight.intensity = closed ? 3.4 : 1.7;
-    if (interiorCool) interiorCool.intensity = closed ? 1.1 : 0.45;
+    if (interiorLight) interiorLight.intensity = warmScene ? 0.45 : (closed ? 2.2 : 1.5);
+    if (interiorCool) interiorCool.intensity = warmScene ? 0.12 : (closed ? 0.7 : 0.4);
+    if (window.OwlArchitect && lockedGroup) {
+      var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.OwlArchitect.tick(lockedGroup, now, reducedMotion);
+    }
     if (ghostGroup && !closed) {
       var pulse = 0.72 + Math.sin(now / 280) * 0.28;
       ghostGroup.traverse(function (child) {
@@ -1073,7 +1343,8 @@
       var owl = guideGroup.getObjectByName("owl-beacon");
       if (owl) owl.position.y = (owl.userData.baseY || 9.4) + Math.sin(now / 680) * 0.28;
     }
-    if (renderer && scene && camera) renderer.render(scene, camera);
+    if (composer) composer.render();
+    else if (renderer && scene && camera) renderer.render(scene, camera);
     requestAnimationFrame(tick);
   }
 
@@ -1082,18 +1353,127 @@
   });
 
   placeBtn.addEventListener("click", function () {
+    if (state && state.level > 1) {
+      var body = { action: "place" };
+      if (state.level >= 3) body.exterior_style = state.exterior_style || "mixed";
+      send(body);
+      return;
+    }
     var piece = currentPiece();
     if (!piece) return;
     send({ action: "place", piece: piece });
   });
+
+  function markSwatches(style) {
+    ["brick", "siding", "stone"].forEach(function (name) {
+      var btn = document.getElementById("swatch-" + name);
+      if (!btn) return;
+      var on = style === name;
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.classList.toggle("is-selected", on);
+    });
+  }
+
+  function fillSwatches() {
+    if (!window.OwlArchitect || !window.OwlArchitect.fillSwatch) return;
+    ["brick", "siding", "stone"].forEach(function (name) {
+      var btn = document.getElementById("swatch-" + name);
+      var chip = btn && btn.querySelector("canvas");
+      if (chip) window.OwlArchitect.fillSwatch(chip, name);
+    });
+  }
+
+  function refreshSwitch() {
+    if (!levelSwitch || !state || state.step !== "celebrate") {
+      if (levelSwitch) levelSwitch.hidden = true;
+      return;
+    }
+    fetch("/api/owl-builders/progress", {
+      method: "GET",
+      headers: {
+        "Accept": "application/json",
+        "X-Owl-Player": playerToken()
+      },
+      credentials: "same-origin"
+    }).then(function (response) {
+      return response.json();
+    }).then(function (data) {
+      if (!state || state.step !== "celebrate" || !levelSwitch) return;
+      var rows = (data && data.levels) || [];
+      levelSwitch.textContent = "";
+      rows.forEach(function (row) {
+        if (!row || row.status === "locked") return;
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.setAttribute("data-level", String(row.level));
+        btn.textContent = "Level " + row.level;
+        if (Number(row.level) === (state.level || 1)) btn.setAttribute("aria-pressed", "true");
+        levelSwitch.appendChild(btn);
+      });
+      levelSwitch.hidden = levelSwitch.children.length < 2;
+    }).catch(function () {
+      if (levelSwitch) levelSwitch.hidden = true;
+    });
+  }
+
+  async function startLevel(level, replay) {
+    if (busy) return;
+    busy = true;
+    try {
+      var result = await post("/api/owl-builders/session", { replay: !!replay, level: level });
+      var data = result.data || {};
+      if (data.ok !== true) {
+        caption.textContent = data.caption || "Let's finish the home before this one.";
+        return;
+      }
+      soon.hidden = true;
+      show(data);
+      playList(data.playlist || []);
+    } catch (err) {
+      caption.textContent = "The owl blinked. Tap again.";
+    } finally {
+      busy = false;
+    }
+  }
 
   replayBtn.addEventListener("click", function () {
     if (!state) {
       openStart();
       return;
     }
+    if ((state.level || 1) > 1) {
+      if (state.caption) caption.textContent = state.caption;
+      return;
+    }
     playList(promptsFor(state.step));
   });
+
+  if (nextBtn) {
+    nextBtn.addEventListener("click", function () {
+      if (!state || !state.next_level) return;
+      startLevel(state.next_level, false);
+    });
+  }
+
+  if (swatches) {
+    swatches.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-style]");
+      if (!btn || busy || !state) return;
+      var style = btn.getAttribute("data-style");
+      var next = state.exterior_style === style ? "mixed" : style;
+      send({ action: "style", exterior_style: next });
+    });
+  }
+
+  if (levelSwitch) {
+    levelSwitch.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-level]");
+      if (!btn) return;
+      var level = Number(btn.getAttribute("data-level"));
+      if (!level || (state && (state.level || 1) === level)) return;
+      startLevel(level, false);
+    });
+  }
 
   startPlay.addEventListener("click", function () {
     beginGame();
@@ -1185,6 +1565,9 @@
     placeBtn.hidden = true;
     ownBtn.hidden = true;
     againBtn.hidden = true;
+    if (nextBtn) nextBtn.hidden = true;
+    if (swatches) swatches.hidden = true;
+    if (levelSwitch) levelSwitch.hidden = true;
     homeTitle.textContent = "Your first home";
     stepLabel.textContent = "Let's begin";
     pieceLabel.textContent = "";
@@ -1222,27 +1605,13 @@
     }
   });
 
-  againBtn.addEventListener("click", async function () {
-    if (busy) return;
-    busy = true;
-    try {
-      var result = await post("/api/owl-builders/session", { replay: true });
-      var data = result.data || {};
-      if (data.ok !== true) {
-        caption.textContent = data.caption || "Let's finish this home first.";
-        return;
-      }
-      soon.hidden = true;
-      show(data);
-      playList(data.playlist || promptsFor(data.step));
-    } catch (err) {
-      caption.textContent = "The owl blinked. Tap Build with Owl again.";
-    } finally {
-      busy = false;
-    }
+  againBtn.addEventListener("click", function () {
+    var level = (state && state.level) || 1;
+    startLevel(level, true);
   });
 
   readManifest();
+  fillSwatches();
   setMuted(muted());
   try {
     setupScene();

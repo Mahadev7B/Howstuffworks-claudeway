@@ -33,8 +33,8 @@ SESSION_LIMIT = 40
 STEP_LIMIT = 180
 READ_LIMIT = 120
 DELETE_LIMIT = 10
-SESSION_FIELDS = frozenset({"replay"})
-STEP_FIELDS = frozenset({"action", "piece", "session_id", "csrf_token"})
+SESSION_FIELDS = frozenset({"replay", "level"})
+STEP_FIELDS = frozenset({"action", "piece", "session_id", "csrf_token", "exterior_style"})
 PIECE_FIELDS = frozenset({"type", "size_ft", "x", "y", "rotation"})
 DELETE_FIELDS = frozenset({"confirm"})
 
@@ -50,6 +50,8 @@ def register_owl_builders(app) -> None:
             manifest_json=rules.manifest_for_page(),
             audio_base=audio_base,
             three_src=url_for("static", filename="owl_builders/vendor/three.min.js"),
+            addons_src=url_for("static", filename="owl_builders/vendor/three-addons.js"),
+            scene_js=url_for("static", filename="owl_builders/owl-builders-scene.js"),
             game_css=url_for("static", filename="owl_builders/owl-builders.css"),
             game_js=url_for("static", filename="owl_builders/owl-builders.js"),
         )
@@ -163,7 +165,13 @@ def _session():
             "caption": rules.line_text("hint_06"),
         }, 403
     replay = payload.get("replay") is True
-    return store.start_session(token_hash, replay=replay), 200
+    if "level" not in payload:
+        chosen = None
+    else:
+        chosen = payload.get("level")
+        if isinstance(chosen, bool) or not isinstance(chosen, int) or chosen not in (1, 2, 3, 4):
+            return {"ok": False, "error": "bad_level", "caption": "That level is not ready."}, 400
+    return store.start_session(token_hash, replay=replay, level=chosen), 200
 
 
 def _step():

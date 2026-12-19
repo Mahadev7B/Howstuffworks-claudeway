@@ -38,6 +38,20 @@
       <p id="step-label" class="step-label"></p>
       <p id="piece-label" class="piece-label"></p>
       <canvas id="scene" aria-label="A glowing glass home on a dark night grid"></canvas>
+      <div id="swatches" class="swatches" hidden>
+        <button type="button" id="swatch-brick" data-style="brick" aria-pressed="false">
+          <canvas class="chip" width="128" height="128" aria-hidden="true"></canvas>
+          <span>Brick</span>
+        </button>
+        <button type="button" id="swatch-siding" data-style="siding" aria-pressed="false">
+          <canvas class="chip" width="128" height="128" aria-hidden="true"></canvas>
+          <span>Siding</span>
+        </button>
+        <button type="button" id="swatch-stone" data-style="stone" aria-pressed="false">
+          <canvas class="chip" width="128" height="128" aria-hidden="true"></canvas>
+          <span>Stone</span>
+        </button>
+      </div>
       <p id="webgl-fallback" class="fallback" hidden>The picture needs WebGL. The words still work, and Place it still builds.</p>
       <section id="start-screen" class="start-card" aria-labelledby="start-heading">
         <h2 id="start-heading">Build a home</h2>
@@ -74,8 +88,10 @@
       <div class="actions">
         <button type="button" id="begin" class="primary" hidden>Let's build</button>
         <button type="button" id="place" class="primary" hidden>Place it</button>
+        <button type="button" id="next-level" class="primary" hidden>Next level</button>
         <button type="button" id="own" hidden>Build on your own</button>
         <button type="button" id="again" hidden>Build with Owl again</button>
+        <div id="level-switch" class="level-switch" hidden></div>
       </div>
     </div>
   </div>
@@ -84,6 +100,8 @@
   </noscript>
   <script id="owl-builders-manifest" type="application/json">{{ manifest_json | safe }}</script>
   <script src="{{ three_src }}"></script>
+  <script src="{{ addons_src }}"></script>
+  <script src="{{ scene_js }}"></script>
   <script src="{{ game_js }}"></script>
 </body>
 </html>
