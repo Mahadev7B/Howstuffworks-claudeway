@@ -50,6 +50,7 @@ def register_owl_builders(app) -> None:
             manifest_json=rules.manifest_for_page(),
             audio_base=audio_base,
             three_src=url_for("static", filename="owl_builders/vendor/three.min.js"),
+            addons_src=url_for("static", filename="owl_builders/vendor/three-addons.js"),
             scene_js=url_for("static", filename="owl_builders/owl-builders-scene.js"),
             game_css=url_for("static", filename="owl_builders/owl-builders.css"),
             game_js=url_for("static", filename="owl_builders/owl-builders.js"),

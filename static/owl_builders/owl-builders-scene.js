@@ -18,9 +18,9 @@
     "uniform vec3 uEdge;",
     "uniform float uOpacity;",
     "void main() {",
-    "  float fres = pow(1.0 - abs(dot(normalize(vNormalView), vec3(0.0, 0.0, 1.0))), 1.85);",
-    "  vec3 col = mix(uColor, uEdge, fres);",
-    "  float alpha = mix(uOpacity, 0.96, fres);",
+    "  float fres = pow(1.0 - abs(dot(normalize(vNormalView), vec3(0.0, 0.0, 1.0))), 2.35);",
+    "  vec3 col = mix(uColor, uEdge, fres * 0.7);",
+    "  float alpha = mix(uOpacity, min(0.82, uOpacity + 0.28), fres);",
     "  gl_FragColor = vec4(col, alpha);",
     "}"
   ].join("\n");
@@ -170,7 +170,6 @@
 
   function keep(material) {
     material.userData.keep = true;
-    if ("toneMapped" in material) material.toneMapped = false;
     return material;
   }
 
@@ -239,6 +238,7 @@
       transparent: true,
       opacity: opacity
     });
+    mat.toneMapped = false;
     return keep(mat);
   }
 
@@ -585,60 +585,77 @@
     parent.add(eye);
   }
 
+  var owlTemplate = null;
+  var owlWaiters = [];
+  var owlRequested = false;
+
+  function goldGlass() {
+    if (cache.goldGlass) return cache.goldGlass;
+    var mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColor: { value: new THREE.Color(0xe8942a) },
+        uEdge: { value: new THREE.Color(0xffd970) },
+        uOpacity: { value: 0.82 }
+      },
+      vertexShader: FROST_VERT,
+      fragmentShader: FROST_FRAG
+    });
+    cache.goldGlass = keep(mat);
+    return mat;
+  }
+
+  function dressOwl(root) {
+    root.traverse(function (child) {
+      if (!child.isMesh || !child.material) return;
+      var name = child.material.name || "";
+      if (name === "gold-glass" || name === "beak") {
+        child.material = goldGlass();
+        var edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(child.geometry, 14),
+          lineMat(0xffd970, 1)
+        );
+        child.add(edges);
+      } else if (name === "eye" || name === "ring") {
+        child.material = basic(name === "ring" ? 0xfff1b0 : 0xffd970, 1);
+      } else if (name === "pupil") {
+        child.material = basic(0x140c08, 1);
+      } else if (name === "catch") {
+        child.material = basic(0xffffff, 1);
+      }
+    });
+  }
+
+  function loadOwl() {
+    if (owlRequested || typeof THREE.GLTFLoader !== "function") return;
+    owlRequested = true;
+    new THREE.GLTFLoader().load("/static/owl_builders/assets/golden-owl.glb", function (gltf) {
+      owlTemplate = gltf.scene;
+      dressOwl(owlTemplate);
+      var waiting = owlWaiters.slice();
+      owlWaiters = [];
+      waiting.forEach(function (fn) { fn(); });
+    });
+  }
+
+  function whenOwlReady(fn) {
+    loadOwl();
+    if (owlTemplate) fn();
+    else owlWaiters.push(fn);
+  }
+
   function makeOwl(scale) {
+    loadOwl();
     var owl = new THREE.Group();
     owl.name = "glass-owl";
-    var bodyMat = frost(0xe8942a, 0xffd970, 0.84);
-    var edge = 0xffd970;
-    var body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.58, 0), bodyMat);
-    body.scale.set(1.05, 1.12, 0.86);
-    body.position.y = 0.78;
-    owl.add(body);
-    addEdges(owl, body, edge, 1);
-    var chest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 0), bodyMat);
-    chest.scale.set(0.85, 1.05, 0.55);
-    chest.position.set(0, 0.82, 0.28);
-    owl.add(chest);
-    addEdges(owl, chest, edge, 0.9);
-    var head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), bodyMat);
-    head.scale.set(1.12, 0.92, 0.9);
-    head.position.set(0, 1.72, 0.02);
-    owl.add(head);
-    addEdges(owl, head, edge, 1);
-    var earL = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.12, 5), bodyMat);
-    earL.position.set(-0.24, 2.05, 0.06);
-    earL.rotation.z = 0.15;
-    var earR = earL.clone();
-    earR.position.x = 0.24;
-    earR.rotation.z = -0.15;
-    owl.add(earL, earR);
-    addEdges(owl, earL, edge, 0.95);
-    addEdges(owl, earR, edge, 0.95);
-    var wingL = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), bodyMat);
-    wingL.scale.set(0.62, 0.34, 0.14);
-    wingL.position.set(-0.72, 0.78, -0.12);
-    wingL.rotation.z = 0.55;
-    var wingR = wingL.clone();
-    wingR.position.x = 0.72;
-    wingR.rotation.z = -0.55;
-    owl.add(wingL, wingR);
-    addEdges(owl, wingL, edge, 1);
-    addEdges(owl, wingR, edge, 1);
-    var beak = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 3), basic(0xffb43a, 1));
-    beak.rotation.x = Math.PI / 2;
-    beak.position.set(0, 1.48, 0.5);
-    owl.add(beak);
-    owlEye(owl, -0.28, 1.74, 0.46);
-    owlEye(owl, 0.28, 1.74, 0.46);
-    var halo = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 10), basic(0xffb347, 0.08));
-    halo.position.set(0, 1.15, -0.05);
-    halo.scale.set(1.15, 1.2, 0.85);
-    owl.add(halo);
-    var light = new THREE.PointLight(0xffd970, 1.5, 16, 2);
+    if (owlTemplate) owl.add(owlTemplate.clone(true));
+    var light = new THREE.PointLight(0xffd970, 1.7, 12, 2);
     light.position.set(0, 1.35, 0.55);
     owl.add(light);
     owl.scale.setScalar(scale || 1);
-    owl.rotation.y = Math.PI + 0.42;
+    owl.rotation.y = Math.PI;
     return owl;
   }
 
@@ -666,31 +683,193 @@
     });
   }
 
+  function glowLine(parent, mesh) {
+    addEdges(parent, mesh, 0xf4fdff, 1);
+  }
+
+  function glassSlab(parent, w, h, d, x, y, z, opacity) {
+    var mesh = addBox(parent, w, h, d, x, y, z, frost(0x3ea8d8, 0xc8f2ff, opacity == null ? 0.16 : opacity));
+    glowLine(parent, mesh);
+    return mesh;
+  }
+
+  function pavilionWall(parent, o) {
+    var g = new THREE.Group();
+    g.position.set(o.x, o.base || 0, o.z);
+    g.rotation.y = o.rot || 0;
+    var L = o.length;
+    var H = o.height;
+    var doorW = o.door ? 2.7 : 0;
+    var doorH = o.door ? 3.55 : 0;
+    if (o.door) {
+      var side = (L - doorW) / 2;
+      glassSlab(g, side - 0.06, H, 0.08, -L / 2 + side / 2, H / 2, 0, 0.24);
+      glassSlab(g, side - 0.06, H, 0.08, L / 2 - side / 2, H / 2, 0, 0.24);
+      glassSlab(g, doorW, H - doorH - 0.55, 0.08, 0, doorH + 0.55 + (H - doorH - 0.55) / 2, 0, 0.22);
+      var frame = basic(0xf7fdff, 1);
+      addBox(g, 0.08, doorH, 0.12, -doorW / 2, doorH / 2, 0.02, frame);
+      addBox(g, 0.08, doorH, 0.12, doorW / 2, doorH / 2, 0.02, frame);
+      addBox(g, doorW, 0.08, 0.12, 0, doorH, 0.02, frame);
+      addBox(g, doorW, 0.07, 0.12, 0, doorH + 0.48, 0.02, frame);
+      glassSlab(g, doorW - 0.22, doorH - 0.16, 0.05, 0, doorH / 2, 0.04, 0.2);
+      addBox(g, 0.05, 0.62, 0.08, doorW * 0.28, doorH * 0.48, 0.12, basic(0xfff4cc, 1));
+    } else {
+      glassSlab(g, L, H, 0.08, 0, H / 2, 0, 0.24);
+    }
+    var bays = Math.max(3, Math.round(L / 2.35));
+    var i;
+    for (i = 1; i < bays; i += 1) {
+      var x = -L / 2 + (L / bays) * i;
+      if (doorW && Math.abs(x) < doorW / 2 + 0.05) continue;
+      addBox(g, 0.045, H - 0.08, 0.12, x, H / 2, 0.01, basic(0xf4fdff, 1));
+    }
+    addBox(g, L - 0.06, 0.045, 0.12, 0, H * 0.5, 0.01, basic(0xf4fdff, 1));
+    addBox(g, 0.08, H, 0.12, -L / 2, H / 2, 0, basic(0xf7fdff, 1));
+    addBox(g, 0.08, H, 0.12, L / 2, H / 2, 0, basic(0xf7fdff, 1));
+    parent.add(g);
+  }
+
+  function glassSteps(parent, x, z, width) {
+    var i;
+    for (i = 0; i < 3; i += 1) {
+      glassSlab(parent, width - i * 0.35, 0.16, 0.85, x, 0.1 + i * 0.16, z - i * 0.72, 0.34);
+    }
+  }
+
+  function floorSnap(parent, w, d) {
+    var mat = basic(0x5ef2ff, 1);
+    mat.toneMapped = false;
+    var corners = [
+      [-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]
+    ];
+    var i;
+    for (i = 0; i < 4; i += 1) {
+      var a = corners[i];
+      var b = corners[(i + 1) % 4];
+      var steps = 16;
+      var s;
+      for (s = 0; s < steps; s += 1) {
+        var t = s / steps;
+        var dot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), mat);
+        dot.position.set(a[0] + (b[0] - a[0]) * t, 0.52, a[1] + (b[1] - a[1]) * t);
+        parent.add(dot);
+      }
+    }
+    var spark = new THREE.Group();
+    spark.position.set(w / 2, 0.58, -d / 2);
+    var arm = basic(0xfff4cc, 1);
+    arm.toneMapped = false;
+    spark.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.06), arm));
+    spark.add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.1), arm));
+    spark.add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, 0.06), arm));
+    var glow = new THREE.PointLight(0xfff1c4, 1.6, 8, 2);
+    spark.add(glow);
+    parent.add(spark);
+  }
+
   function buildStarter(spec) {
     var root = new THREE.Group();
     var phase = spec.phase;
-    var W = 15.6;
-    var D = 11.2;
-    var H = 6.7;
+    var W = 14.8;
+    var D = 10.6;
+    var H = 5.15;
     var sides = phase === "walls" ? Math.max(1, Math.min(4, spec.walls || 1)) : (phase === "plinth" ? 0 : 4);
     var showDoor = phase === "door" || phase === "starter";
     var showRoof = phase === "starter";
-    contact(root, W * 0.72, D * 0.62);
-    plinth(root, W, D, 0.16, false);
-    if (sides >= 1) {
-      wall(root, { x: 0, z: -D / 2, length: W, height: H, base: 0.55, door: showDoor, rot: 0 });
+    contact(root, W * 0.78, D * 0.7);
+    glassSlab(root, W + 3.6, 0.22, D + 3.4, 0, 0.12, 0, 0.12);
+    glassSlab(root, W + 1.5, 0.2, D + 1.4, 0, 0.34, 0, 0.14);
+    if (phase === "walls" || phase === "plinth") floorSnap(root, W, D);
+    // First snapped wall stands on the left, matching the mid-stage reference.
+    if (sides >= 1) pavilionWall(root, { x: -W / 2, z: 0, length: D, height: H, base: 0.46, rot: -Math.PI / 2 });
+    if (sides >= 2) pavilionWall(root, { x: 0, z: -D / 2, length: W, height: H, base: 0.46, door: showDoor, rot: 0 });
+    if (sides >= 3) pavilionWall(root, { x: W / 2, z: 0, length: D, height: H, base: 0.46, rot: Math.PI / 2 });
+    if (sides >= 4) pavilionWall(root, { x: 0, z: D / 2, length: W, height: H, base: 0.46, rot: Math.PI });
+    if (phase === "enclosed" || showDoor || showRoof) {
+      glassSlab(root, W - 0.3, 0.08, D - 0.3, 0, 0.5, 0, 0.22);
     }
-    if (sides >= 2) wall(root, { x: W / 2, z: 0, length: D, height: H, base: 0.55, rot: Math.PI / 2 });
-    if (sides >= 3) wall(root, { x: 0, z: D / 2, length: W, height: H, base: 0.55, rot: Math.PI });
-    if (sides >= 4) wall(root, { x: -W / 2, z: 0, length: D, height: H, base: 0.55, rot: -Math.PI / 2 });
-    if (showDoor) steps(root, 0, -D / 2 - 1.05, 3, 6.2, false);
-    if (phase !== "plinth") {
-      addBox(root, W - 0.6, 0.16, D - 0.6, 0, 0.62, 0, frost(0x9ad7ff, 0xf4fbff, 0.32));
-    }
+    if (showDoor) glassSteps(root, 0, -D / 2 - 1.15, 4.6);
     if (showRoof) {
-      roof(root, W, D, H + 0.85, 1.55, false);
-      perch(root, -1.2, H + 1.15, -D / 2 - 0.35, 2.35);
-      addBox(root, W - 1.4, 2.2, D - 1.4, 0, 2.4, 0, basic(0x7ad8ff, 0.08));
+      glassSlab(root, W + 1.7, 0.22, D + 1.6, 0, H + 0.62, 0, 0.12);
+      perch(root, 1.6, H + 0.78, -D / 2 + 0.4, 1.35);
+    }
+    return root;
+  }
+
+  function glassSofa(parent, x, y, z) {
+    var mat = frost(0xe7f7ff, 0xffffff, 0.42);
+    addBox(parent, 4.4, 0.42, 1.5, x, y + 0.28, z, mat);
+    addBox(parent, 4.4, 0.7, 0.28, x, y + 0.7, z + 0.62, mat);
+    addBox(parent, 0.28, 0.55, 1.5, x - 2.05, y + 0.55, z, mat);
+    addBox(parent, 1.5, 0.42, 2.3, x - 1.45, y + 0.28, z - 1.5, mat);
+  }
+
+  function glassShrub(parent, x, z, s) {
+    var mat = frost(0xd7f4ff, 0xffffff, 0.38);
+    var a = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), mat);
+    a.position.set(x, 0.42 * s, z);
+    a.scale.setScalar(s);
+    parent.add(a);
+    var b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.38, 0), mat);
+    b.position.set(x + 0.38 * s, 0.3 * s, z + 0.16 * s);
+    b.scale.setScalar(s);
+    parent.add(b);
+  }
+
+  function buildGlassHome(spec) {
+    var root = new THREE.Group();
+    var phase = spec.phase;
+    var W = 16.2;
+    var D = 11.8;
+    var H = 5.35;
+    var upper = phase === "upstairs" || phase === "twostory";
+    var done = phase === "twostory";
+    contact(root, W * 0.82, D * 0.74);
+    glassSlab(root, W + 5.2, 0.18, D + 4.6, 0, 0.1, 0.2, 0.1);
+    glassSlab(root, W + 2.2, 0.2, D + 2.0, 0, 0.3, 0, 0.12);
+    pavilionWall(root, { x: 0, z: -D / 2, length: W, height: H, base: 0.42, door: true });
+    pavilionWall(root, { x: W / 2, z: 0, length: D, height: H, base: 0.42, rot: Math.PI / 2 });
+    pavilionWall(root, { x: 0, z: D / 2, length: W, height: H, base: 0.42, rot: Math.PI });
+    pavilionWall(root, { x: -W / 2, z: 0, length: D, height: H, base: 0.42, rot: -Math.PI / 2 });
+    glassSlab(root, W - 0.4, 0.08, D - 0.4, 0, 0.48, 0, 0.2);
+    glassSteps(root, 0.2, -D / 2 - 1.2, 4.8);
+    glassSofa(root, -3.3, 0.5, -1.6);
+    glassSlab(root, 1.7, 0.28, 1.05, -3.1, 0.72, -3.5, 0.4);
+    glassSlab(root, 2.6, 0.72, 1.15, 3.6, 0.9, 1.3, 0.4);
+    addBox(root, 0.42, 0.7, 0.42, 2.7, 0.9, 0.35, frost(0xe7f7ff, 0xffffff, 0.4));
+    addBox(root, 0.42, 0.7, 0.42, 4.4, 0.9, 0.35, frost(0xe7f7ff, 0xffffff, 0.4));
+    glassSlab(root, 4.2, 0.7, 0.7, 4.4, 0.9, 3.6, 0.36);
+    addBox(root, 0.08, 2.4, 3.4, 0.6, 1.7, 1.2, frost(0xd7f4ff, 0xffffff, 0.18));
+    roomLight(root, -2.4, 2.6, -1.2, 0xb9f0ff, 1.1, 14);
+    roomLight(root, 3.4, 2.4, 1.6, 0xd7f7ff, 0.8, 12);
+    if (upper) {
+      var i;
+      for (i = 0; i < 11; i += 1) {
+        glassSlab(root, 1.55, 0.14, 0.5, -W / 2 - 1.35, 0.62 + i * 0.4, -4.2 + i * 0.46, 0.42);
+      }
+      glassSlab(root, 0.06, 1.05, 5.2, -W / 2 - 1.85, 3.1, -1.4, 0.28);
+      var slabY = H + 0.55;
+      glassSlab(root, W + 2.4, 0.22, D + 2.2, 0, slabY, 0, 0.16);
+      glassSlab(root, W + 2.4, 1.05, 0.06, 0, slabY + 0.64, -(D + 2.2) / 2, 0.26);
+      glassSlab(root, 0.06, 1.05, D + 2.2, -(W + 2.4) / 2, slabY + 0.64, 0, 0.26);
+      glassSlab(root, 0.06, 1.05, D + 2.2, (W + 2.4) / 2, slabY + 0.64, 0, 0.26);
+      glassSlab(root, W + 2.4, 0.05, 0.08, 0, slabY + 1.16, -(D + 2.2) / 2, 0.5);
+    }
+    if (done) {
+      var slabY2 = H + 0.55;
+      pavilionWall(root, { x: 0, z: -D / 2, length: W, height: H, base: slabY2 + 0.12 });
+      pavilionWall(root, { x: W / 2, z: 0, length: D, height: H, base: slabY2 + 0.12, rot: Math.PI / 2 });
+      pavilionWall(root, { x: 0, z: D / 2, length: W, height: H, base: slabY2 + 0.12, rot: Math.PI });
+      pavilionWall(root, { x: -W / 2, z: 0, length: D, height: H, base: slabY2 + 0.12, rot: -Math.PI / 2 });
+      glassSlab(root, W + 3.1, 0.22, D + 2.8, 0, slabY2 + H + 0.28, 0, 0.12);
+      glassSlab(root, 2.4, 0.4, 1.7, 3.2, slabY2 + 0.4, -1.2, 0.4);
+      glassSlab(root, 2.2, 0.4, 1.6, -3.4, slabY2 + 0.4, 0.8, 0.4);
+      [[-7.4, -5.6, 1.15], [-5.6, -6.4, 0.9], [6.8, -5.8, 1.05], [8.1, -3.4, 0.85],
+       [-8.2, 2.2, 1], [7.6, 3.4, 0.95], [-4.2, 6.4, 0.8], [3.6, 6.6, 0.9],
+       [-6.6, 5.2, 0.7], [5.8, 5.8, 0.75]].forEach(function (spot) {
+        glassShrub(root, spot[0], spot[1], spot[2]);
+      });
+      perch(root, 0.3, slabY2 + H + 0.44, -D / 2 + 0.2, 1.25);
     }
     return root;
   }
@@ -902,8 +1081,10 @@
     var house;
     if (phase === "dream") house = buildDream(true);
     else if (phase === "wings") house = buildDream(false);
-    else if (phase === "expand" || phase === "upstairs" || phase === "twostory" || phase === "wrapped") {
+    else if (phase === "wrapped") {
       house = buildShell(spec || { phase: phase });
+    } else if (phase === "expand" || phase === "upstairs" || phase === "twostory") {
+      house = buildGlassHome(spec || { phase: phase });
     } else {
       house = buildStarter(spec || { phase: phase, walls: 0 });
     }
@@ -934,6 +1115,7 @@
   global.OwlArchitect = {
     createHouse: createHouse,
     makeOwl: makeOwl,
+    whenOwlReady: whenOwlReady,
     fillSwatch: fillSwatch,
     tick: tick
   };

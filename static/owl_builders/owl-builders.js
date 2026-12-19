@@ -28,6 +28,8 @@
   var ground = null;
   var interiorLight = null;
   var interiorCool = null;
+  var composer = null;
+  var bloomPass = null;
   var pointer = new THREE.Vector2();
   var lastPieces = "";
   var opusOk = null;
@@ -583,11 +585,11 @@
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x081424);
+    renderer.setClearColor(0x061120);
     if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
     if (THREE.ACESFilmicToneMapping) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.02;
     }
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -599,8 +601,9 @@
     canvas.setAttribute("aria-label", "A glowing glass home on a dark night grid");
     scene = new THREE.Scene();
     scene.background = navyBackdrop();
-    scene.fog = new THREE.Fog(0x081424, 78, 168);
-    camera = new THREE.PerspectiveCamera(38, 1, 0.1, 300);
+    scene.fog = new THREE.Fog(0x071628, 86, 180);
+    camera = new THREE.PerspectiveCamera(36, 1, 0.1, 300);
+    installEnvironment();
     scene.add(new THREE.HemisphereLight(0x9fd0e6, 0x0a1829, 0.5));
     keyLight = new THREE.DirectionalLight(0xe9f8ff, 1.25);
     keyLight.position.set(-18, 30, -16);
@@ -634,6 +637,13 @@
     scene.add(guideGroup);
     raycaster = new THREE.Raycaster();
     resize();
+    installBloom();
+    if (window.OwlArchitect && window.OwlArchitect.whenOwlReady) {
+      window.OwlArchitect.whenOwlReady(function () {
+        lastPieces = "";
+        syncHouse();
+      });
+    }
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
@@ -647,9 +657,9 @@
     board.height = 256;
     var ctx = board.getContext("2d");
     var grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, "#0e223b");
-    grad.addColorStop(0.55, "#0b1c34");
-    grad.addColorStop(1, "#081424");
+    grad.addColorStop(0, "#0e223d");
+    grad.addColorStop(0.55, "#0a1a30");
+    grad.addColorStop(1, "#061120");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 16, 256);
     var tex = new THREE.CanvasTexture(board);
@@ -667,8 +677,8 @@
     function fade(x, z) {
       var dist = Math.hypot(x - cx, z - cz) / 28;
       var glow = Math.max(0, 1 - dist);
-      glow = glow * glow * 0.22;
-      return [0.45 * glow, 0.72 * glow, 0.82 * glow];
+      glow = glow * glow * 0.34;
+      return [0.42 * glow, 0.78 * glow, 0.95 * glow];
     }
     function push(x1, z1, x2, z2) {
       var c1 = fade(x1, z1);
@@ -724,6 +734,33 @@
     renderer.setSize(width, height, false);
     camera.aspect = width / Math.max(1, height);
     camera.updateProjectionMatrix();
+    if (composer) composer.setSize(width, height);
+    if (bloomPass) bloomPass.setSize(width, height);
+  }
+
+  function installEnvironment() {
+    if (!THREE.PMREMGenerator || !renderer) return;
+    var pmrem = new THREE.PMREMGenerator(renderer);
+    var env = new THREE.Scene();
+    env.background = new THREE.Color(0x0e223d);
+    env.add(new THREE.HemisphereLight(0xb7dcff, 0x061120, 1.15));
+    var glow = new THREE.DirectionalLight(0xffe2b0, 1.4);
+    glow.position.set(-3, 5, 2);
+    env.add(glow);
+    var rim = new THREE.DirectionalLight(0x8ad8ff, 0.9);
+    rim.position.set(4, 2, -3);
+    env.add(rim);
+    scene.environment = pmrem.fromScene(env, 0.04).texture;
+    pmrem.dispose();
+  }
+
+  function installBloom() {
+    if (!THREE.EffectComposer || !THREE.RenderPass || !THREE.UnrealBloomPass) return;
+    composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    var size = renderer.getSize(new THREE.Vector2());
+    bloomPass = new THREE.UnrealBloomPass(size, 0.28, 0.22, 0.94);
+    composer.addPass(bloomPass);
   }
 
   function frostMaterial(kind) {
@@ -1007,6 +1044,7 @@
     var spark = new THREE.Group();
     spark.name = "snap-spark";
     var core = new THREE.MeshBasicMaterial({ color: 0xfff6d4 });
+    core.toneMapped = false;
     var armA = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.07, 0.07), core);
     var armB = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.35), core);
     var armC = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.05, 0.07), core);
@@ -1022,10 +1060,11 @@
         side: THREE.DoubleSide
       })
     );
+    halo.material.toneMapped = false;
     halo.rotation.x = -Math.PI / 2;
     halo.position.y = 0.03;
     spark.add(halo);
-    var flare = new THREE.PointLight(0xfff1c4, 0.55, 7, 2);
+    var flare = new THREE.PointLight(0xfff1c4, 1.4, 9, 2);
     flare.position.y = 0.4;
     spark.add(flare);
     ignorePointer(spark);
@@ -1034,7 +1073,7 @@
 
   function makeOwlBeacon() {
     if (window.OwlArchitect && window.OwlArchitect.makeOwl) {
-      var crystal = window.OwlArchitect.makeOwl(1.35);
+      var crystal = window.OwlArchitect.makeOwl(0.48);
       crystal.name = "owl-beacon";
       ignorePointer(crystal);
       return crystal;
@@ -1122,15 +1161,16 @@
     }
     var geo = new THREE.BufferGeometry().setFromPoints(vectors);
     var dashed = new THREE.Line(geo, new THREE.LineDashedMaterial({
-      color: 0x9af6ff,
-      dashSize: 0.85,
-      gapSize: 0.42,
+      color: 0x7af4ff,
+      dashSize: 0.55,
+      gapSize: 0.28,
       transparent: true,
       opacity: 1
     }));
+    dashed.material.toneMapped = false;
     dashed.computeLineDistances();
     guideGroup.add(dashed);
-    var step = 1.35;
+    var step = 0.72;
     var cursor = 0;
     var travel = 0;
     for (i = 1; i < path.length; i += 1) {
@@ -1142,10 +1182,11 @@
       while (cursor < travel + seg) {
         var t = (cursor - travel) / seg;
         var dot = new THREE.Mesh(
-          new THREE.SphereGeometry(0.09, 8, 6),
-          new THREE.MeshBasicMaterial({ color: 0xd8fbff })
+          new THREE.SphereGeometry(0.2, 10, 8),
+          new THREE.MeshBasicMaterial({ color: 0x7af6ff })
         );
-        dot.position.set(ax + (bx - ax) * t, 0.28, az + (bz - az) * t);
+        dot.material.toneMapped = false;
+        dot.position.set(ax + (bx - ax) * t, 0.58, az + (bz - az) * t);
         guideGroup.add(dot);
         cursor += step;
       }
@@ -1154,7 +1195,8 @@
     var end = path[path.length - 1];
     if (path.length > 2 && path[0][0] === end[0] && path[0][1] === end[1]) end = path[path.length - 2];
     var spark = makeSpark();
-    spark.position.set(end[0], 0.22, end[1]);
+    spark.position.set(end[0], 0.62, end[1]);
+    spark.scale.setScalar(1.35);
     guideGroup.add(spark);
     var a = path[0];
     var b = path[1];
@@ -1240,9 +1282,6 @@
 
   function frameCamera(now) {
     if (!camera) return;
-    var spec = houseSpec();
-    var dist = PHASE_DIST[spec.phase] || 36;
-    var lookY = PHASE_LOOK[spec.phase] || 3.4;
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (mode === "inside") {
       if (spinFrom === null) spinFrom = now;
@@ -1252,15 +1291,24 @@
     var elapsed = spinFrom === null ? 0 : now - spinFrom;
     var auto = (!reduced && mode === "inside" && !orbit.drag) ? elapsed * 0.00012 : 0;
     var angle = 0.48 + orbit.yaw + auto;
-    var hero = spec.phase === "dream" || spec.phase === "wings";
-    var elev = (hero ? 20 : 24) * Math.PI / 180;
-    var lookZ = spec.phase === "dream" ? 7.5 : 10;
+    var elev = 20 * Math.PI / 180;
+    var box = new THREE.Box3();
+    if (lockedGroup) box.setFromObject(lockedGroup);
+    if (guideGroup && guideGroup.children.length) box.expandByObject(guideGroup);
+    if (box.isEmpty()) box.set(new THREE.Vector3(2, 0, 2), new THREE.Vector3(18, 6, 18));
+    var size = box.getSize(new THREE.Vector3());
+    var center = box.getCenter(new THREE.Vector3());
+    var fov = camera.fov * Math.PI / 180;
+    // Fit the model and leave at least 15% of the frame empty above its top.
+    var fitH = (size.y * 1.22) / (2 * Math.tan(fov / 2) * 0.7);
+    var fitW = (Math.max(size.x, size.z) * 1.08) / (2 * Math.tan(fov / 2) * Math.max(0.6, camera.aspect) * 0.78);
+    var dist = Math.max(16, fitH, fitW) * 1.2;
     camera.position.set(
-      10 - Math.sin(angle) * dist,
-      lookY + dist * Math.tan(elev),
-      lookZ - Math.cos(angle) * dist
+      center.x - Math.sin(angle) * dist * Math.cos(elev),
+      center.y + dist * Math.sin(elev) + size.y * 0.08,
+      center.z - Math.cos(angle) * dist * Math.cos(elev)
     );
-    camera.lookAt(10, lookY * 0.48, lookZ);
+    camera.lookAt(center.x, center.y - size.y * 0.14, center.z);
   }
 
   function tick(now) {
@@ -1291,7 +1339,8 @@
       var owl = guideGroup.getObjectByName("owl-beacon");
       if (owl) owl.position.y = (owl.userData.baseY || 9.4) + Math.sin(now / 680) * 0.28;
     }
-    if (renderer && scene && camera) renderer.render(scene, camera);
+    if (composer) composer.render();
+    else if (renderer && scene && camera) renderer.render(scene, camera);
     requestAnimationFrame(tick);
   }
 
