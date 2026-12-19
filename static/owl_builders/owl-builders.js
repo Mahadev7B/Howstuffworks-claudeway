@@ -26,6 +26,7 @@
   var guideGroup = null;
   var raycaster = null;
   var ground = null;
+  var holoGrid = null;
   var interiorLight = null;
   var interiorCool = null;
   var composer = null;
@@ -694,12 +695,13 @@
     var geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-    scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+    holoGrid = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
       vertexColors: true,
       transparent: true,
       opacity: 0.55,
       depthWrite: false
-    })));
+    }));
+    scene.add(holoGrid);
   }
 
   function addStars() {
@@ -973,6 +975,7 @@
     if (!lockedGroup) return;
     var pieces = (state && state.pieces) || [];
     var spec = houseSpec();
+    if (holoGrid) holoGrid.visible = (spec.level || 1) !== 1;
     var key = JSON.stringify({
       level: state && state.level,
       step: state && state.step,
@@ -1151,14 +1154,61 @@
 
   function seatLevel1Ghost(group, offer) {
     if (!group || !offer) return;
+    var span = 18.6;
+    var base = 1.28;
+    var height = 10.15;
     if (offer.type === "door") {
-      group.position.set(10 - 3.15, 1.18 + 3.15, 10 - 19.2 / 2 + 0.08);
+      group.position.set(10 - 3.05, base + 3.25, 10 - span / 2 + 0.1);
     } else if (offer.type === "roof") {
-      group.position.set(10, 1.18 + 8.35 - 0.18, 10);
-      group.scale.set(0.9, 1, 0.9);
+      group.position.set(10, base + height + 0.42, 10);
+      group.scale.set(1, 1, 1);
+      group.traverse(function (child) { if (child !== group) child.visible = false; });
+      var preview = new THREE.Mesh(
+        new THREE.BoxGeometry(20.1, 0.78, 20.1),
+        new THREE.MeshPhysicalMaterial({
+          color: 0xb7e4f2,
+          emissive: 0x6aa8c0,
+          emissiveIntensity: 0.12,
+          roughness: 0.42,
+          metalness: 0,
+          transmission: 0.62,
+          thickness: 0.7,
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      group.add(preview);
+      var rim = new THREE.LineSegments(
+        new THREE.EdgesGeometry(preview.geometry),
+        new THREE.LineBasicMaterial({ color: 0xf4fdff, transparent: true, opacity: 0.9 })
+      );
+      group.add(rim);
+      return;
     } else if (offer.type === "wall") {
-      group.position.y = 1.18 + 8.35 / 2;
+      group.position.y = base + height / 2;
+      if (offer.rotation === 0) group.position.z = 10 - span / 2;
+      else if (offer.rotation === 90) group.position.x = 10 + span / 2;
+      else if (offer.rotation === 180) group.position.z = 10 + span / 2;
+      else if (offer.rotation === 270) group.position.x = 10 - span / 2;
     }
+    group.traverse(function (child) {
+      if (child.isLine || child.isLineSegments) child.visible = false;
+      if (!child.isMesh || !child.material) return;
+      if (child.material.blending === THREE.AdditiveBlending) {
+        child.visible = false;
+        return;
+      }
+      if (child.material.opacity == null) return;
+      child.material = child.material.clone();
+      child.material.transparent = true;
+      child.material.opacity = offer.type === "roof" ? 0.2 : 0.26;
+      if (child.material.color) child.material.color.set(0xb7e4f2);
+      if (child.material.emissive) child.material.emissive.set(0x6aa8c0);
+      if (child.material.emissiveIntensity != null) child.material.emissiveIntensity = 0.08;
+      if (child.material.transmission != null) child.material.transmission = 0.72;
+    });
   }
 
   function syncGuide() {
@@ -1310,8 +1360,8 @@
     var spec = houseSpec();
     var hero = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
     var level1 = (spec.level || 1) === 1;
-    var angle = (level1 ? 0.68 : (hero ? 0.62 : 0.48)) + orbit.yaw + auto;
-    var elev = (level1 ? 27 : (hero ? 16 : 20)) * Math.PI / 180;
+    var angle = (level1 ? 0.7 : (hero ? 0.62 : 0.48)) + orbit.yaw + auto;
+    var elev = (level1 ? 13 : (hero ? 16 : 20)) * Math.PI / 180;
     var box = new THREE.Box3();
     if (lockedGroup) box.setFromObject(lockedGroup);
     if (!level1 && guideGroup && guideGroup.children.length) box.expandByObject(guideGroup);
@@ -1322,13 +1372,13 @@
     // Fit the model and leave at least 15% of the frame empty above its top.
     var fitH = (size.y * 1.22) / (2 * Math.tan(fov / 2) * 0.7);
     var fitW = (Math.max(size.x, size.z) * 1.08) / (2 * Math.tan(fov / 2) * Math.max(0.6, camera.aspect) * 0.78);
-    var dist = Math.max(16, fitH, fitW) * (level1 ? 1.34 : (hero ? 1.06 : 1.2));
+    var dist = Math.max(16, fitH, fitW) * (level1 ? 1.02 : (hero ? 1.06 : 1.2));
     camera.position.set(
       center.x - Math.sin(angle) * dist * Math.cos(elev),
-      center.y + dist * Math.sin(elev) + size.y * 0.08,
+      center.y + dist * Math.sin(elev) + size.y * (level1 ? 0.02 : 0.08),
       center.z - Math.cos(angle) * dist * Math.cos(elev)
     );
-    camera.lookAt(center.x, center.y + size.y * (level1 ? 0.02 : -0.14), center.z);
+    camera.lookAt(center.x, center.y - size.y * (level1 ? 0.1 : 0.14), center.z);
   }
 
   function tick(now) {

@@ -1521,9 +1521,19 @@
     return root;
   }
 
+  function level1Glass(opacity) {
+    return frost(0x8ecae0, 0xe7f8ff, opacity);
+  }
+
+  function level1Slab(parent, w, h, d, x, y, z, opacity) {
+    var mesh = addBox(parent, w, h, d, x, y, z, level1Glass(opacity));
+    addEdges(parent, mesh, 0xf4fdff, 0.95);
+    return mesh;
+  }
+
   function softPane(parent, w, h, x, y, z) {
-    glassSlab(parent, w, h, 0.18, x, y, z, 0.34);
-    glassSlab(parent, Math.max(0.3, w - 0.16), Math.max(0.3, h - 0.16), 0.1, x, y, z - 0.28, 0.2);
+    level1Slab(parent, w, h, 0.16, x, y, z, 0.13);
+    level1Slab(parent, Math.max(0.3, w - 0.22), Math.max(0.3, h - 0.22), 0.05, x, y, z - 0.2, 0.06);
   }
 
   function softWall(parent, o) {
@@ -1532,46 +1542,57 @@
     g.rotation.y = o.rot || 0;
     var L = o.length;
     var H = o.height;
-    var doorW = o.door ? 3.5 : 0;
-    var doorH = o.door ? 6.15 : 0;
-    var doorX = o.door ? -3.15 : 0;
+    var doorW = o.door ? 3.7 : 0;
+    var doorH = o.door ? 7.15 : 0;
+    var doorX = o.door ? -3.05 : 0;
     if (o.door) {
       var left = doorX - doorW / 2 + L / 2;
       var right = L / 2 - (doorX + doorW / 2);
-      softPane(g, left - 0.06, H, -L / 2 + left / 2, H / 2, 0);
-      softPane(g, right - 0.06, H, L / 2 - right / 2, H / 2, 0);
-      softPane(g, doorW, H - doorH - 0.12, doorX, doorH + (H - doorH) / 2, 0);
-      var frame = basic(0xf4fdff, 1);
-      addBox(g, 0.07, doorH, 0.12, doorX - doorW / 2, doorH / 2, 0.06, frame);
-      addBox(g, 0.07, doorH, 0.12, doorX + doorW / 2, doorH / 2, 0.06, frame);
-      addBox(g, doorW, 0.07, 0.12, doorX, doorH, 0.06, frame);
-      glassSlab(g, doorW / 2 - 0.12, doorH - 0.16, 0.08, doorX - doorW / 4, doorH / 2, 0.04, 0.26);
-      glassSlab(g, doorW / 2 - 0.12, doorH - 0.16, 0.08, doorX + doorW / 4, doorH / 2, 0.04, 0.26);
-      addBox(g, 0.045, doorH - 0.22, 0.08, doorX, doorH / 2, 0.08, frame);
+      softPane(g, left - 0.08, H, -L / 2 + left / 2, H / 2, 0);
+      softPane(g, right - 0.08, H, L / 2 - right / 2, H / 2, 0);
+      softPane(g, doorW, H - doorH - 0.1, doorX, doorH + (H - doorH) / 2, 0);
+      var frame = basic(0xf7fdff, 1);
+      addBox(g, 0.09, doorH + 0.08, 0.16, doorX - doorW / 2, doorH / 2, 0.08, frame);
+      addBox(g, 0.09, doorH + 0.08, 0.16, doorX + doorW / 2, doorH / 2, 0.08, frame);
+      addBox(g, doorW + 0.08, 0.09, 0.16, doorX, doorH, 0.08, frame);
+      level1Slab(g, doorW / 2 - 0.16, doorH - 0.18, 0.07, doorX - doorW / 4, doorH / 2, 0.06, 0.1);
+      level1Slab(g, doorW / 2 - 0.16, doorH - 0.18, 0.07, doorX + doorW / 4, doorH / 2, 0.06, 0.1);
+      addBox(g, 0.05, doorH - 0.28, 0.1, doorX, doorH / 2, 0.1, frame);
       var doorway = new THREE.MeshBasicMaterial({
-        color: 0xff9a3c,
+        color: 0xffb15a,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.26,
         depthWrite: false,
         side: THREE.DoubleSide
       });
       doorway.toneMapped = false;
       var glow = new THREE.Mesh(new THREE.PlaneGeometry(doorW - 0.28, doorH - 0.28), doorway);
-      glow.position.set(doorX, doorH / 2, -0.12);
+      glow.position.set(doorX, doorH / 2, -0.42);
       g.add(glow);
+      var jamb = new THREE.MeshBasicMaterial({
+        color: 0xffc27a,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      jamb.toneMapped = false;
+      var wash = new THREE.Mesh(new THREE.PlaneGeometry(doorW + 0.8, doorH + 0.3), jamb);
+      wash.position.set(doorX, doorH / 2, -0.18);
+      g.add(wash);
     } else {
       softPane(g, L, H, 0, H / 2, 0);
     }
-    addBox(g, 0.1, H, 0.16, -L / 2, H / 2, 0.02, basic(0xf7fdff, 1));
-    addBox(g, 0.1, H, 0.16, L / 2, H / 2, 0.02, basic(0xf7fdff, 1));
+    addBox(g, 0.12, H, 0.18, -L / 2, H / 2, 0.02, basic(0xf7fdff, 1));
+    addBox(g, 0.12, H, 0.18, L / 2, H / 2, 0.02, basic(0xf7fdff, 1));
     parent.add(g);
   }
 
   function glowSpill(parent, w, d, x, y, z) {
     var mat = new THREE.MeshBasicMaterial({
-      color: 0xff9a3c,
+      color: 0xffb15a,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.34,
       depthWrite: false,
       side: THREE.DoubleSide
     });
@@ -1583,63 +1604,70 @@
   }
 
   function level1Sofa(parent, x, y, z) {
-    var cloth = lambert(0xe8eef2, 0xc5ced4, 0.28);
-    var cushion = lambert(0xf7fafc, 0xd5dee4, 0.24);
-    addBox(parent, 5.8, 0.52, 2.15, x, y + 0.46, z, cloth);
-    addBox(parent, 5.8, 1.55, 0.4, x, y + 1.32, z + 0.92, cloth);
-    addBox(parent, 0.36, 0.82, 2.15, x - 2.72, y + 0.84, z, cloth);
-    addBox(parent, 0.36, 0.82, 2.15, x + 2.72, y + 0.84, z, cloth);
-    addBox(parent, 1.7, 0.32, 1.55, x - 1.75, y + 0.86, z - 0.08, cushion);
-    addBox(parent, 1.7, 0.32, 1.55, x, y + 0.86, z - 0.08, cushion);
-    addBox(parent, 1.7, 0.32, 1.55, x + 1.75, y + 0.86, z - 0.08, cushion);
+    var cloth = lambert(0x6f787e, 0x2c3338, 0.16);
+    var cushion = lambert(0xc5ced3, 0x6d767c, 0.14);
+    addBox(parent, 6.3, 0.58, 2.35, x, y + 0.5, z, cloth);
+    addBox(parent, 6.3, 1.72, 0.46, x, y + 1.42, z + 1.02, cloth);
+    addBox(parent, 0.42, 0.95, 2.35, x - 2.95, y + 0.92, z, cloth);
+    addBox(parent, 0.42, 0.95, 2.35, x + 2.95, y + 0.92, z, cloth);
+    addBox(parent, 1.85, 0.36, 1.7, x - 1.9, y + 0.96, z - 0.1, cushion);
+    addBox(parent, 1.85, 0.36, 1.7, x, y + 0.96, z - 0.1, cushion);
+    addBox(parent, 1.85, 0.36, 1.7, x + 1.9, y + 0.96, z - 0.1, cushion);
   }
 
   function buildLevel1Home(spec) {
     var root = new THREE.Group();
     var phase = spec.phase || "plinth";
     var walls = spec.walls || 0;
-    var W = 19.2;
-    var D = 19.2;
-    var H = 8.35;
-    var base = 1.18;
+    var W = 18.6;
+    var D = 18.6;
+    var H = 10.15;
+    var base = 1.28;
     var sides = phase === "walls" ? Math.max(1, Math.min(4, walls || 1)) : (phase === "plinth" ? 0 : 4);
     var furnished = phase === "enclosed" || phase === "door" || phase === "starter";
     var entry = phase === "enclosed" || phase === "door" || phase === "starter";
     var roofed = phase === "starter";
-    var doorX = -3.15;
-    contact(root, 16, 16);
-    glassSlab(root, 26.4, 0.28, 26.4, 0, 0.16, 0, 0.16);
-    glassSlab(root, 22.2, 0.32, 22.2, 0, 0.48, 0, 0.2);
-    glassSlab(root, 20.2, 0.28, 20.2, 0, 0.86, 0, 0.24);
+    var doorX = -3.05;
+    contact(root, 17, 18);
+    level1Slab(root, 25.6, 0.46, 24.8, 0, 0.24, 0.85, 0.3);
+    level1Slab(root, 22.2, 0.42, 21.8, 0, 0.68, 0.12, 0.26);
+    level1Slab(root, 19.6, 0.38, 19.6, 0, 1.08, 0, 0.24);
     if (sides >= 1) softWall(root, { x: 0, z: -D / 2, length: W, height: H, base: base, door: entry, rot: 0 });
     if (sides >= 2) softWall(root, { x: W / 2, z: 0, length: D, height: H, base: base, rot: Math.PI / 2 });
     if (sides >= 3) softWall(root, { x: 0, z: D / 2, length: W, height: H, base: base, rot: Math.PI });
     if (sides >= 4) softWall(root, { x: -W / 2, z: 0, length: D, height: H, base: base, rot: -Math.PI / 2 });
     if (furnished) {
-      glassSlab(root, W - 0.4, 0.12, D - 0.4, 0, base + 0.06, 0, 0.28);
-      level1Sofa(root, 2.4, base + 0.08, 3.6);
-      addBox(root, 2.7, 0.42, 1.55, 2.4, base + 0.38, 0.85, lambert(0xe4eaee, 0xc5ced4, 0.26));
-      roomLight(root, 1.6, base + 3.4, 3.2, 0xffd2a0, 2.2, 18);
-      roomLight(root, doorX, base + 2.8, -4.2, 0xff9a3c, 2.8, 14);
+      var floor = new THREE.Mesh(
+        new THREE.BoxGeometry(W - 0.4, 0.12, D - 0.4),
+        lambert(0xd5e3ea, 0x8aa0aa, 0.08)
+      );
+      floor.position.set(0, base + 0.08, 0);
+      root.add(floor);
+      level1Sofa(root, 2.55, base + 0.12, -6.05);
+      addBox(root, 3.4, 0.34, 1.55, 2.55, base + 0.4, -7.85, lambert(0x7d868c, 0x343b40, 0.14));
+      roomLight(root, 2.4, base + 3.8, -4.6, 0xffe6c4, 3.2, 14);
+      roomLight(root, doorX, base + 3.1, -3.4, 0xffb15a, 3.4, 12);
     }
     if (entry) {
+      var landingZ = -D / 2 - 1.7;
+      level1Slab(root, 7.8, 0.22, 2.8, doorX, base - 0.02, landingZ, 0.32);
       var step;
       for (step = 0; step < 6; step += 1) {
-        glassSlab(root, 6.6, 0.18, 0.72, doorX, 0.14 + step * 0.17, -D / 2 - 1.35 - step * 0.7, 0.38);
+        var rise = 0.2 + step * 0.17;
+        var treadZ = landingZ - 1.95 - (5 - step) * 1.02;
+        level1Slab(root, 6.7, 0.34, 0.96, doorX, rise, treadZ, 0.32);
+        level1Slab(root, 6.7, 0.18, 0.14, doorX, rise - 0.1, treadZ + 0.5, 0.28);
       }
-      glassSlab(root, 7.1, 0.16, 2.15, doorX, base - 0.02, -D / 2 - 1.15, 0.32);
-      glowSpill(root, 5.8, 4.2, doorX, base + 0.14, -D / 2 - 1.7);
-      roomLight(root, doorX, base + 2.4, -D / 2 - 0.9, 0xff9a3c, 4.4, 14);
+      glowSpill(root, 6.2, 3.4, doorX, base + 0.12, landingZ);
+      roomLight(root, doorX, base + 2.2, landingZ, 0xffb15a, 3.8, 12);
     }
     if (roofed) {
-      glassSlab(root, W + 1.15, 0.48, D + 1.15, 0, base + H + 0.26, 0, 0.32);
-      addBox(root, W + 1.22, 0.05, 0.08, 0, base + H + 0.52, -(D + 1.15) / 2, basic(0xe7fbff, 1));
-      addBox(root, W + 1.22, 0.05, 0.08, 0, base + H + 0.52, (D + 1.15) / 2, basic(0xe7fbff, 1));
-      addBox(root, 0.08, 0.05, D + 1.15, -(W + 1.15) / 2, base + H + 0.52, 0, basic(0xe7fbff, 1));
-      addBox(root, 0.08, 0.05, D + 1.15, (W + 1.15) / 2, base + H + 0.52, 0, basic(0xe7fbff, 1));
-      perch(root, 2.4, base + H + 0.52, -D / 2 + 1.1, 1.12);
+      level1Slab(root, W + 1.45, 0.92, D + 1.45, 0, base + H + 0.48, 0, 0.12);
+      var owl = perch(root, -4.8, base + H + 0.82, -D / 2 + 1.7, 1.58);
+      owl.rotation.y = Math.PI + 0.42;
     } else {
-      perch(root, 7.2, base + 0.08, -D / 2 - 0.4, 1.12);
+      var standing = perch(root, -6.4, base + 0.12, -D / 2 - 0.15, 1.64);
+      standing.rotation.y = Math.PI + 0.42;
     }
     return root;
   }
