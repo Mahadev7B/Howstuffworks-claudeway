@@ -1521,10 +1521,151 @@
     return root;
   }
 
+  function iceSkin(parent, w, h, x, y, z, opacity) {
+    glassSlab(parent, w, h, 0.12, x, y, z, opacity);
+    glassSlab(parent, Math.max(0.2, w - 0.1), Math.max(0.2, h - 0.1), 0.08, x, y, z - 0.22, Math.max(0.08, opacity - 0.03));
+  }
+
+  function iceMullions(parent, length, height, doorX, doorW) {
+    var bays = Math.max(3, Math.round(length / 2.15));
+    var i;
+    for (i = 1; i < bays; i += 1) {
+      var x = -length / 2 + (length / bays) * i;
+      if (doorW && Math.abs(x - doorX) < doorW / 2 + 0.08) continue;
+      addBox(parent, 0.05, height - 0.12, 0.1, x, height / 2, 0.1, basic(0xf4fdff, 1));
+      addBox(parent, 0.04, height - 0.2, 0.07, x, height / 2, -0.18, basic(0xc8f4ff, 0.95));
+    }
+    addBox(parent, length - 0.08, 0.045, 0.1, 0, height * 0.52, 0.1, basic(0xf4fdff, 1));
+    addBox(parent, length - 0.16, 0.035, 0.07, 0, height * 0.52, -0.18, basic(0xc8f4ff, 0.9));
+    addBox(parent, 0.09, height, 0.14, -length / 2, height / 2, 0, basic(0xf7fdff, 1));
+    addBox(parent, 0.09, height, 0.14, length / 2, height / 2, 0, basic(0xf7fdff, 1));
+  }
+
+  function iceWall(parent, o) {
+    var g = new THREE.Group();
+    g.position.set(o.x, o.base || 0, o.z);
+    g.rotation.y = o.rot || 0;
+    var L = o.length;
+    var H = o.height;
+    var doorW = o.door ? 2.7 : 0;
+    var doorH = o.door ? 3.45 : 0;
+    var doorX = o.door ? L / 2 - 3.35 : 0;
+    if (o.door) {
+      var left = doorX - doorW / 2 + L / 2;
+      var right = L / 2 - (doorX + doorW / 2);
+      iceSkin(g, left - 0.05, H, -L / 2 + left / 2, H / 2, 0, 0.1);
+      iceSkin(g, right - 0.05, H, L / 2 - right / 2, H / 2, 0, 0.1);
+      iceSkin(g, doorW, H - doorH - 0.08, doorX, doorH + (H - doorH) / 2, 0, 0.1);
+      var frame = basic(0xf7fdff, 1);
+      addBox(g, 0.08, doorH, 0.14, doorX - doorW / 2, doorH / 2, 0.04, frame);
+      addBox(g, 0.08, doorH, 0.14, doorX + doorW / 2, doorH / 2, 0.04, frame);
+      addBox(g, doorW, 0.08, 0.14, doorX, doorH, 0.04, frame);
+      glassSlab(g, doorW / 2 - 0.1, doorH - 0.14, 0.07, doorX - doorW / 4, doorH / 2, 0.03, 0.28);
+      glassSlab(g, doorW / 2 - 0.1, doorH - 0.14, 0.07, doorX + doorW / 4, doorH / 2, 0.03, 0.28);
+      var doorway = new THREE.MeshBasicMaterial({
+        color: 0xffb15a,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      doorway.toneMapped = false;
+      var glow = new THREE.Mesh(new THREE.PlaneGeometry(doorW - 0.18, doorH - 0.18), doorway);
+      glow.position.set(doorX, doorH / 2, 0.08);
+      g.add(glow);
+      addBox(g, 0.05, doorH - 0.2, 0.08, doorX, doorH / 2, 0.06, frame);
+      addBox(g, 0.05, 0.55, 0.08, doorX - 0.28, doorH * 0.48, 0.1, basic(0xfff1c4, 1));
+      addBox(g, 0.05, 0.55, 0.08, doorX + 0.28, doorH * 0.48, 0.1, basic(0xfff1c4, 1));
+    } else {
+      iceSkin(g, L, H, 0, H / 2, 0, 0.1);
+    }
+    iceMullions(g, L, H, doorX, doorW);
+    parent.add(g);
+    return doorX;
+  }
+
+  function glowSpill(parent, w, d, x, y, z) {
+    var mat = new THREE.MeshBasicMaterial({
+      color: 0xffb15a,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    mat.toneMapped = false;
+    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+  }
+
+  function buildLevel1Home(spec) {
+    var root = new THREE.Group();
+    var phase = spec.phase || "plinth";
+    var walls = spec.walls || 0;
+    var W = 14.6;
+    var D = 10.4;
+    var H = 4.85;
+    var base = 0.62;
+    var sides = phase === "walls" ? Math.max(1, Math.min(4, walls || 1)) : (phase === "plinth" ? 0 : 4);
+    var furnished = phase === "enclosed" || phase === "door" || phase === "starter";
+    var entry = phase === "door" || phase === "starter";
+    var roofed = phase === "starter";
+    var doorX = W / 2 - 3.35;
+    contact(root, 12.4, 9.6);
+    glassSlab(root, W + 6.8, 0.18, D + 6.2, 0, 0.1, 0.15, 0.13);
+    glassSlab(root, W + 3.8, 0.2, D + 3.4, 0, 0.3, 0, 0.16);
+    glassSlab(root, W + 1.6, 0.18, D + 1.5, 0, 0.5, -0.15, 0.2);
+    if (phase === "plinth" || phase === "walls") floorSnap(root, W, D);
+    if (sides >= 1) iceWall(root, { x: 0, z: -D / 2, length: W, height: H, base: base, door: entry, rot: 0 });
+    if (sides >= 2) iceWall(root, { x: W / 2, z: 0, length: D, height: H, base: base, rot: Math.PI / 2 });
+    if (sides >= 3) iceWall(root, { x: 0, z: D / 2, length: W, height: H, base: base, rot: Math.PI });
+    if (sides >= 4) iceWall(root, { x: -W / 2, z: 0, length: D, height: H, base: base, rot: -Math.PI / 2 });
+    if (furnished) {
+      glassSlab(root, W - 0.35, 0.12, D - 0.35, 0, base + 0.05, 0, 0.26);
+      glassSlab(root, 5.6, 0.05, 3.6, -0.4, base + 0.14, 1.35, 0.34);
+      var seat = basic(0xffffff, 1);
+      addBox(root, 4.8, 0.52, 1.65, -0.7, base + 0.44, 2.85, seat);
+      addBox(root, 4.8, 0.82, 0.3, -0.7, base + 0.9, 3.5, seat);
+      addBox(root, 0.3, 0.62, 1.65, -3.0, base + 0.72, 2.85, seat);
+      addBox(root, 0.3, 0.62, 1.65, 1.6, base + 0.72, 2.85, seat);
+      addBox(root, 2.15, 0.24, 1.2, -0.65, base + 0.34, 0.95, basic(0xf7fdff, 1));
+      addBox(root, 1.35, 0.46, 1.2, 2.45, base + 0.42, 0.85, seat);
+      addBox(root, 1.35, 0.66, 0.22, 2.45, base + 0.82, 1.35, seat);
+      roomLight(root, -0.4, base + 2.5, 1.4, 0xffcf86, 2.6, 16);
+      roomLight(root, doorX, base + 2.0, -1.6, 0xffb15a, 2.2, 12);
+      addBox(root, 0.34, 0.07, 0.34, -0.3, base + H - 0.2, 0.9, basic(0xffe4b8, 1));
+    }
+    if (entry) {
+      var step;
+      for (step = 0; step < 4; step += 1) {
+        glassSlab(root, 4.8 - step * 0.1, 0.16, 0.78, doorX, 0.12 + step * 0.13, -D / 2 - 1.15 - step * 0.68, 0.36);
+      }
+      glassSlab(root, 5.2, 0.14, 1.9, doorX, base - 0.02, -D / 2 - 0.95, 0.3);
+      glassSlab(root, 5.6, 0.2, 2.15, doorX, base + H - 0.02, -D / 2 - 0.95, 0.28);
+      addBox(root, 5.65, 0.05, 0.08, doorX, base + H + 0.1, -D / 2 - 1.98, basic(0xe7fbff, 1));
+      glowSpill(root, 3.1, 2.3, doorX, base + 0.12, -D / 2 - 0.85);
+      roomLight(root, doorX, base + 1.5, -D / 2 - 0.45, 0xffb15a, 3.1, 11);
+    }
+    if (roofed) {
+      glassSlab(root, W + 2.05, 0.42, D + 1.9, 0, base + H + 0.28, 0, 0.28);
+      addBox(root, W + 2.12, 0.05, 0.09, 0, base + H + 0.5, -(D + 1.9) / 2, basic(0xe7fbff, 1));
+      addBox(root, W + 2.12, 0.05, 0.09, 0, base + H + 0.5, (D + 1.9) / 2, basic(0xe7fbff, 1));
+      addBox(root, 0.09, 0.05, D + 1.9, -(W + 2.05) / 2, base + H + 0.5, 0, basic(0xe7fbff, 1));
+      addBox(root, 0.09, 0.05, D + 1.9, (W + 2.05) / 2, base + H + 0.5, 0, basic(0xe7fbff, 1));
+      perch(root, -1.6, base + H + 0.52, -D / 2 + 0.7, 1.16);
+    } else {
+      perch(root, W / 2 - 1.4, base + 0.08, -D / 2 + 1.3, 1.05);
+    }
+    return root;
+  }
+
   function createHouse(spec) {
     var phase = (spec && spec.phase) || "plinth";
     var house;
-    if (phase === "dream") house = buildDreamHome(true);
+    if ((spec && spec.level === 1) && (phase === "plinth" || phase === "walls" || phase === "enclosed" || phase === "door" || phase === "starter")) {
+      house = buildLevel1Home(spec);
+    } else if (phase === "dream") house = buildDreamHome(true);
     else if (phase === "wings") house = buildDreamHome(false);
     else if (phase === "wrapped") {
       house = buildCladHome(spec || { phase: phase });
