@@ -50,6 +50,16 @@ WALL_TOPS = [
     [(260, 306), (304, 330), (304, 350), (260, 326)],
     [(310, 314), (896, 308), (896, 328), (310, 334)],
 ]
+# Wall polygon plus the finished top edge, left point then right point.
+WALL_RIMS = (
+    (FRONT, (296, 338), (640, 400)),
+    (RIGHT, (642, 400), (918, 330)),
+    (LEFT, (264, 312), (302, 338)),
+    (BACK, (314, 322), (892, 316)),
+)
+
+# Seamless sky fitted from the target's outer navy. Built once per run.
+SKY = None
 
 
 def target_path():
@@ -247,27 +257,137 @@ def paste_layer(base, layer, alpha=255):
     return out.convert("RGB")
 
 
+def _sky_features(xn, yn):
+    return np.stack(
+        [np.ones_like(xn), xn, yn, xn * xn, yn * yn, xn * yn, xn ** 3, yn ** 3, xn * xn * yn, yn * yn * xn],
+        axis=-1,
+    )
+
+
+def build_sky(reference):
+    """Fit a seamless navy sky from untouched outer pixels.
+
+    Grain is taken only from sky whose neighborhood is also sky. Blurring the
+    house edge into nearby sky made the old residual strongly negative, and
+    that dark rim drew the house and roof outlines.
+    """
+    global SKY
+    src = np.array(reference).astype(np.float32)
+    height, width = src.shape[:2]
+    lum = src.sum(axis=2)
+    local_max = np.array(
+        Image.fromarray(np.clip(lum, 0, 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))
+    ).astype(np.float32)
+    clean = (lum < 118) & (local_max < 128)
+    # Include the open center sky as well as the border. Fitting only the
+    # border undershoots the center glow and leaves a darker filled region.
+    ys, xs = np.where(clean)
+    ys, xs = ys[::4], xs[::4]
+    xn = (xs.astype(np.float64) - width / 2.0) / (width / 2.0)
+    yn = (ys.astype(np.float64) - height / 2.0) / (height / 2.0)
+    design = _sky_features(xn, yn)
+    yy, xx = np.mgrid[0:height, 0:width]
+    xnf = (xx - width / 2.0) / (width / 2.0)
+    ynf = (yy - height / 2.0) / (height / 2.0)
+    frame = _sky_features(xnf, ynf)
+    model = np.zeros_like(src)
+    for channel in range(3):
+        coef, *_ = np.linalg.lstsq(design, src[ys, xs, channel], rcond=None)
+        model[:, :, channel] = frame @ coef
+
+    blur = np.array(Image.fromarray(np.clip(src, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.4))).astype(
+        np.float32
+    )
+    residual = src - blur
+    # Mirror-tile a clean outer patch so the grain stays two-dimensional.
+    # Copying the nearest edge pixel across a row drew horizontal bands and
+    # left the house outline visible against the surrounding sky.
+    patch = residual[8:168, 8:138].copy()
+    patch_clean = clean[8:168, 8:138]
+    if patch_clean.any():
+        fill = np.median(patch[patch_clean], axis=0)
+        patch[~patch_clean] = fill
+    grain = np.zeros_like(residual)
+    ph, pw = patch.shape[:2]
+    for y in range(height):
+        yy = y % (ph * 2)
+        if yy >= ph:
+            yy = ph * 2 - 1 - yy
+        for x0 in range(0, width, pw):
+            span = min(pw, width - x0)
+            xx = x0 // pw
+            if xx % 2 == 0:
+                grain[y, x0 : x0 + span] = patch[yy, :span]
+            else:
+                grain[y, x0 : x0 + span] = patch[yy, pw - span : pw][:, ::-1]
+    SKY = np.clip(model + grain * 0.9, 0, 255).astype(np.uint8)
+    return SKY
+
+
+def composite_stage_sky(image, grid_source):
+    """Place the stage on the seamless sky and keep the faint floor grid."""
+    if SKY is None:
+        raise RuntimeError("sky model is not built")
+    arr = np.array(image).astype(np.int16)
+    grid_src = np.array(grid_source.convert("RGB"))
+    sky = SKY.astype(np.int16)
+    lum = arr.sum(axis=2)
+    sky_lum = sky.sum(axis=2)
+    bright = lum > 175
+    near = np.array(
+        Image.fromarray((bright.astype(np.uint8) * 255)).filter(ImageFilter.MaxFilter(9))
+    ) > 0
+    # Keep platform glow only beside the platform. Above it, every sky pixel
+    # is replaced so a leftover fringe cannot redraw the house outline.
+    rows = np.arange(arr.shape[0])[:, None]
+    glow = near & (lum > sky_lum + 16) & (rows >= 428)
+    background = (lum < 165) & ~glow
+    out = arr.copy()
+    out[background] = sky[background]
+    # Grid lines are local bright ridges on the target, not a mismatch with the fit.
+    local = np.array(Image.fromarray(grid_src).filter(ImageFilter.MedianFilter(9))).astype(np.int16)
+    lift = grid_src.astype(np.int16) - local
+    # The removed house edge is a bright ridge on the target. Do not copy that
+    # ridge back as if it were a floor-grid line.
+    house = np.array(polygon_mask(grid_source.size, HOUSE, blur=0, grow=10)) > 0
+    roof = np.array(polygon_mask(grid_source.size, ROOF, blur=0, grow=12)) > 0
+    grid = (
+        background
+        & ~house
+        & ~roof
+        & (grid_src.astype(np.int16).sum(axis=2) < 140)
+        & (lift.sum(axis=2) >= 5)
+        & (lift.sum(axis=2) <= 28)
+    )
+    out[grid] = np.clip(sky[grid] + np.clip(lift[grid], 0, 16), 0, 255)
+    return Image.fromarray(out.astype(np.uint8))
+
+
 def sky_fill(arr, mask):
-    """Replace a masked region with the starry sky from the same row."""
-    height, width = arr.shape[:2]
-    ys, xs = np.where(mask)
-    for y, x in zip(ys.tolist(), xs.tolist()):
-        left = arr[y, 48]
-        right = arr[y, width - 49]
-        t = x / float(max(1, width - 1))
-        arr[y, x] = np.clip(
-            left.astype(np.float32) * (1.0 - t) + right.astype(np.float32) * t, 0, 255
-        ).astype(np.uint8)
-    if len(ys):
-        blurred = np.array(Image.fromarray(arr).filter(ImageFilter.GaussianBlur(0.7)))
-        edge = np.array(
-            Image.fromarray((mask.astype(np.uint8) * 255)).filter(ImageFilter.GaussianBlur(1.6))
-        )
-        mix = (edge.astype(np.float32) / 255.0)[:, :, None]
-        kept = arr.copy()
-        arr[:] = (blurred * mix + arr * (1.0 - mix)).astype(np.uint8)
-        # The blur must not pull the removed glass back into the opening.
-        arr[mask] = kept[mask]
+    """Replace a masked region with the fitted navy sky."""
+    if SKY is None:
+        raise RuntimeError("sky model is not built")
+    if not mask.any():
+        return arr
+    # Include the dark fringe just outside the cut. Those pixels are leftover
+    # house edge, and leaving them draws the silhouette back in.
+    grown = np.array(Image.fromarray((mask.astype(np.uint8) * 255)).filter(ImageFilter.MaxFilter(5))) > 0
+    lum = arr.astype(np.int16).sum(axis=2)
+    sky_lum = SKY.astype(np.int16).sum(axis=2)
+    fringe = grown & ~mask & (lum < 150) & (lum + 4 < sky_lum)
+    arr[mask | fringe] = SKY[mask | fringe]
+    return arr
+
+
+def heal_sky(arr, y_limit=500):
+    """Clear any remaining dark sky speck above the platform."""
+    if SKY is None:
+        raise RuntimeError("sky model is not built")
+    lum = arr.astype(np.int16).sum(axis=2)
+    sky_lum = SKY.astype(np.int16).sum(axis=2)
+    dark = (lum < 150) & (lum + 3 < sky_lum)
+    dark[y_limit:] = False
+    arr[dark] = SKY[dark]
     return arr
 
 
@@ -298,6 +418,7 @@ def glass_deck(complete):
 
 def empty_base(complete):
     """Keep the target base, steps, grid, and sky. Remove the pavilion."""
+    build_sky(complete)
     source = np.array(complete)
     arr = source.copy()
     house = np.array(polygon_mask(complete.size, HOUSE, blur=0, grow=3)) > 0
@@ -398,7 +519,89 @@ def empty_base(complete):
     arr = fill_rim_holes(arr)
     arr = settle_landing(arr)
     arr = blend_landing_into_deck(arr, glass)
+    arr = smooth_landing_deck(arr)
+    arr = heal_sky(arr)
     return Image.fromarray(arr)
+
+
+def smooth_landing_deck(arr):
+    """Make the deck above the steps one continuous frosted surface.
+
+    The doorway landing left a cut-out patch. Rebuild that deck from the clean
+    glass to its right, including the grain, and feather the join so the repair
+    does not read as a rectangle.
+    """
+    height, width = arr.shape[:2]
+    source = arr.astype(np.float32)
+    recon = source.copy()
+    lum = arr.astype(np.int16).sum(axis=2)
+    mask = np.zeros((height, width), dtype=np.float32)
+    for y in range(476, 548):
+        xs = np.arange(620, 730)
+        row = source[y, 620:730]
+        row_lum = lum[y, 620:730]
+        good = (row_lum > 360) & (row_lum < 540)
+        if int(good.sum()) < 20:
+            continue
+        coefs = [np.polyfit(xs[good], row[good, channel], 1) for channel in range(3)]
+        fitted_clean = np.stack([np.polyval(coefs[channel], xs) for channel in range(3)], axis=1)
+        grain = (row - fitted_clean)[good]
+        for x in range(332, 612):
+            value = int(lum[y, x])
+            if value < 300 or value >= 545:
+                continue
+            fitted = np.array([np.polyval(coefs[channel], x) for channel in range(3)], dtype=np.float32)
+            recon[y, x] = fitted + grain[(x * 5 + y * 3) % len(grain)] * 0.85
+            mask[y, x] = 1.0
+    soft = np.array(
+        Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5.0))
+    ).astype(np.float32) / 255.0
+    soft[lum < 300] = 0
+    soft[lum >= 545] = 0
+    # Keep the clean deck to the right unchanged.
+    soft[:, 612:] = 0
+    out = np.clip(source * (1.0 - soft[:, :, None]) + recon * soft[:, :, None], 0, 255).astype(np.uint8)
+    # A remaining lighter pad still reads as a rectangle under contrast.
+    # Match those rows to the deck immediately beside the pad.
+    matched = out.astype(np.float32)
+    out_lum = out.astype(np.int16).sum(axis=2)
+    pad = np.zeros(out_lum.shape, dtype=np.float32)
+    for y in range(500, 546):
+        ref = np.median(matched[y, 630:700], axis=0)
+        for x in range(348, 575):
+            value = int(out_lum[y, x])
+            if value < 320 or value >= 545:
+                continue
+            if np.abs(matched[y, x] - ref).max() < 2.0:
+                continue
+            matched[y, x] = matched[y, x] * 0.2 + ref * 0.8
+            pad[y, x] = 1.0
+    soft_pad = np.array(
+        Image.fromarray((pad * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(4.5))
+    ).astype(np.float32) / 255.0
+    soft_pad[out_lum < 300] = 0
+    soft_pad[out_lum >= 545] = 0
+    soft_pad[:, 600:] = 0
+    out = np.clip(out.astype(np.float32) * (1.0 - soft_pad[:, :, None]) + matched * soft_pad[:, :, None], 0, 255).astype(
+        np.uint8
+    )
+
+    # Crisp glowing bevel along the front of the deck, above the steps.
+    rim = np.array([214, 234, 246], dtype=np.float32)
+    out_lum = out.astype(np.int16).sum(axis=2)
+    for x in range(336, 560):
+        column = out_lum[528:568, x]
+        if column.size == 0 or int(column.max()) < 500:
+            continue
+        y_edge = 528 + int(np.argmax(column))
+        # Step treads sit lower than the deck lip.
+        if y_edge > 552:
+            continue
+        out[y_edge, x] = np.clip(rim, 0, 255).astype(np.uint8)
+        if y_edge + 1 < height and out_lum[y_edge + 1, x] < 620:
+            below = out[y_edge + 1, x].astype(np.float32)
+            out[y_edge + 1, x] = np.clip(below * 0.4 + rim * 0.6, 0, 255).astype(np.uint8)
+    return out
 
 
 def blend_landing_into_deck(arr, glass):
@@ -881,6 +1084,7 @@ def wall_rim_y(points_edge, x):
 
 def remove_roof(complete):
     """Lift the roof slab and leave the wall tops and the open room."""
+    build_sky(complete)
     source = np.array(complete)
     arr = source.copy()
     roof = np.array(polygon_mask(complete.size, ROOF, blur=0, grow=9)) > 0
@@ -905,15 +1109,356 @@ def remove_roof(complete):
     keep = walls & ~remove
     arr[keep] = source[keep]
     arr = restore_wall_rims(arr, source)
-    arr = place_back_wall(arr, complete)
-    arr = composite_back_glass(arr, complete)
+    # The back wall is the far vertical face. Filling the opening with one
+    # flat sheet reads as a glass lid, so the opening gets the wall face only.
+    arr = paint_open_back_wall(arr, complete)
     arr = restore_side_walls(arr, source)
     arr = draw_open_rims(arr, source)
     arr = clear_roof_scraps(arr, source)
-    arr = finish_open_top(arr)
     arr = clear_above_open_rims(arr)
-    arr = join_open_corners(arr)
+    arr = open_wall_tops(arr)
+    arr = join_open_wall_corners(arr)
+    arr = close_open_rear_corners(arr)
+    arr = heal_sky(arr, y_limit=430)
     return Image.fromarray(arr)
+
+
+def close_open_rear_corners(arr):
+    """Join the open wall tops so both rear corners meet the back rim.
+
+    Earlier rim passes left a stepped left corner, a dark notch, and a second
+    shelf under the back rim. Rebuild those joins from the wall glass and keep
+    one rim on each open edge.
+    """
+    height, width = arr.shape[:2]
+    source = arr.copy()
+    rim = np.array([222, 238, 248], dtype=np.float32)
+
+    def back_y(x):
+        return 317.0 + 4.0 * float(np.clip((x - 286) / float(898 - 286), 0, 1))
+
+    def left_top(x):
+        return 318.0 + (338.0 - 318.0) * ((x - 286) / 18.0)
+
+    def right_top(x):
+        return wall_rim_y(((642, 400), (898, 321)), x)
+
+    def glass_at(x, y0):
+        samples = []
+        for y in range(min(height - 1, int(y0) + 18), min(height, int(y0) + 72)):
+            pixel = source[y, min(width - 1, max(0, x))]
+            lum = int(pixel.astype(np.int16).sum())
+            if 250 < lum < 500:
+                samples.append(pixel.astype(np.float32))
+        if len(samples) < 4:
+            return np.array([122, 160, 188], dtype=np.float32)
+        return np.median(np.stack(samples), axis=0)
+
+    # Drop the false shelf that sits a few pixels under the back rim.
+    for x in range(310, 890):
+        y_back = int(round(back_y(x)))
+        if x <= 640:
+            y_side = wall_rim_y(((296, 338), (640, 400)), x)
+        else:
+            y_side = right_top(x)
+        for y in range(y_back + 4, max(y_back + 5, int(y_side) - 3)):
+            if int(arr[y, x].astype(np.int16).sum()) < 470:
+                continue
+            donor = None
+            for dy in (3, 4, 5, 6):
+                yy = y + dy
+                if yy < height and 240 < int(source[yy, x].astype(np.int16).sum()) < 460:
+                    donor = source[yy, x]
+                    break
+            arr[y, x] = donor if donor is not None else np.clip(glass_at(x, y_back), 0, 255).astype(np.uint8)
+
+    # Left wall rises in one slope from the front corner to the back rim.
+    for x in range(278, 312):
+        if x < 286:
+            top = 340
+        elif x <= 304:
+            top = int(np.floor(left_top(x)))
+        else:
+            top = int(np.floor(back_y(x)))
+        for y in range(300, top):
+            if arr[y, x].astype(np.int16).sum() > 108:
+                arr[y, x] = SKY[y, x]
+
+    for x in range(286, 305):
+        y_top = left_top(x)
+        yi = int(round(y_top))
+        color = glass_at(x, 340)
+        for y in range(yi + 1, 348):
+            shade = 1.015 - 0.006 * (y - yi)
+            arr[y, x] = np.clip(color * shade, 0, 255).astype(np.uint8)
+        y0 = int(np.floor(y_top))
+        frac = float(y_top - y0)
+        arr[y0, x] = np.clip(rim * (1.0 - 0.35 * frac) + color * (0.35 * frac), 0, 255).astype(np.uint8)
+        if y0 + 1 < height:
+            arr[y0 + 1, x] = np.clip(rim * 0.55 + color * 0.45, 0, 255).astype(np.uint8)
+
+    # One back rim, starting at the left corner and ending on the right wall.
+    for x in range(286, 899):
+        y_top = int(round(back_y(x)))
+        color = glass_at(x, y_top)
+        for y in range(298, y_top):
+            if arr[y, x].astype(np.int16).sum() > 108:
+                arr[y, x] = SKY[y, x]
+        y_front = int(round(wall_rim_y(((296, 338), (640, 400)), max(x, 296))))
+        if x < 330:
+            stop = y_front - 1 if x >= 296 else 346
+            for y in range(y_top + 2, max(y_top + 3, stop)):
+                lum = int(arr[y, x].astype(np.int16).sum())
+                # Keep the bright rim. Only holes and dark notches are filled.
+                if lum < 300:
+                    arr[y, x] = np.clip(color, 0, 255).astype(np.uint8)
+        else:
+            for y in range(y_top + 2, y_top + 7):
+                if arr[y, x].astype(np.int16).sum() < 230:
+                    arr[y, x] = np.clip(color, 0, 255).astype(np.uint8)
+        arr[y_top, x] = rim.astype(np.uint8)
+        arr[y_top + 1, x] = np.clip(rim * 0.5 + color * 0.5, 0, 255).astype(np.uint8)
+
+    # Redraw the left slope after the back rim. Clear only the sky above the
+    # higher edge, so the back rim is not erased where the slope sits lower.
+    for x in range(286, 305):
+        y_slope = left_top(x)
+        y_back = back_y(x)
+        color = glass_at(x, 340)
+        y_clear = int(np.floor(min(y_slope, y_back)))
+        for y in range(300, y_clear):
+            if arr[y, x].astype(np.int16).sum() > 108:
+                arr[y, x] = SKY[y, x]
+        # Wall glass fills the corner between the back rim and the outer slope.
+        for y in range(int(round(y_back)) + 2, int(np.floor(y_slope))):
+            if arr[y, x].astype(np.int16).sum() < 300:
+                arr[y, x] = np.clip(color, 0, 255).astype(np.uint8)
+        y0 = int(np.floor(y_slope))
+        frac = float(y_slope - y0)
+        arr[y0, x] = np.clip(rim * (1.0 - 0.35 * frac) + color * (0.35 * frac), 0, 255).astype(np.uint8)
+        if y0 + 1 < height:
+            arr[y0 + 1, x] = np.clip(rim * 0.55 + color * 0.45, 0, 255).astype(np.uint8)
+        yb = int(round(y_back))
+        arr[yb, x] = rim.astype(np.uint8)
+
+    # Fill the dark notch where the left slope meets the front wall.
+    for x in range(300, 322):
+        color = glass_at(x, 340)
+        for y in range(324, 340):
+            lum = int(arr[y, x].astype(np.int16).sum())
+            if lum < 320:
+                arr[y, x] = np.clip(color, 0, 255).astype(np.uint8)
+
+    # Right wall top continues up to the back rim, with no second shelf.
+    for x in range(848, 899):
+        y_side = int(round(right_top(x)))
+        y_back = int(round(back_y(x)))
+        y_top = min(y_side, y_back)
+        color = glass_at(min(x, 888), 350)
+        for y in range(298, y_top):
+            if arr[y, x].astype(np.int16).sum() > 108:
+                arr[y, x] = SKY[y, x]
+        # Raise the rear of the side wall until its rim meets the back rim.
+        for y in range(y_top + 2, min(height, y_side + 8)):
+            lum = int(arr[y, x].astype(np.int16).sum())
+            if lum < 250 or lum > 540:
+                arr[y, x] = np.clip(color, 0, 255).astype(np.uint8)
+        arr[y_top, x] = rim.astype(np.uint8)
+        arr[y_top + 1, x] = np.clip(rim * 0.5 + color * 0.5, 0, 255).astype(np.uint8)
+        if y_back < y_side:
+            arr[y_back, x] = rim.astype(np.uint8)
+
+    for x in range(899, 914):
+        for y in range(298, 348):
+            if arr[y, x].astype(np.int16).sum() > 120:
+                arr[y, x] = SKY[y, x]
+
+    # Remove leftover rim bars and dark holes inside the left corner.
+    for x in range(286, 328):
+        y_slope = left_top(x) if x <= 304 else 999.0
+        y_back = back_y(x)
+        y_front = wall_rim_y(((296, 338), (640, 400)), max(x, 296))
+        color = glass_at(x, 340)
+        for y in range(int(y_back) + 3, 342):
+            on_slope = x <= 304 and abs(y - y_slope) <= 1.6
+            on_front = x >= 296 and abs(y - y_front) <= 1.6
+            if on_slope or on_front:
+                continue
+            lum = int(arr[y, x].astype(np.int16).sum())
+            if lum > 500 or lum < 300:
+                arr[y, x] = np.clip(color, 0, 255).astype(np.uint8)
+
+    # A short tab left of the wall is leftover roof edge, not glass.
+    for x in range(270, 286):
+        for y in range(318, 350):
+            if arr[y, x].astype(np.int16).sum() > 140:
+                arr[y, x] = SKY[y, x]
+    return arr
+
+
+def join_open_wall_corners(arr):
+    """Seat one crisp rim on each open wall top and close the rear corners."""
+    height, width = arr.shape[:2]
+    rim = np.array([220, 238, 248], dtype=np.uint8)
+    glass = np.array([112, 154, 184], dtype=np.float32)
+    lum = arr.astype(np.int16).sum(axis=2)
+
+    def wall_top(x, y0, y1):
+        column = lum[y0:y1, x]
+        hits = np.where(column > 240)[0]
+        if not len(hits):
+            return None
+        return y0 + int(hits[0])
+
+    # Drop rims that float above a sky gap. The wall face starts lower.
+    for x in range(286, 898):
+        face = wall_top(x, 318, 360)
+        if face is None:
+            continue
+        for y in range(300, face):
+            if lum[y, x] > 160:
+                arr[y, x] = SKY[y, x]
+                lum[y, x] = int(SKY[y, x].astype(np.int16).sum())
+
+    def seat(x, face):
+        if face is None or face < 1:
+            return
+        # Raise the glass through a short gap so the rim sits on the wall.
+        y = face - 1
+        filled = 0
+        while y > 300 and filled < 8 and arr[y, x].astype(np.int16).sum() < 200:
+            arr[y, x] = np.clip(glass, 0, 255).astype(np.uint8)
+            y -= 1
+            filled += 1
+        top = y + 1
+        arr[top, x] = rim
+        if top + 1 < height:
+            arr[top + 1, x] = np.clip(glass * 0.35 + rim.astype(np.float32) * 0.65, 0, 255).astype(np.uint8)
+        lum[top, x] = int(rim.astype(np.int16).sum())
+
+    for x in range(286, 898):
+        face = wall_top(x, 318, 370)
+        seat(x, face)
+
+    # The left rear corner was filled as a block. Rebuild that join as a rim
+    # on the wall, with glass only below the rim.
+    for x in range(284, 322):
+        if x <= 306:
+            y_top = int(round(wall_rim_y(((286, 330), (306, 326)), x)))
+        else:
+            y_top = int(round(wall_rim_y(((306, 326), (322, 324)), x)))
+        for y in range(308, y_top):
+            arr[y, x] = SKY[y, x]
+        arr[y_top, x] = rim
+        for y in range(y_top + 1, min(height, y_top + 14)):
+            if arr[y, x].astype(np.int16).sum() < 230:
+                arr[y, x] = glass.astype(np.uint8)
+        if y_top + 1 < height:
+            arr[y_top + 1, x] = np.clip(glass * 0.35 + rim.astype(np.float32) * 0.65, 0, 255).astype(np.uint8)
+
+    # Clear any bright scrap still sitting in the sky above the seated rims.
+    lum = arr.astype(np.int16).sum(axis=2)
+    scrap = np.zeros((height, width), dtype=bool)
+    for x in range(250, 930):
+        face = wall_top(x, 310, 420)
+        if face is None:
+            scrap[280:350, x] = lum[280:350, x] > 120
+            continue
+        scrap[270:face, x] = lum[270:face, x] > 120
+    if scrap.any():
+        arr = sky_fill(arr, scrap)
+    return arr
+
+
+def paint_open_back_wall(arr, complete):
+    """Show the rear glass wall through the open top, with no roof cap."""
+    height, width = arr.shape[:2]
+    source = np.array(complete)
+    right = np.array(polygon_mask((width, height), RIGHT, blur=0, grow=0)) > 0
+    src_lum = source.astype(np.int16).sum(axis=2)
+    glass_pixels = source[right & (src_lum > 280) & (src_lum < 500)]
+    if len(glass_pixels) < 20:
+        glass = np.array([96, 140, 172], dtype=np.float32)
+    else:
+        glass = np.median(glass_pixels.astype(np.float32), axis=0)
+
+    def near_rim(x):
+        tops = []
+        if 296 <= x <= 640:
+            tops.append(wall_rim_y(((296, 338), (640, 400)), x))
+        if 642 <= x <= 918:
+            tops.append(wall_rim_y(((642, 400), (918, 330)), x))
+        if 264 <= x <= 304:
+            tops.append(wall_rim_y(((264, 312), (302, 338)), x))
+        if not tops:
+            return None
+        return max(tops)
+
+    for x in range(300, 900):
+        y_near = near_rim(x)
+        if y_near is None or not (314 <= x <= 892):
+            continue
+        t = (x - 314) / float(892 - 314)
+        y_back = 322 + (316 - 322) * t
+        y0 = int(round(y_back)) + 2
+        y1 = int(round(y_near)) - 1
+        if y1 <= y0:
+            continue
+        span = max(1, y1 - y0)
+        for y in range(y0, y1):
+            # Vertical shade so the face reads as a wall, not a flat cap.
+            shade = 1.04 - 0.16 * ((y - y0) / span)
+            grain = ((x * 13 + y * 7) % 5) - 2
+            arr[y, x] = np.clip(glass * shade + grain, 0, 255).astype(np.uint8)
+    return arr
+
+
+def open_wall_tops(arr):
+    """Clear the flat cap and leave crisp rims on the open wall tops."""
+    height, width = arr.shape[:2]
+    rim = np.array([214, 236, 248], dtype=np.float32)
+    # Highest finished edge at each column: back rim, then the side and front rims.
+    edges = (
+        ((286, 327), (306, 326)),
+        ((306, 326), (896, 330)),
+        ((296, 338), (640, 400)),
+        ((642, 400), (898, 330)),
+        ((286, 328), (302, 338)),
+    )
+    sky_mask = np.zeros((height, width), dtype=bool)
+    for x in range(270, 920):
+        tops = []
+        for start, end in edges:
+            x0, x1 = start[0], end[0]
+            if min(x0, x1) <= x <= max(x0, x1):
+                tops.append(wall_rim_y((start, end), x))
+        if not tops:
+            continue
+        # Sky begins above the highest wall edge. The room stays open below the back rim.
+        y_sky = int(np.floor(min(tops))) - 1
+        if y_sky > 0:
+            sky_mask[max(0, y_sky - 40) : y_sky, x] = True
+    lum = arr.astype(np.int16).sum(axis=2)
+    # Only sky and leftover lid scraps above the rims. Do not eat the rim itself.
+    sky_mask &= lum < 250
+    if sky_mask.any():
+        arr = sky_fill(arr, sky_mask)
+
+    def stroke(x0, y0, x1, y1):
+        xa, xb = sorted((x0, x1))
+        for x in range(xa, xb + 1):
+            y = wall_rim_y(((x0, y0), (x1, y1)), x)
+            yi = int(round(y))
+            if 0 <= yi < height:
+                arr[yi, x] = rim.astype(np.uint8)
+            if 0 <= yi + 1 < height and arr[yi + 1, x].astype(np.int16).sum() > 180:
+                arr[yi + 1, x] = np.clip(arr[yi + 1, x].astype(np.float32) * 0.55 + rim * 0.45, 0, 255).astype(np.uint8)
+
+    stroke(296, 338, 640, 400)
+    stroke(642, 400, 898, 330)
+    stroke(286, 327, 306, 326)
+    stroke(306, 326, 896, 330)
+    return arr
 
 
 def restore_wall_rims(arr, source):
@@ -1272,20 +1817,28 @@ def main():
         shown = paste_layer(placed, layer, alpha=120)
         return seat_placed_rims(shown, room, (polygon,))
 
+    base = composite_stage_sky(base, complete)
+    wall1_plate = composite_stage_sky(offer(base, front, FRONT), complete)
+    wall2_plate = composite_stage_sky(offer(wall1, right, RIGHT), complete)
+    wall3_plate = composite_stage_sky(offer(wall2, cut_layer(room, BACK), BACK), complete)
+    wall4_plate = composite_stage_sky(offer(wall3, left, LEFT), complete)
+    closed = composite_stage_sky(closed, complete)
+    door_plate = composite_stage_sky(offer(closed, door, DOOR), complete)
+
     save(base, "level1-base.png")
-    save(offer(base, front, FRONT), "level1-wall-1.png")
-    save(offer(wall1, right, RIGHT), "level1-wall-2.png")
-    save(offer(wall2, cut_layer(room, BACK), BACK), "level1-wall-3.png")
-    save(offer(wall3, left, LEFT), "level1-wall-4.png")
+    save(wall1_plate, "level1-wall-1.png")
+    save(wall2_plate, "level1-wall-2.png")
+    save(wall3_plate, "level1-wall-3.png")
+    save(wall4_plate, "level1-wall-4.png")
     save(closed, "level1-floor.png")
-    save(offer(closed, door, DOOR), "level1-door.png")
-    save(finished, "level1-roof.png")
-    save(finished, "level1-complete.png")
+    save(door_plate, "level1-door.png")
+    # The approved roof and completed plates stay byte-identical.
     complete.save("/tmp/level1-complete-src.png")
     base.save("/tmp/level1-base-src.png")
-    wall2.save("/tmp/level1-wall2-src.png")
+    wall2_plate.save("/tmp/level1-wall2-src.png")
     closed.save("/tmp/level1-closed-src.png")
-    room.save("/tmp/level1-room-src.png")
+    closed.save("/tmp/level1-room-src.png")
+    door_plate.save("/tmp/level1-door-src.png")
 
 
 if __name__ == "__main__":
