@@ -1129,11 +1129,44 @@
     level1Art.hidden = false;
   }
 
+  function goldLevel1Owl(owl) {
+    // Level 1 draws the owl without the bloom composer, so the shared orange
+    // glass reads too strong. Clone materials on this overlay only.
+    owl.traverse(function (child) {
+      if (!child.material) return;
+      var source = child.material;
+      var mat = source.clone();
+      if (source.uniforms && source.uniforms.uColor && THREE.UniformsUtils) {
+        mat.uniforms = THREE.UniformsUtils.clone(source.uniforms);
+        mat.uniforms.uColor.value.set(0xf0d49c);
+        mat.uniforms.uEdge.value.set(0xffefc4);
+        mat.uniforms.uOpacity.value = 0.84;
+      } else if (mat.color && child.isLineSegments) {
+        mat.color.set(0xfff4d0);
+        mat.opacity = 1;
+      } else if (mat.color && source.color) {
+        var hex = source.color.getHex();
+        if (hex === 0xffd970) mat.color.set(0xffd970);
+        else if (hex === 0xfff1b0) mat.color.set(0xfff1b0);
+        else if (hex === 0x140c08 || hex === 0x120c08) mat.color.set(0x140c08);
+      }
+      mat.toneMapped = false;
+      child.material = mat;
+    });
+    owl.traverse(function (child) {
+      if (!child.isPointLight) return;
+      child.color.set(0xffe8b8);
+      child.intensity = 0.55;
+    });
+  }
+
   function placeLevel1Owl(spec) {
     if (!lockedGroup || !window.OwlArchitect || !window.OwlArchitect.makeOwl) return;
     var finished = spec.phase === "starter" || (state && state.step === "celebrate");
     var owl = window.OwlArchitect.makeOwl(1);
-    owl.rotation.y = Math.PI + 0.42;
+    goldLevel1Owl(owl);
+    // The Level 1 camera sits on +Z, so turn the face toward it.
+    owl.rotation.y = 0.42;
     owl.userData.level1Owl = true;
     owl.userData.finished = finished;
     lockedGroup.add(owl);
@@ -1169,7 +1202,7 @@
     var dir = ndc.sub(camera.position).normalize();
     var hit = camera.position.clone().add(dir.multiplyScalar(-camera.position.z / dir.z));
     owl.position.copy(hit);
-    owl.scale.setScalar((finished ? 0.34 : 0.28) * Math.max(0.7, scale));
+    owl.scale.setScalar((finished ? 0.40 : 0.32) * Math.max(0.7, scale));
   }
 
   function syncHouse() {
