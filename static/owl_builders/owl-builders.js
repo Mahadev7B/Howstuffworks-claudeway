@@ -964,6 +964,17 @@
 
   function tuneLights(spec) {
     warmScene = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
+    if ((spec.level || 1) === 1) {
+      if (interiorLight) {
+        interiorLight.color.set(0xffd2a4);
+        interiorLight.intensity = 1.15;
+      }
+      if (keyLight) {
+        keyLight.color.set(0xd7f4ff);
+        keyLight.intensity = 1.05;
+      }
+      return;
+    }
     if (interiorLight) interiorLight.color.set(warmScene ? 0xffb36b : 0x8ae0ff);
     if (keyLight) {
       keyLight.color.set(warmScene ? 0xffe2c4 : 0xe9f8ff);
@@ -1155,39 +1166,51 @@
   function seatLevel1Ghost(group, offer) {
     if (!group || !offer) return;
     var span = 18.6;
-    var base = 1.52;
+    var base = 2.33;
     var height = 10.15;
     if (offer.type === "door") {
       group.position.set(10 + 3.15, base + 3.55, 10 - span / 2 + 0.1);
+      group.traverse(function (child) { if (child !== group) child.visible = false; });
+      var leafMat = new THREE.MeshLambertMaterial({
+        color: 0xb7e4f2,
+        emissive: 0x6aa8c0,
+        emissiveIntensity: 0.12,
+        transparent: true,
+        opacity: 0.38,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      var leftLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.45, 6.5, 0.08), leafMat);
+      var rightLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.45, 6.5, 0.08), leafMat);
+      leftLeaf.position.set(-0.82, 0.1, 0.05);
+      rightLeaf.position.set(0.82, 0.1, 0.05);
+      group.add(leftLeaf, rightLeaf);
       var doorGlow = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.1, 6.3),
+        new THREE.PlaneGeometry(2.9, 6.1),
         new THREE.MeshBasicMaterial({
           color: 0xff9a3c,
           transparent: true,
-          opacity: 0.5,
+          opacity: 0.22,
           depthWrite: false,
           side: THREE.DoubleSide
         })
       );
       doorGlow.material.toneMapped = false;
-      doorGlow.position.set(0, 0.1, -0.35);
+      doorGlow.position.set(0, 0.1, -0.28);
       group.add(doorGlow);
+      return;
     } else if (offer.type === "roof") {
       group.position.set(10, base + height + 0.7, 10);
       group.scale.set(1, 1, 1);
       group.traverse(function (child) { if (child !== group) child.visible = false; });
       var preview = new THREE.Mesh(
         new THREE.BoxGeometry(20.3, 1.2, 20.3),
-        new THREE.MeshPhysicalMaterial({
+        new THREE.MeshLambertMaterial({
           color: 0x4f9fbe,
           emissive: 0x8fd4ea,
           emissiveIntensity: 0.16,
-          roughness: 0.28,
-          metalness: 0,
-          transmission: 0.78,
-          thickness: 1.1,
           transparent: true,
-          opacity: 0.22,
+          opacity: 0.28,
           side: THREE.DoubleSide,
           depthWrite: false
         })
@@ -1374,7 +1397,7 @@
     var hero = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
     var level1 = (spec.level || 1) === 1;
     var angle = (level1 ? 0.7 : (hero ? 0.62 : 0.48)) + orbit.yaw + auto;
-    var elev = (level1 ? 18 : (hero ? 16 : 20)) * Math.PI / 180;
+    var elev = (level1 ? 20 : (hero ? 16 : 20)) * Math.PI / 180;
     var box = new THREE.Box3();
     if (lockedGroup) box.setFromObject(lockedGroup);
     if (!level1 && guideGroup && guideGroup.children.length) box.expandByObject(guideGroup);
@@ -1385,19 +1408,20 @@
     // Fit the model and leave at least 15% of the frame empty above its top.
     var fitH = (size.y * 1.22) / (2 * Math.tan(fov / 2) * 0.7);
     var fitW = (Math.max(size.x, size.z) * 1.08) / (2 * Math.tan(fov / 2) * Math.max(0.6, camera.aspect) * 0.78);
-    var dist = Math.max(16, fitH, fitW) * (level1 ? 1.02 : (hero ? 1.06 : 1.2));
+    var dist = Math.max(16, fitH, fitW) * (level1 ? 1.08 : (hero ? 1.06 : 1.2));
     camera.position.set(
       center.x - Math.sin(angle) * dist * Math.cos(elev),
       center.y + dist * Math.sin(elev) + size.y * (level1 ? 0.02 : 0.08),
       center.z - Math.cos(angle) * dist * Math.cos(elev)
     );
-    camera.lookAt(center.x, center.y - size.y * (level1 ? 0.1 : 0.14), center.z);
+    camera.lookAt(center.x, center.y + size.y * (level1 ? 0.02 : -0.14), center.z);
   }
 
   function tick(now) {
     frameCamera(now);
     var closed = mode === "inside";
-    if (interiorLight) interiorLight.intensity = warmScene ? 0.45 : (closed ? 2.2 : 1.5);
+    var level1Light = state && (state.level || 1) === 1;
+    if (interiorLight) interiorLight.intensity = level1Light ? (closed ? 1.25 : 1.0) : (warmScene ? 0.45 : (closed ? 2.2 : 1.5));
     if (interiorCool) interiorCool.intensity = warmScene ? 0.12 : (closed ? 0.7 : 0.4);
     if (window.OwlArchitect && lockedGroup) {
       var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
