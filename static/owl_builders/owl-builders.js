@@ -43,6 +43,30 @@
   var pieceLabel = document.getElementById("piece-label");
   var homeTitle = document.getElementById("home-title");
   var canvas = document.getElementById("scene");
+  var level1Art = document.getElementById("level1-art");
+  var level1ArtReady = {};
+  var LEVEL1_ART = {
+    intro: "level1-base.png",
+    wall_1: "level1-base.png",
+    wall_2: "level1-wall-2.png",
+    wall_3: "level1-wall-3.png",
+    wall_4: "level1-wall-4.png",
+    floor: "level1-floor.png",
+    door: "level1-door.png",
+    roof: "level1-roof.png",
+    celebrate: "level1-complete.png"
+  };
+  var LEVEL1_ART_FILES = [
+    "level1-base.png",
+    "level1-wall-1.png",
+    "level1-wall-2.png",
+    "level1-wall-3.png",
+    "level1-wall-4.png",
+    "level1-floor.png",
+    "level1-door.png",
+    "level1-roof.png",
+    "level1-complete.png"
+  ];
   var beginBtn = document.getElementById("begin");
   var placeBtn = document.getElementById("place");
   var ownBtn = document.getElementById("own");
@@ -580,7 +604,7 @@
     try {
       renderer = new THREE.WebGLRenderer({
         antialias: true,
-        alpha: false,
+        alpha: true,
         powerPreference: "high-performance",
         preserveDrawingBuffer: true
       });
@@ -589,7 +613,7 @@
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x061120);
+    renderer.setClearColor(0x061120, 1);
     if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
     if (THREE.ACESFilmicToneMapping) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1080,6 +1104,74 @@
     }
   }
 
+  function preloadLevel1Art() {
+    LEVEL1_ART_FILES.forEach(function (name) {
+      if (level1ArtReady[name]) return;
+      var image = new Image();
+      image.decoding = "async";
+      image.onload = function () { level1ArtReady[name] = image; };
+      image.src = "/static/owl_builders/art/" + name;
+      level1ArtReady[name] = image;
+    });
+  }
+
+  function syncLevel1Art(spec) {
+    if (!level1Art) return;
+    var onLevel1 = (spec.level || 1) === 1 && state;
+    if (!onLevel1) {
+      level1Art.hidden = true;
+      return;
+    }
+    preloadLevel1Art();
+    var name = LEVEL1_ART[state.step] || "level1-base.png";
+    var next = "/static/owl_builders/art/" + name;
+    if (level1Art.getAttribute("src") !== next) level1Art.setAttribute("src", next);
+    level1Art.hidden = false;
+  }
+
+  function placeLevel1Owl(spec) {
+    if (!lockedGroup || !window.OwlArchitect || !window.OwlArchitect.makeOwl) return;
+    var finished = spec.phase === "starter" || (state && state.step === "celebrate");
+    var owl = window.OwlArchitect.makeOwl(1);
+    owl.rotation.y = Math.PI + 0.42;
+    owl.userData.level1Owl = true;
+    owl.userData.finished = finished;
+    lockedGroup.add(owl);
+    ignorePointer(owl);
+  }
+
+  function frameLevel1Owl() {
+    if (!camera || !renderer || !lockedGroup) return;
+    var owl = lockedGroup.children[0];
+    if (!owl || !owl.userData.level1Owl) return;
+    var width = renderer.domElement.clientWidth || 1;
+    var height = renderer.domElement.clientHeight || 1;
+    var artW = 1152;
+    var artH = 864;
+    var scale = Math.min(width / artW, height / artH);
+    var drawW = artW * scale;
+    var drawH = artH * scale;
+    var left = (width - drawW) / 2;
+    var top = (height - drawH) / 2;
+    var finished = !!owl.userData.finished;
+    // Roof perch on the finished plate; intermediate perch stays right of the doorway.
+    var imgX = finished ? 552 : 868;
+    var imgY = finished ? 318 : 528;
+    var screenX = left + imgX * scale;
+    var screenY = top + imgY * scale;
+    camera.fov = 30;
+    camera.aspect = width / Math.max(1, height);
+    camera.position.set(0, 0, 10);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    var ndc = new THREE.Vector3((screenX / width) * 2 - 1, -((screenY / height) * 2 - 1), 0.5);
+    ndc.unproject(camera);
+    var dir = ndc.sub(camera.position).normalize();
+    var hit = camera.position.clone().add(dir.multiplyScalar(-camera.position.z / dir.z));
+    owl.position.copy(hit);
+    owl.scale.setScalar((finished ? 0.34 : 0.28) * Math.max(0.7, scale));
+  }
+
   function syncHouse() {
     if (!lockedGroup) return;
     var pieces = (state && state.pieces) || [];
@@ -1089,14 +1181,21 @@
       holoGrid.visible = !onLevel1;
       if (level1Grid) level1Grid.visible = onLevel1;
     }
+    syncLevel1Art(spec);
     if (scene && nightBackdrop) {
       if ((spec.level || 1) === 1) {
-        if (!level1Backdrop) level1Backdrop = level1Navy();
-        scene.background = level1Backdrop;
-        if (scene.fog) scene.fog.color.set(0x0d2444);
+        scene.background = null;
+        if (scene.fog) scene.fog.visible = false;
+        if (renderer) renderer.setClearColor(0x000000, 0);
+        if (holoGrid) holoGrid.visible = false;
+        if (level1Grid) level1Grid.visible = false;
       } else {
         scene.background = nightBackdrop;
-        if (scene.fog) scene.fog.color.set(0x071628);
+        if (scene.fog) {
+          scene.fog.visible = true;
+          scene.fog.color.set(0x071628);
+        }
+        if (renderer) renderer.setClearColor(0x061120, 1);
       }
     }
     var key = JSON.stringify({
@@ -1114,7 +1213,10 @@
       lastPieces = key;
       clearGroup(lockedGroup);
       var built = false;
-      if (window.OwlArchitect) {
+      if ((spec.level || 1) === 1) {
+        placeLevel1Owl(spec);
+        built = true;
+      } else if (window.OwlArchitect) {
         try {
           var house = window.OwlArchitect.createHouse(spec);
           var shift = spec.phase === "dream" || spec.phase === "wings" ? -1 : 0;
@@ -1134,7 +1236,7 @@
     tuneLights(spec);
     clearGroup(ghostGroup);
     clearGroup(activeGroup);
-    if (state && state.offer && mode !== "inside") {
+    if ((spec.level || 1) !== 1 && state && state.offer && mode !== "inside") {
       var ghost = pieceGroup(state.offer, "ghost");
       if ((state.level || 1) === 1) seatLevel1Ghost(ghost, state.offer);
       ghostGroup.add(ghost);
@@ -1476,6 +1578,10 @@
 
   function frameCamera(now) {
     if (!camera) return;
+    if (state && (state.level || 1) === 1 && level1Art && !level1Art.hidden) {
+      frameLevel1Owl();
+      return;
+    }
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (mode === "inside") {
       if (spinFrom === null) spinFrom = now;
@@ -1542,7 +1648,9 @@
       var owl = guideGroup.getObjectByName("owl-beacon");
       if (owl) owl.position.y = (owl.userData.baseY || 9.4) + Math.sin(now / 680) * 0.28;
     }
-    if (composer) composer.render();
+    var level1ArtOn = state && (state.level || 1) === 1 && level1Art && !level1Art.hidden;
+    if (level1ArtOn && renderer && scene && camera) renderer.render(scene, camera);
+    else if (composer) composer.render();
     else if (renderer && scene && camera) renderer.render(scene, camera);
     requestAnimationFrame(tick);
   }
@@ -1811,6 +1919,7 @@
   });
 
   readManifest();
+  preloadLevel1Art();
   fillSwatches();
   setMuted(muted());
   try {
