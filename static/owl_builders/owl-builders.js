@@ -27,6 +27,9 @@
   var raycaster = null;
   var ground = null;
   var holoGrid = null;
+  var level1Grid = null;
+  var nightBackdrop = null;
+  var level1Backdrop = null;
   var interiorLight = null;
   var interiorCool = null;
   var composer = null;
@@ -601,7 +604,8 @@
     canvas.id = "scene";
     canvas.setAttribute("aria-label", "A glowing glass home on a dark night grid");
     scene = new THREE.Scene();
-    scene.background = navyBackdrop();
+    nightBackdrop = navyBackdrop();
+    scene.background = nightBackdrop;
     scene.fog = new THREE.Fog(0x071628, 86, 180);
     camera = new THREE.PerspectiveCamera(36, 1, 0.1, 300);
     installEnvironment();
@@ -650,6 +654,22 @@
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("resize", resize);
     requestAnimationFrame(tick);
+  }
+
+  function level1Navy() {
+    var board = document.createElement("canvas");
+    board.width = 16;
+    board.height = 256;
+    var ctx = board.getContext("2d");
+    var grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, "#123056");
+    grad.addColorStop(0.55, "#0d2444");
+    grad.addColorStop(1, "#0a1c36");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 16, 256);
+    var tex = new THREE.CanvasTexture(board);
+    tex.colorSpace = THREE.SRGBColorSpace || tex.colorSpace;
+    return tex;
   }
 
   function navyBackdrop() {
@@ -702,6 +722,51 @@
       depthWrite: false
     }));
     scene.add(holoGrid);
+    var keptPos = [];
+    var keptCol = [];
+    // Keep the floor grid off the Level 1 footprint, including the steps in front
+    // and the ground just behind the glass so lines do not read through the walls.
+    var x0 = cx - 26;
+    var x1 = cx + 26;
+    var z0 = cz - 18;
+    var z1 = cz + 36;
+    function keepSeg(ax, az, bx, bz, ca, cb) {
+      if (Math.abs(ax - bx) < 0.001 && Math.abs(az - bz) < 0.001) return;
+      keptPos.push(ax, y, az, bx, y, bz);
+      keptCol.push(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2]);
+    }
+    for (i = 0; i < positions.length; i += 6) {
+      var ax = positions[i];
+      var az = positions[i + 2];
+      var bx = positions[i + 3];
+      var bz = positions[i + 5];
+      var ca = [colors[i], colors[i + 1], colors[i + 2]];
+      var cb = [colors[i + 3], colors[i + 4], colors[i + 5]];
+      if (Math.abs(az - bz) < 0.001) {
+        if (az <= z0 || az >= z1) {
+          keepSeg(ax, az, bx, bz, ca, cb);
+        } else {
+          if (ax < x0) keepSeg(ax, az, Math.min(bx, x0), az, ca, cb);
+          if (bx > x1) keepSeg(Math.max(ax, x1), az, bx, az, ca, cb);
+        }
+      } else if (ax <= x0 || ax >= x1) {
+        keepSeg(ax, az, bx, bz, ca, cb);
+      } else {
+        if (az < z0) keepSeg(ax, az, ax, Math.min(bz, z0), ca, cb);
+        if (bz > z1) keepSeg(ax, Math.max(az, z1), ax, bz, ca, cb);
+      }
+    }
+    var levelGeo = new THREE.BufferGeometry();
+    levelGeo.setAttribute("position", new THREE.Float32BufferAttribute(keptPos, 3));
+    levelGeo.setAttribute("color", new THREE.Float32BufferAttribute(keptCol, 3));
+    level1Grid = new THREE.LineSegments(levelGeo, new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false
+    }));
+    level1Grid.renderOrder = -1;
+    scene.add(level1Grid);
   }
 
   function addStars() {
@@ -986,7 +1051,21 @@
     if (!lockedGroup) return;
     var pieces = (state && state.pieces) || [];
     var spec = houseSpec();
-    if (holoGrid) holoGrid.visible = (spec.level || 1) !== 1;
+    if (holoGrid) {
+      var onLevel1 = (spec.level || 1) === 1;
+      holoGrid.visible = !onLevel1;
+      if (level1Grid) level1Grid.visible = onLevel1;
+    }
+    if (scene && nightBackdrop) {
+      if ((spec.level || 1) === 1) {
+        if (!level1Backdrop) level1Backdrop = level1Navy();
+        scene.background = level1Backdrop;
+        if (scene.fog) scene.fog.color.set(0x0d2444);
+      } else {
+        scene.background = nightBackdrop;
+        if (scene.fog) scene.fog.color.set(0x071628);
+      }
+    }
     var key = JSON.stringify({
       level: state && state.level,
       step: state && state.step,
@@ -1165,52 +1244,46 @@
 
   function seatLevel1Ghost(group, offer) {
     if (!group || !offer) return;
-    var span = 17.2;
-    var base = 1.42;
-    var height = 9.7;
+    var span = 13.6;
+    var base = 1.86;
+    var height = 12.5;
     if (offer.type === "door") {
-      group.position.set(10 + 3.15, base + 3.55, 10 - span / 2 + 0.1);
+      group.position.set(10 + 2.15, base + 4.05, 10 - span / 2 + 0.1);
       group.traverse(function (child) { if (child !== group) child.visible = false; });
       var leafMat = new THREE.MeshLambertMaterial({
-        color: 0xb7e4f2,
-        emissive: 0x6aa8c0,
-        emissiveIntensity: 0.12,
+        color: 0x8fd0e4,
+        emissive: 0x3d88a4,
+        emissiveIntensity: 0.18,
         transparent: true,
-        opacity: 0.38,
+        opacity: 0.28,
         side: THREE.DoubleSide,
         depthWrite: false
       });
-      var leftLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.45, 6.5, 0.08), leafMat);
-      var rightLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.45, 6.5, 0.08), leafMat);
-      leftLeaf.position.set(-0.82, 0.1, 0.05);
-      rightLeaf.position.set(0.82, 0.1, 0.05);
+      var leftLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.35, 7.4, 0.06), leafMat);
+      var rightLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.35, 7.4, 0.06), leafMat);
+      leftLeaf.position.set(-0.74, 0.05, 0.05);
+      rightLeaf.position.set(0.74, 0.05, 0.05);
       group.add(leftLeaf, rightLeaf);
-      var doorGlow = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.9, 6.1),
-        new THREE.MeshBasicMaterial({
-          color: 0xff9a3c,
-          transparent: true,
-          opacity: 0.08,
-          depthWrite: false,
-          side: THREE.DoubleSide
-        })
+      var seam = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, 7.2, 0.04),
+        new THREE.MeshBasicMaterial({ color: 0xffb15a, transparent: true, opacity: 0.8, depthWrite: false })
       );
-      doorGlow.material.toneMapped = false;
-      doorGlow.position.set(0, 0.1, -0.28);
-      group.add(doorGlow);
+      seam.material.toneMapped = false;
+      seam.position.set(0, 0.05, 0.1);
+      group.add(seam);
       return;
     } else if (offer.type === "roof") {
       group.position.set(10, base + height + 0.7, 10);
       group.scale.set(1, 1, 1);
       group.traverse(function (child) { if (child !== group) child.visible = false; });
       var preview = new THREE.Mesh(
-        new THREE.BoxGeometry(20.3, 1.2, 20.3),
+        new THREE.BoxGeometry(14.75, 1.55, 14.75),
         new THREE.MeshLambertMaterial({
-          color: 0x4f9fbe,
-          emissive: 0x8fd4ea,
-          emissiveIntensity: 0.16,
+          color: 0x0c3348,
+          emissive: 0x1a5870,
+          emissiveIntensity: 0.12,
           transparent: true,
-          opacity: 0.28,
+          opacity: 0.55,
           side: THREE.DoubleSide,
           depthWrite: false
         })
@@ -1396,8 +1469,8 @@
     var spec = houseSpec();
     var hero = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
     var level1 = (spec.level || 1) === 1;
-    var angle = (level1 ? 0.5 : (hero ? 0.62 : 0.48)) + orbit.yaw + auto;
-    var elev = (level1 ? 22 : (hero ? 16 : 20)) * Math.PI / 180;
+    var angle = (level1 ? 0.54 : (hero ? 0.62 : 0.48)) + orbit.yaw + auto;
+    var elev = (level1 ? 24 : (hero ? 16 : 20)) * Math.PI / 180;
     var box = new THREE.Box3();
     if (lockedGroup) box.setFromObject(lockedGroup);
     if (!level1 && guideGroup && guideGroup.children.length) box.expandByObject(guideGroup);
@@ -1408,13 +1481,13 @@
     // Fit the model and leave at least 15% of the frame empty above its top.
     var fitH = (size.y * 1.22) / (2 * Math.tan(fov / 2) * 0.7);
     var fitW = (Math.max(size.x, size.z) * 1.08) / (2 * Math.tan(fov / 2) * Math.max(0.6, camera.aspect) * 0.78);
-    var dist = Math.max(16, fitH, fitW) * (level1 ? 1.12 : (hero ? 1.06 : 1.2));
+    var dist = Math.max(16, fitH, fitW) * (level1 ? 1.28 : (hero ? 1.06 : 1.2));
     camera.position.set(
       center.x - Math.sin(angle) * dist * Math.cos(elev),
       center.y + dist * Math.sin(elev) + size.y * (level1 ? 0.02 : 0.08),
       center.z - Math.cos(angle) * dist * Math.cos(elev)
     );
-    camera.lookAt(center.x, center.y + size.y * (level1 ? 0.02 : -0.14), center.z);
+    camera.lookAt(center.x, center.y - size.y * (level1 ? 0.04 : 0.14), center.z);
   }
 
   function tick(now) {
