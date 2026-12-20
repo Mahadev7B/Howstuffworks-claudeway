@@ -701,6 +701,12 @@
       glow = glow * glow * 0.34;
       return [0.42 * glow, 0.78 * glow, 0.95 * glow];
     }
+    function fadeLevel1(x, z) {
+      var dist = Math.hypot(x - cx, z - cz) / 26;
+      var glow = Math.max(0, 1 - dist);
+      glow = glow * glow * 0.72;
+      return [0.55 * glow, 0.86 * glow, 1.0 * glow];
+    }
     function push(x1, z1, x2, z2) {
       var c1 = fade(x1, z1);
       var c2 = fade(x2, z2);
@@ -724,37 +730,64 @@
     scene.add(holoGrid);
     var keptPos = [];
     var keptCol = [];
-    // Keep the floor grid off the Level 1 footprint, including the steps in front
-    // and the ground just behind the glass so lines do not read through the walls.
-    var x0 = cx - 26;
-    var x1 = cx + 26;
-    var z0 = cz - 18;
-    var z1 = cz + 36;
+    // Floor grid wraps the Level 1 platform on every side and stops before the
+    // glass walls, the landing, and the compact front steps.
+    var blocks = [
+      [-4.0, 24.0, -2.8, 23.4],
+      [9.1, 16.1, -5.6, -2.6],
+      [-48.0, -11.2, -24.0, 96.0],
+      [31.2, 68.0, -24.0, 96.0],
+      [-48.0, 68.0, 18.2, 110.0],
+      [-11.2, -4.0, -1.2, 18.2],
+      [24.0, 31.2, -1.2, 18.2]
+    ];
     function keepSeg(ax, az, bx, bz, ca, cb) {
       if (Math.abs(ax - bx) < 0.001 && Math.abs(az - bz) < 0.001) return;
       keptPos.push(ax, y, az, bx, y, bz);
       keptCol.push(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2]);
+    }
+    function blocked(x, z) {
+      var b;
+      for (b = 0; b < blocks.length; b += 1) {
+        if (x >= blocks[b][0] && x <= blocks[b][1] && z >= blocks[b][2] && z <= blocks[b][3]) return true;
+      }
+      return false;
+    }
+    function clipAxis(a0, a1, fixed, horizontal, ca, cb) {
+      var start = Math.min(a0, a1);
+      var end = Math.max(a0, a1);
+      var cuts = [start, end];
+      var b;
+      for (b = 0; b < blocks.length; b += 1) {
+        var lo = horizontal ? blocks[b][0] : blocks[b][2];
+        var hi = horizontal ? blocks[b][1] : blocks[b][3];
+        var flo = horizontal ? blocks[b][2] : blocks[b][0];
+        var fhi = horizontal ? blocks[b][3] : blocks[b][1];
+        if (fixed < flo || fixed > fhi) continue;
+        if (hi < start || lo > end) continue;
+        cuts.push(Math.max(start, lo), Math.min(end, hi));
+      }
+      cuts.sort(function (p, q) { return p - q; });
+      var c;
+      for (c = 0; c < cuts.length - 1; c += 1) {
+        var s = cuts[c];
+        var e = cuts[c + 1];
+        if (e - s < 0.04) continue;
+        var mid = (s + e) / 2;
+        if (horizontal ? blocked(mid, fixed) : blocked(fixed, mid)) continue;
+        if (horizontal) keepSeg(s, fixed, e, fixed, ca, cb);
+        else keepSeg(fixed, s, fixed, e, ca, cb);
+      }
     }
     for (i = 0; i < positions.length; i += 6) {
       var ax = positions[i];
       var az = positions[i + 2];
       var bx = positions[i + 3];
       var bz = positions[i + 5];
-      var ca = [colors[i], colors[i + 1], colors[i + 2]];
-      var cb = [colors[i + 3], colors[i + 4], colors[i + 5]];
-      if (Math.abs(az - bz) < 0.001) {
-        if (az <= z0 || az >= z1) {
-          keepSeg(ax, az, bx, bz, ca, cb);
-        } else {
-          if (ax < x0) keepSeg(ax, az, Math.min(bx, x0), az, ca, cb);
-          if (bx > x1) keepSeg(Math.max(ax, x1), az, bx, az, ca, cb);
-        }
-      } else if (ax <= x0 || ax >= x1) {
-        keepSeg(ax, az, bx, bz, ca, cb);
-      } else {
-        if (az < z0) keepSeg(ax, az, ax, Math.min(bz, z0), ca, cb);
-        if (bz > z1) keepSeg(ax, Math.max(az, z1), ax, bz, ca, cb);
-      }
+      var ca = fadeLevel1(ax, az);
+      var cb = fadeLevel1(bx, bz);
+      if (Math.abs(az - bz) < 0.001) clipAxis(ax, bx, az, true, ca, cb);
+      else clipAxis(az, bz, ax, false, ca, cb);
     }
     var levelGeo = new THREE.BufferGeometry();
     levelGeo.setAttribute("position", new THREE.Float32BufferAttribute(keptPos, 3));
@@ -762,7 +795,7 @@
     level1Grid = new THREE.LineSegments(levelGeo, new THREE.LineBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.78,
       depthWrite: false
     }));
     level1Grid.renderOrder = -1;
@@ -1244,18 +1277,18 @@
 
   function seatLevel1Ghost(group, offer) {
     if (!group || !offer) return;
-    var span = 13.6;
-    var base = 1.86;
-    var height = 12.5;
+    var span = 16.6;
+    var base = 1.72;
+    var height = 10.05;
     if (offer.type === "door") {
-      group.position.set(10 + 2.15, base + 4.05, 10 - span / 2 + 0.1);
+      group.position.set(10 + 2.55, base + 3.65, 10 - 15.2 / 2 + 0.1);
       group.traverse(function (child) { if (child !== group) child.visible = false; });
       var leafMat = new THREE.MeshLambertMaterial({
-        color: 0x8fd0e4,
-        emissive: 0x3d88a4,
-        emissiveIntensity: 0.18,
+        color: 0xc5e7f2,
+        emissive: 0x6aa8c0,
+        emissiveIntensity: 0.1,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.22,
         side: THREE.DoubleSide,
         depthWrite: false
       });
@@ -1276,30 +1309,15 @@
       group.position.set(10, base + height + 0.7, 10);
       group.scale.set(1, 1, 1);
       group.traverse(function (child) { if (child !== group) child.visible = false; });
-      var preview = new THREE.Mesh(
-        new THREE.BoxGeometry(14.75, 1.55, 14.75),
-        new THREE.MeshLambertMaterial({
-          color: 0x0c3348,
-          emissive: 0x1a5870,
-          emissiveIntensity: 0.12,
-          transparent: true,
-          opacity: 0.55,
-          side: THREE.DoubleSide,
-          depthWrite: false
-        })
-      );
-      group.add(preview);
-      var rim = new THREE.LineSegments(
-        new THREE.EdgesGeometry(preview.geometry),
-        new THREE.LineBasicMaterial({ color: 0x9fe4f4, transparent: true, opacity: 0.42 })
-      );
-      group.add(rim);
+      if (window.OwlArchitect && window.OwlArchitect.makeLevel1RoofPreview) {
+        group.add(window.OwlArchitect.makeLevel1RoofPreview());
+      }
       return;
     } else if (offer.type === "wall") {
       group.position.y = base + height / 2;
-      if (offer.rotation === 0) group.position.z = 10 - span / 2;
+      if (offer.rotation === 0) group.position.z = 10 - 15.2 / 2;
       else if (offer.rotation === 90) group.position.x = 10 + span / 2;
-      else if (offer.rotation === 180) group.position.z = 10 + span / 2;
+      else if (offer.rotation === 180) group.position.z = 10 + 15.2 / 2;
       else if (offer.rotation === 270) group.position.x = 10 - span / 2;
     }
     group.traverse(function (child) {
@@ -1469,8 +1487,13 @@
     var spec = houseSpec();
     var hero = spec.phase === "wrapped" || spec.phase === "wings" || spec.phase === "dream";
     var level1 = (spec.level || 1) === 1;
-    var angle = (level1 ? 0.54 : (hero ? 0.62 : 0.48)) + orbit.yaw + auto;
-    var elev = (level1 ? 24 : (hero ? 16 : 20)) * Math.PI / 180;
+    var wantFov = level1 ? 30 : 36;
+    if (camera.fov !== wantFov) {
+      camera.fov = wantFov;
+      camera.updateProjectionMatrix();
+    }
+    var angle = (level1 ? 0.62 : (hero ? 0.62 : 0.48)) + orbit.yaw + auto;
+    var elev = (level1 ? 22 : (hero ? 16 : 20)) * Math.PI / 180;
     var box = new THREE.Box3();
     if (lockedGroup) box.setFromObject(lockedGroup);
     if (!level1 && guideGroup && guideGroup.children.length) box.expandByObject(guideGroup);
@@ -1481,13 +1504,13 @@
     // Fit the model and leave at least 15% of the frame empty above its top.
     var fitH = (size.y * 1.22) / (2 * Math.tan(fov / 2) * 0.7);
     var fitW = (Math.max(size.x, size.z) * 1.08) / (2 * Math.tan(fov / 2) * Math.max(0.6, camera.aspect) * 0.78);
-    var dist = Math.max(16, fitH, fitW) * (level1 ? 1.28 : (hero ? 1.06 : 1.2));
+    var dist = Math.max(16, fitH, fitW) * (level1 ? 1.3 : (hero ? 1.06 : 1.2));
     camera.position.set(
       center.x - Math.sin(angle) * dist * Math.cos(elev),
       center.y + dist * Math.sin(elev) + size.y * (level1 ? 0.02 : 0.08),
       center.z - Math.cos(angle) * dist * Math.cos(elev)
     );
-    camera.lookAt(center.x, center.y - size.y * (level1 ? 0.04 : 0.14), center.z);
+    camera.lookAt(center.x, center.y + size.y * (level1 ? -0.04 : -0.14), center.z);
   }
 
   function tick(now) {
@@ -1728,6 +1751,7 @@
   });
 
   function forgetPlayer() {
+    stopVoice();
     memoryToken = "";
     try { localStorage.removeItem(TOKEN_KEY); } catch (err) { /* already gone */ }
     state = null;
