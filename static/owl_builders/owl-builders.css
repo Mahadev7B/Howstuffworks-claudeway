@@ -234,6 +234,28 @@ img.owl {
   background: transparent;
 }
 
+#level1-owl {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  transform-origin: 50% 78%;
+}
+
+#level1-owl[hidden] { display: none; }
+
+.game[data-level="1"] #level1-owl:not([hidden]) {
+  animation: level1-owl-hover 3.8s ease-in-out infinite;
+}
+
+@keyframes level1-owl-hover {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-5px) scale(1.012); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game[data-level="1"] #level1-owl:not([hidden]) { animation: none; }
+}
+
 .fallback,
 .soon,
 .start-card {

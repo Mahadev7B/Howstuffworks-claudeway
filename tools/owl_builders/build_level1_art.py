@@ -3,8 +3,10 @@
 
 Visible glass is cut from that target: roof slab, front wall, right wall,
 left wall, door, base, and steps. The back wall is hidden in the target, so
-that stage uses the right-wall glass warped onto the rear face. The golden
-owl is not drawn here; the game renders static/owl_builders/assets/golden-owl.glb.
+that stage uses the right-wall glass warped onto the rear face. The Level 1
+owl is extracted from the Level 4 golden-owl reference into
+static/owl_builders/art/level1-golden-owl.png. The shared golden-owl.glb stays
+unchanged for the other levels.
 The title is removed by replacing the letter pixels with the sky on the same row.
 The completed plate keeps the target house. Intermediate plates reuse the
 target base, steps, and glass, and only rebuild surfaces the pavilion hid.
@@ -21,6 +23,10 @@ TARGET_CANDIDATES = (
     ROOT / "tools" / "owl_builders" / "level-1-single-story-target.jpg",
 )
 OUT = ROOT / "static" / "owl_builders" / "art"
+OWL_TARGET_CANDIDATES = (
+    Path("/cursor/stores/self/references/level-4-dream-home-golden-owl.jpg"),
+    ROOT / "tools" / "owl_builders" / "level-4-dream-home-golden-owl.jpg",
+)
 
 # Target-image coordinates, 1152 x 864. Roof order: left, back, right, front.
 ROOF = [(258, 302), (546, 232), (926, 296), (640, 424)]
@@ -1787,6 +1793,181 @@ def seat_placed_rims(plate, closed, polygons):
     return Image.fromarray(arr)
 
 
+def owl_target_path():
+    for path in OWL_TARGET_CANDIDATES:
+        if path.is_file():
+            return path
+    raise FileNotFoundError("Level 4 golden owl reference is missing")
+
+
+def _dilate(mask, radius):
+    image = Image.fromarray((mask.astype(np.uint8) * 255))
+    return np.array(image.filter(ImageFilter.MaxFilter(radius * 2 + 1))) > 0
+
+
+def _erode(mask, radius):
+    image = Image.fromarray((mask.astype(np.uint8) * 255))
+    return np.array(image.filter(ImageFilter.MinFilter(radius * 2 + 1))) > 0
+
+
+def extract_golden_owl():
+    """Cut the Level 4 golden glass owl off its navy sky and roof.
+
+    The matte keeps the amber facets, eyes, ear tufts, lifted wings, and tail.
+    Dark navy fringe and the blue-grey roof under the feet are removed, and a
+    soft gold glow is rebuilt outside the silhouette.
+    """
+    src = np.array(Image.open(owl_target_path()).convert("RGB")).astype(np.float32)
+    x0, y0, x1, y1 = 444, 128, 732, 288
+    crop = src[y0:y1, x0:x1]
+    height, width = crop.shape[:2]
+    red, green, blue = crop[:, :, 0], crop[:, :, 1], crop[:, :, 2]
+    lum = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    warmth = red - blue
+    rows = np.arange(height)[:, None] + y0
+    cols = np.arange(width)[None, :] + x0
+
+    border = np.zeros((height, width), dtype=bool)
+    border[:5, :] = True
+    border[:, :5] = True
+    border[:, -5:] = True
+    sky = crop[border & (lum < 48) & (warmth < -4)].mean(axis=0)
+    sky_lum = float(0.2126 * sky[0] + 0.7152 * sky[1] + 0.0722 * sky[2])
+
+    # Stop each column at the last warm tail pixel so the roof edge stays out.
+    roof_cut = np.full(width, height, dtype=np.int32)
+    for x in range(width):
+        warm_rows = np.where((warmth[:, x] > 36) & (lum[:, x] > 70) & (rows[:, 0] < 284))[0]
+        if len(warm_rows):
+            roof_cut[x] = int(warm_rows.max()) + 1
+        else:
+            cool = np.where((rows[:, 0] > 268) & (warmth[:, x] < 16) & (lum[:, x] > 40))[0]
+            if len(cool):
+                roof_cut[x] = int(cool.min())
+    below_roof = np.arange(height)[:, None] >= roof_cut[None, :]
+
+    body = (
+        (warmth > 24)
+        & (lum > 46)
+        & ~below_roof
+        & (cols > 454)
+        & (cols < 720)
+        & (rows > 136)
+        & (rows < 284)
+    )
+    seed = (warmth > 80) & (lum > 100) & (rows > 175) & (rows < 245) & (cols > 545) & (cols < 635)
+    grown = seed.copy()
+    for _ in range(90):
+        nxt = _dilate(grown, 1) & body
+        if nxt.sum() == grown.sum():
+            break
+        grown = nxt
+    body = grown
+
+    near = _dilate(body, 2)
+    lift = np.clip((lum - sky_lum) / 58.0, 0, 1)
+    warm = np.clip((warmth - (sky[0] - sky[2])) / 46.0, 0, 1)
+    alpha = np.clip(np.maximum(lift * 0.92, warm), 0, 1)
+    alpha = np.where(body, np.maximum(alpha, 0.97), alpha)
+    alpha = np.where(near & ~below_roof, alpha, 0.0)
+    # The source rim is a dark navy-gold mix. Drop it and rebuild a gold edge.
+    alpha = np.where((lum < 78) & ~_erode(body, 1), 0, alpha)
+    alpha = np.where(below_roof, 0, alpha)
+
+    alpha_image = Image.fromarray((np.clip(alpha, 0, 1) * 255).astype(np.uint8))
+    alpha = np.array(alpha_image.filter(ImageFilter.GaussianBlur(0.55))).astype(np.float32) / 255.0
+    alpha = np.where(_erode(body, 1), np.maximum(alpha, 0.98), alpha)
+    alpha = np.where(below_roof, 0, alpha)
+    alpha = np.where(alpha < 0.04, 0, alpha)
+
+    bright = (alpha > 0.88) & (lum > 120) & (warmth > 40)
+    color = crop.copy()
+    known = bright.copy()
+    for _ in range(12):
+        acc = np.zeros_like(color)
+        count = np.zeros((height, width), np.float32)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dx == 0 and dy == 0:
+                    continue
+                shifted_known = np.zeros_like(known)
+                shifted_color = np.zeros_like(color)
+                src_y = slice(max(0, dy), height + min(0, dy))
+                src_x = slice(max(0, dx), width + min(0, dx))
+                dst_y = slice(max(0, -dy), height + min(0, -dy))
+                dst_x = slice(max(0, -dx), width + min(0, -dx))
+                shifted_known[dst_y, dst_x] = known[src_y, src_x]
+                shifted_color[dst_y, dst_x] = color[src_y, src_x]
+                acc += shifted_color * shifted_known[:, :, None]
+                count += shifted_known
+        fill = (~known) & (count > 0) & ((alpha > 0.02) | _dilate(known, 1))
+        color[fill] = acc[fill] / count[fill, None]
+        known |= fill
+
+    interior = _erode(alpha > 0.9, 1)
+    color = np.where(interior[:, :, None], crop, color)
+
+    silhouette = Image.fromarray((np.clip(alpha, 0, 1) * 255).astype(np.uint8))
+    glow = np.array(silhouette.filter(ImageFilter.GaussianBlur(2.8))).astype(np.float32) / 255.0
+    glow = np.clip((glow - 0.015) * 0.62, 0, 0.34)
+    glow = np.where(alpha > 0.7, 0, glow)
+    glow = np.where(below_roof & (rows > 276), 0, glow)
+
+    glow_rgb = np.array([255.0, 206.0, 98.0], np.float32)
+    out_alpha = np.clip(alpha + glow * (1.0 - alpha), 0, 1)
+    premul = color * alpha[:, :, None] + glow_rgb * (glow * (1.0 - alpha))[:, :, None]
+    glow_only = (alpha < 0.05) & (glow > 0.01)
+    premul = np.where(glow_only[:, :, None], glow_rgb * glow[:, :, None], premul)
+    out_alpha = np.where(glow_only, np.maximum(out_alpha, glow), out_alpha)
+    out_rgb = np.where(
+        out_alpha[:, :, None] > 1e-4,
+        premul / np.clip(out_alpha, 1e-4, 1)[:, :, None],
+        0,
+    )
+
+    rgba = np.dstack([np.clip(out_rgb, 0, 255), out_alpha * 255]).astype(np.uint8)
+    owl = Image.fromarray(rgba, "RGBA")
+    owl = owl.crop(owl.getbbox())
+    pad = 12
+    canvas = Image.new("RGBA", (owl.width + pad * 2, owl.height + pad * 2), (0, 0, 0, 0))
+    canvas.paste(owl, (pad, pad), owl)
+    owl = canvas
+
+    scale = 4
+    pixels = np.array(owl).astype(np.float32)
+    alpha_hi = pixels[:, :, 3:4] / 255.0
+    premul = pixels[:, :, :3] * alpha_hi
+    channels = [
+        np.array(
+            Image.fromarray(premul[:, :, channel], mode="F").resize(
+                (owl.width * scale, owl.height * scale), Image.Resampling.LANCZOS
+            )
+        )
+        for channel in range(3)
+    ]
+    alpha_big = np.array(
+        Image.fromarray(pixels[:, :, 3], mode="F").resize(
+            (owl.width * scale, owl.height * scale), Image.Resampling.LANCZOS
+        )
+    )
+    alpha_big = np.clip(alpha_big, 0, 255)
+    rgb = np.where(
+        alpha_big[:, :, None] > 1.0,
+        np.stack(channels, axis=2) / np.clip(alpha_big[:, :, None] / 255.0, 1e-4, 1),
+        0,
+    )
+    rgb = np.clip(rgb, 0, 255)
+    sharp = np.array(
+        Image.fromarray(rgb.astype(np.uint8)).filter(
+            ImageFilter.UnsharpMask(radius=1.0, percent=40, threshold=3)
+        )
+    ).astype(np.float32)
+    rgb = np.where(alpha_big[:, :, None] > 230, sharp, rgb)
+    final = np.dstack([rgb, alpha_big]).astype(np.uint8)
+    final[final[:, :, 3] < 3] = 0
+    return Image.fromarray(final, "RGBA")
+
+
 def save(image, name):
     OUT.mkdir(parents=True, exist_ok=True)
     sharp = image.resize((image.width * 2, image.height * 2), Image.Resampling.LANCZOS)
@@ -1839,6 +2020,10 @@ def main():
     closed.save("/tmp/level1-closed-src.png")
     closed.save("/tmp/level1-room-src.png")
     door_plate.save("/tmp/level1-door-src.png")
+    owl = extract_golden_owl()
+    OUT.mkdir(parents=True, exist_ok=True)
+    owl.save(OUT / "level1-golden-owl.png", optimize=True)
+    print("level1-golden-owl.png", owl.size)
 
 
 if __name__ == "__main__":

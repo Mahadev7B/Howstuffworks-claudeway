@@ -44,6 +44,7 @@
   var homeTitle = document.getElementById("home-title");
   var canvas = document.getElementById("scene");
   var level1Art = document.getElementById("level1-art");
+  var level1Owl = document.getElementById("level1-owl");
   var level1ArtReady = {};
   var LEVEL1_ART = {
     intro: "level1-base.png",
@@ -65,7 +66,8 @@
     "level1-floor.png",
     "level1-door.png",
     "level1-roof.png",
-    "level1-complete.png"
+    "level1-complete.png",
+    "level1-golden-owl.png"
   ];
   var beginBtn = document.getElementById("begin");
   var placeBtn = document.getElementById("place");
@@ -860,6 +862,7 @@
     camera.updateProjectionMatrix();
     if (composer) composer.setSize(width, height);
     if (bloomPass) bloomPass.setSize(width, height);
+    frameLevel1Owl();
   }
 
   function installEnvironment() {
@@ -1120,6 +1123,7 @@
     var onLevel1 = (spec.level || 1) === 1 && state;
     if (!onLevel1) {
       level1Art.hidden = true;
+      if (level1Owl) level1Owl.hidden = true;
       return;
     }
     preloadLevel1Art();
@@ -1129,56 +1133,21 @@
     level1Art.hidden = false;
   }
 
-  function goldLevel1Owl(owl) {
-    // Level 1 draws the owl without the bloom composer, so the shared orange
-    // glass reads too strong. Clone materials on this overlay only.
-    owl.traverse(function (child) {
-      if (!child.material) return;
-      var source = child.material;
-      var mat = source.clone();
-      if (source.uniforms && source.uniforms.uColor && THREE.UniformsUtils) {
-        mat.uniforms = THREE.UniformsUtils.clone(source.uniforms);
-        mat.uniforms.uColor.value.set(0xf0d49c);
-        mat.uniforms.uEdge.value.set(0xffefc4);
-        mat.uniforms.uOpacity.value = 0.84;
-      } else if (mat.color && child.isLineSegments) {
-        mat.color.set(0xfff4d0);
-        mat.opacity = 1;
-      } else if (mat.color && source.color) {
-        var hex = source.color.getHex();
-        if (hex === 0xffd970) mat.color.set(0xffd970);
-        else if (hex === 0xfff1b0) mat.color.set(0xfff1b0);
-        else if (hex === 0x140c08 || hex === 0x120c08) mat.color.set(0x140c08);
-      }
-      mat.toneMapped = false;
-      child.material = mat;
-    });
-    owl.traverse(function (child) {
-      if (!child.isPointLight) return;
-      child.color.set(0xffe8b8);
-      child.intensity = 0.55;
-    });
-  }
-
   function placeLevel1Owl(spec) {
-    if (!lockedGroup || !window.OwlArchitect || !window.OwlArchitect.makeOwl) return;
+    if (!level1Owl) return;
     var finished = spec.phase === "starter" || (state && state.step === "celebrate");
-    var owl = window.OwlArchitect.makeOwl(1);
-    goldLevel1Owl(owl);
-    // The Level 1 camera sits on +Z, so turn the face toward it.
-    owl.rotation.y = 0.42;
-    owl.userData.level1Owl = true;
-    owl.userData.finished = finished;
-    lockedGroup.add(owl);
-    ignorePointer(owl);
+    level1Owl.dataset.finished = finished ? "1" : "0";
+    if (level1Owl.getAttribute("src") !== "/static/owl_builders/art/level1-golden-owl.png") {
+      level1Owl.setAttribute("src", "/static/owl_builders/art/level1-golden-owl.png");
+    }
+    level1Owl.hidden = false;
+    frameLevel1Owl();
   }
 
   function frameLevel1Owl() {
-    if (!camera || !renderer || !lockedGroup) return;
-    var owl = lockedGroup.children[0];
-    if (!owl || !owl.userData.level1Owl) return;
-    var width = renderer.domElement.clientWidth || 1;
-    var height = renderer.domElement.clientHeight || 1;
+    if (!level1Owl || level1Owl.hidden || !canvas) return;
+    var width = canvas.clientWidth || 1;
+    var height = canvas.clientHeight || 1;
     var artW = 1152;
     var artH = 864;
     var scale = Math.min(width / artW, height / artH);
@@ -1186,23 +1155,16 @@
     var drawH = artH * scale;
     var left = (width - drawW) / 2;
     var top = (height - drawH) / 2;
-    var finished = !!owl.userData.finished;
-    // Roof perch on the finished plate; intermediate perch stays right of the doorway.
-    var imgX = finished ? 552 : 868;
-    var imgY = finished ? 318 : 528;
-    var screenX = left + imgX * scale;
-    var screenY = top + imgY * scale;
-    camera.fov = 30;
-    camera.aspect = width / Math.max(1, height);
-    camera.position.set(0, 0, 10);
-    camera.lookAt(0, 0, 0);
-    camera.updateProjectionMatrix();
-    var ndc = new THREE.Vector3((screenX / width) * 2 - 1, -((screenY / height) * 2 - 1), 0.5);
-    ndc.unproject(camera);
-    var dir = ndc.sub(camera.position).normalize();
-    var hit = camera.position.clone().add(dir.multiplyScalar(-camera.position.z / dir.z));
-    owl.position.copy(hit);
-    owl.scale.setScalar((finished ? 0.40 : 0.32) * Math.max(0.7, scale));
+    var finished = level1Owl.dataset.finished === "1";
+    // Art-space perch: feet on the finished roof, or on the right platform.
+    var footX = finished ? 576 : 838;
+    var footY = finished ? 318 : 528;
+    var owlW = (finished ? 176 : 146) * scale;
+    var owlH = owlW * (696 / 1116);
+    level1Owl.style.width = owlW + "px";
+    level1Owl.style.height = owlH + "px";
+    level1Owl.style.left = (left + footX * scale - owlW / 2) + "px";
+    level1Owl.style.top = (top + footY * scale - owlH * 0.92) + "px";
   }
 
   function syncHouse() {
