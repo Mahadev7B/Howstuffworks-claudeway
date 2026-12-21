@@ -37,6 +37,32 @@
   var pieceLabel = document.getElementById("piece-label");
   var homeTitle = document.getElementById("home-title");
   var canvas = document.getElementById("scene");
+  var level1Art = document.getElementById("level1-art");
+  var level1Owl = document.getElementById("level1-owl");
+  var level1ArtReady = {};
+  var LEVEL1_ART = {
+    intro: "level1-base.png",
+    wall_1: "level1-base.png",
+    wall_2: "level1-wall-2.png",
+    wall_3: "level1-wall-3.png",
+    wall_4: "level1-wall-4.png",
+    floor: "level1-floor.png",
+    door: "level1-door.png",
+    roof: "level1-roof.png",
+    celebrate: "level1-complete.png"
+  };
+  var LEVEL1_ART_FILES = [
+    "level1-base.png",
+    "level1-wall-1.png",
+    "level1-wall-2.png",
+    "level1-wall-3.png",
+    "level1-wall-4.png",
+    "level1-floor.png",
+    "level1-door.png",
+    "level1-roof.png",
+    "level1-complete.png",
+    "level1-golden-owl.png"
+  ];
   var beginBtn = document.getElementById("begin");
   var placeBtn = document.getElementById("place");
   var ownBtn = document.getElementById("own");
@@ -372,6 +398,7 @@
       startFresh.hidden = true;
     }
     showAudioControls(false);
+    hideLevel1Art();
     syncOverlay();
   }
 
@@ -520,7 +547,7 @@
       return;
     }
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     } catch (err) {
       fallback.hidden = false;
       return;
@@ -660,6 +687,7 @@
   }
 
   function resize() {
+    frameLevel1Owl();
     if (!renderer || !camera) return;
     var parent = renderer.domElement.parentElement;
     var width = parent.clientWidth || window.innerWidth;
@@ -814,7 +842,87 @@
     }
   }
 
+  function preloadLevel1Art() {
+    LEVEL1_ART_FILES.forEach(function (name) {
+      if (level1ArtReady[name]) return;
+      var image = new Image();
+      image.decoding = "async";
+      image.onload = function () { level1ArtReady[name] = image; };
+      image.src = "/static/owl_builders/art/" + name;
+      level1ArtReady[name] = image;
+    });
+  }
+
+  function hideLevel1Art() {
+    if (level1Art) {
+      level1Art.hidden = true;
+      level1Art.removeAttribute("src");
+    }
+    if (level1Owl) level1Owl.hidden = true;
+    if (canvas) canvas.style.opacity = "";
+  }
+
+  function syncLevel1Art() {
+    if (!level1Art) return;
+    if (!state) {
+      hideLevel1Art();
+      return;
+    }
+    preloadLevel1Art();
+    var name = LEVEL1_ART[state.step] || "level1-base.png";
+    var next = "/static/owl_builders/art/" + name;
+    if (level1Art.getAttribute("src") !== next) level1Art.setAttribute("src", next);
+    level1Art.hidden = false;
+    if (canvas) canvas.style.opacity = "0";
+  }
+
+  function placeLevel1Owl() {
+    if (!level1Owl) return;
+    var finished = state && state.step === "celebrate";
+    level1Owl.dataset.finished = finished ? "1" : "0";
+    if (level1Owl.getAttribute("src") !== "/static/owl_builders/art/level1-golden-owl.png") {
+      level1Owl.setAttribute("src", "/static/owl_builders/art/level1-golden-owl.png");
+    }
+    level1Owl.hidden = false;
+    frameLevel1Owl();
+  }
+
+  function frameLevel1Owl() {
+    if (!level1Owl || level1Owl.hidden) return;
+    var stage = (level1Art && level1Art.parentElement) || (canvas && canvas.parentElement);
+    if (!stage) return;
+    var width = stage.clientWidth || 1;
+    var height = stage.clientHeight || 1;
+    var artW = 1152;
+    var artH = 864;
+    var scale = Math.min(width / artW, height / artH);
+    var drawW = artW * scale;
+    var drawH = artH * scale;
+    var left = (width - drawW) / 2;
+    var top = (height - drawH) / 2;
+    var finished = level1Owl.dataset.finished === "1";
+    // Art-space perch: feet on the finished roof, or on the right platform.
+    var footX = finished ? 576 : 838;
+    var footY = finished ? 318 : 528;
+    var owlW = (finished ? 176 : 146) * scale;
+    var owlH = owlW * (696 / 1116);
+    level1Owl.style.width = owlW + "px";
+    level1Owl.style.height = owlH + "px";
+    level1Owl.style.left = (left + footX * scale - owlW / 2) + "px";
+    level1Owl.style.top = (top + footY * scale - owlH * 0.92) + "px";
+  }
+
   function syncHouse() {
+    syncLevel1Art();
+    if (state && level1Art && !level1Art.hidden) {
+      if (lockedGroup) clearGroup(lockedGroup);
+      if (ghostGroup) clearGroup(ghostGroup);
+      if (activeGroup) clearGroup(activeGroup);
+      if (guideGroup) clearGroup(guideGroup);
+      lastPieces = "";
+      placeLevel1Owl();
+      return;
+    }
     if (!lockedGroup) return;
     var pieces = (state && state.pieces) || [];
     var key = JSON.stringify(pieces);
@@ -1035,6 +1143,10 @@
   }
 
   function frameCamera(now) {
+    if (level1Art && !level1Art.hidden) {
+      frameLevel1Owl();
+      return;
+    }
     if (!camera) return;
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var sway = 0;
@@ -1172,6 +1284,7 @@
   });
 
   function forgetPlayer() {
+    stopVoice();
     memoryToken = "";
     try { localStorage.removeItem(TOKEN_KEY); } catch (err) { /* already gone */ }
     state = null;
@@ -1181,6 +1294,7 @@
     if (lockedGroup) clearGroup(lockedGroup);
     if (ghostGroup) clearGroup(ghostGroup);
     if (activeGroup) clearGroup(activeGroup);
+    hideLevel1Art();
     beginBtn.hidden = false;
     placeBtn.hidden = true;
     ownBtn.hidden = true;
@@ -1243,7 +1357,9 @@
   });
 
   readManifest();
+  preloadLevel1Art();
   setMuted(muted());
+  window.addEventListener("resize", frameLevel1Owl);
   try {
     setupScene();
   } catch (err) {

@@ -172,6 +172,7 @@ def test_completion_unlocks_the_button_and_replay_keeps_the_first_home(game):
     assert finished["free_mode"] is False and finished["free_camera"] is False
     assert finished["guided_only"] is False
     assert rules.home_is_complete(finished["pieces"]) is True
+    assert "next_level" not in finished
     first_id = finished["home_id"]
 
     progress = client.get("/api/owl-builders/progress", headers=_headers(token))
