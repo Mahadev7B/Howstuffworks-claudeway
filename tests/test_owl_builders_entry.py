@@ -143,13 +143,17 @@ def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
     index = (ROOT / "templates/play_index.html").read_text(encoding="utf-8")
     css = (ROOT / "static/owl_builders/owl-builders.css").read_text(encoding="utf-8")
     js = (ROOT / "static/owl_builders/owl-builders.js").read_text(encoding="utf-8")
-    for text in (html, index, css, js):
+    scene = (ROOT / "static/owl_builders/owl-builders-scene.js").read_text(encoding="utf-8")
+    for text in (html, index, css, js, scene):
         for host in BANNED_HOSTS:
             assert host not in text
         assert "https://" not in text
         assert "http://" not in text
     assert "url_for('static', filename='fonts/fonts.css')" in html
     assert "url_for('static', filename='brand/owl-cutout.png')" in html
+    assert "scene_js" in html
+    assert "OwlArchitect" in scene
+    assert "makeOwl" in scene
     assert "Baloo 2" in css
     assert "Nunito" in css
     assert ".pause()" in js

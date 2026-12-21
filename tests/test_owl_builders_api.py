@@ -178,7 +178,7 @@ def test_completion_unlocks_the_button_and_replay_keeps_the_first_home(game):
     body = progress.get_json()
     assert progress.status_code == 200
     levels = {item["level"]: item["status"] for item in body["levels"]}
-    assert levels == {1: "complete", 2: "locked", 3: "locked", 4: "locked"}
+    assert levels == {1: "complete", 2: "in_progress", 3: "locked", 4: "locked"}
     assert body["build_on_your_own"] is True and body["free_mode"] is False
     assert body["homes"][0]["id"] == first_id and body["homes"][0]["is_complete"] is True
 

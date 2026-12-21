@@ -29,6 +29,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from lesson_platform import owl_builders as rules
+from lesson_platform import owl_builders_levels as levels
 
 logger = logging.getLogger(__name__)
 
@@ -232,7 +233,7 @@ def _titles(cur, player_id) -> list[str]:
     return [row["title"] for row in cur.fetchall()]
 
 
-def _open_home(cur, player_id) -> dict | None:
+def _open_home(cur, player_id, level: int = 1) -> dict | None:
     cur.execute(
         """
         SELECT id, title, level, pieces, exterior_style, is_complete
@@ -241,12 +242,12 @@ def _open_home(cur, player_id) -> dict | None:
         ORDER BY updated_at DESC
         LIMIT 1
         """,
-        (player_id, rules.LEVEL),
+        (player_id, level),
     )
     return cur.fetchone()
 
 
-def _latest_complete(cur, player_id) -> dict | None:
+def _latest_complete(cur, player_id, level: int = 1) -> dict | None:
     cur.execute(
         """
         SELECT id, title, level, pieces, exterior_style, is_complete
@@ -255,12 +256,12 @@ def _latest_complete(cur, player_id) -> dict | None:
         ORDER BY updated_at DESC
         LIMIT 1
         """,
-        (player_id, rules.LEVEL),
+        (player_id, level),
     )
     return cur.fetchone()
 
 
-def _session_for_home(cur, player_id, home_id) -> dict | None:
+def _session_for_home(cur, player_id, home_id, level: int = 1) -> dict | None:
     cur.execute(
         """
         SELECT id, current_step, state, ended_at
@@ -270,28 +271,46 @@ def _session_for_home(cur, player_id, home_id) -> dict | None:
         ORDER BY updated_at DESC
         LIMIT 1
         """,
-        (player_id, rules.LEVEL, str(home_id)),
+        (player_id, level, str(home_id)),
     )
     return cur.fetchone()
 
 
-def _insert_home(cur, player_id) -> dict:
+def _title_for(cur, player_id, level: int) -> str:
+    """Higher levels keep the Level 1 name so it still feels like one home."""
+    if level > 1:
+        cur.execute(
+            """
+            SELECT title FROM game_homes
+            WHERE player_id = %s AND level = 1 AND is_complete = TRUE
+            ORDER BY updated_at DESC
+            LIMIT 1
+            """,
+            (player_id,),
+        )
+        row = cur.fetchone()
+        if row and row["title"] in rules.HOME_TITLES:
+            return row["title"]
+    return rules.next_title(_titles(cur, player_id))
+
+
+def _insert_home(cur, player_id, level: int = 1) -> dict:
     if _home_count(cur, player_id) >= rules.MAX_HOMES:
         raise GameRejected("home_limit", 409, "Twenty homes is the most we keep.")
     home_id = uuid.uuid4()
-    title = rules.next_title(_titles(cur, player_id))
+    title = _title_for(cur, player_id, level)
     cur.execute(
         """
         INSERT INTO game_homes (id, player_id, level, title, pieces, exterior_style, is_complete)
         VALUES (%s, %s, %s, %s, '[]'::jsonb, NULL, FALSE)
         RETURNING id, title, level, pieces, exterior_style, is_complete
         """,
-        (home_id, player_id, rules.LEVEL, title),
+        (home_id, player_id, level, title),
     )
     return cur.fetchone()
 
 
-def _insert_session(cur, player_id, home_id, step: str) -> dict:
+def _insert_session(cur, player_id, home_id, step: str, level: int = 1) -> dict:
     session_id = uuid.uuid4()
     state = {"csrf": secrets.token_urlsafe(32), "home_id": str(home_id)}
     cur.execute(
@@ -300,9 +319,68 @@ def _insert_session(cur, player_id, home_id, step: str) -> dict:
         VALUES (%s, %s, %s, %s, %s)
         RETURNING id, current_step, state, ended_at
         """,
-        (session_id, player_id, rules.LEVEL, step, Jsonb(state)),
+        (session_id, player_id, level, step, Jsonb(state)),
     )
     return cur.fetchone()
+
+
+def _level_status(cur, player_id, level: int) -> str | None:
+    cur.execute(
+        """
+        SELECT status FROM game_level_progress
+        WHERE player_id = %s AND game = %s AND level = %s
+        """,
+        (player_id, rules.GAME, level),
+    )
+    row = cur.fetchone()
+    return None if row is None else row["status"]
+
+
+def _require_level(cur, player_id, level: int) -> None:
+    """Levels open only after the one before them is complete."""
+    if level <= 1:
+        return
+    if _level_status(cur, player_id, level - 1) != "complete":
+        raise GameRejected("level_locked", 403, "Let's finish the home before this one.")
+    if _level_status(cur, player_id, level) == "locked":
+        cur.execute(
+            """
+            UPDATE game_level_progress
+            SET status = 'in_progress', updated_at = NOW()
+            WHERE player_id = %s AND game = %s AND level = %s AND status = 'locked'
+            """,
+            (player_id, rules.GAME, level),
+        )
+
+
+def _mark_level(cur, player_id, level: int, *, complete: bool) -> None:
+    if complete:
+        cur.execute(
+            """
+            UPDATE game_level_progress
+            SET status = 'complete', completed_at = COALESCE(completed_at, NOW()), updated_at = NOW()
+            WHERE player_id = %s AND game = %s AND level = %s
+            """,
+            (player_id, rules.GAME, level),
+        )
+        if level < 4:
+            cur.execute(
+                """
+                UPDATE game_level_progress
+                SET status = 'in_progress', updated_at = NOW()
+                WHERE player_id = %s AND game = %s AND level = %s AND status = 'locked'
+                """,
+                (player_id, rules.GAME, level + 1),
+            )
+        return
+    cur.execute(
+        """
+        UPDATE game_level_progress
+        SET status = 'in_progress', updated_at = NOW()
+        WHERE player_id = %s AND game = %s AND level = %s AND status <> 'complete'
+        """,
+        (player_id, rules.GAME, level),
+    )
 
 
 def _csrf(state) -> str | None:
@@ -313,7 +391,23 @@ def _csrf(state) -> str | None:
     return None
 
 
-def _view_for(home: Mapping, session: Mapping | None, pieces: list, step: str, *, resumed: bool, playlist=None, finished=None) -> dict:
+def _view_for(home: Mapping, session: Mapping | None, pieces: list, step: str, *, resumed: bool, playlist=None, finished=None, caption=None) -> dict:
+    level = int(home["level"])
+    if level != 1:
+        style = home.get("exterior_style")
+        return levels.build_view(
+            level=level,
+            step=step,
+            pieces=pieces,
+            home_id=home["id"],
+            home_title=home["title"],
+            session_id=None if session is None else session["id"],
+            csrf=None if session is None else _csrf(session.get("state")),
+            resumed=resumed,
+            exterior_style=style if isinstance(style, str) else None,
+            caption=caption,
+            finished_step=finished,
+        )
     return rules.build_view(
         step=step,
         pieces=pieces,
@@ -329,6 +423,21 @@ def _view_for(home: Mapping, session: Mapping | None, pieces: list, step: str, *
 
 def _reconcile(cur, player_id, home, session) -> tuple[str, list]:
     pieces = _pieces(home["pieces"])
+    if int(home["level"]) != 1:
+        stored = session["current_step"] if session else "intro"
+        if stored not in levels.steps(int(home["level"])):
+            stored = "intro"
+        if session is not None and stored != session["current_step"] and session.get("ended_at") is None:
+            cur.execute(
+                """
+                UPDATE game_sessions
+                SET current_step = %s, updated_at = NOW()
+                WHERE id = %s AND player_id = %s
+                """,
+                (stored, session["id"], player_id),
+            )
+            session["current_step"] = stored
+        return stored, pieces
     stored = session["current_step"] if session else "intro"
     intro_done = stored != "intro" or bool(pieces)
     step = rules.step_from_pieces(pieces, intro_done=intro_done)
@@ -345,11 +454,15 @@ def _reconcile(cur, player_id, home, session) -> tuple[str, list]:
     return step, pieces
 
 
-def start_session(token_hash: str, *, replay: bool) -> dict:
+def start_session(token_hash: str, *, replay: bool, level: int | None = None) -> dict:
+    chosen = 1 if level is None else int(level)
+
     def work(cur):
         player = _ensure_player(cur, token_hash)
         player_id = player["id"]
-        incomplete = _open_home(cur, player_id)
+        if chosen != 1:
+            _require_level(cur, player_id, chosen)
+        incomplete = _open_home(cur, player_id, chosen)
         if incomplete is not None:
             if replay:
                 raise GameRejected(
@@ -357,14 +470,14 @@ def start_session(token_hash: str, *, replay: bool) -> dict:
                     409,
                     "Let's finish this home with the owl first.",
                 )
-            session = _session_for_home(cur, player_id, incomplete["id"])
+            session = _session_for_home(cur, player_id, incomplete["id"], chosen)
             if session is None or session.get("ended_at") is not None:
                 step, pieces = _reconcile(cur, player_id, incomplete, None)
-                session = _insert_session(cur, player_id, incomplete["id"], step)
+                session = _insert_session(cur, player_id, incomplete["id"], step, chosen)
             else:
                 step, pieces = _reconcile(cur, player_id, incomplete, session)
             return _view_for(incomplete, session, pieces, step, resumed=True)
-        complete = _latest_complete(cur, player_id)
+        complete = _latest_complete(cur, player_id, chosen)
         if replay:
             if complete is None:
                 raise GameRejected(
@@ -372,15 +485,17 @@ def start_session(token_hash: str, *, replay: bool) -> dict:
                     409,
                     "Let's finish a home with the owl first.",
                 )
-            home = _insert_home(cur, player_id)
-            session = _insert_session(cur, player_id, home["id"], "intro")
+            home = _insert_home(cur, player_id, chosen)
+            session = _insert_session(cur, player_id, home["id"], "intro", chosen)
             return _view_for(home, session, [], "intro", resumed=False)
         if complete is not None:
             pieces = _pieces(complete["pieces"])
-            session = _session_for_home(cur, player_id, complete["id"])
+            session = _session_for_home(cur, player_id, complete["id"], chosen)
+            if session is None and chosen > 1:
+                session = _insert_session(cur, player_id, complete["id"], "celebrate", chosen)
             return _view_for(complete, session, pieces, "celebrate", resumed=True)
-        home = _insert_home(cur, player_id)
-        session = _insert_session(cur, player_id, home["id"], "intro")
+        home = _insert_home(cur, player_id, chosen)
+        session = _insert_session(cur, player_id, home["id"], "intro", chosen)
         return _view_for(home, session, [], "intro", resumed=False)
 
     return _tx(work)
@@ -400,11 +515,11 @@ def _load_open(cur, token_hash: str, session_id: uuid.UUID):
         return None
     cur.execute(
         """
-        SELECT id, player_id, current_step, state, ended_at
+        SELECT id, player_id, level, current_step, state, ended_at
         FROM game_sessions
-        WHERE id = %s AND player_id = %s AND level = %s
+        WHERE id = %s AND player_id = %s
         """,
-        (session_id, player["id"], rules.LEVEL),
+        (session_id, player["id"]),
     )
     session = cur.fetchone()
     if session is None:
@@ -451,6 +566,8 @@ def submit_step(token_hash: str, session_id: str, csrf: str, payload: Mapping) -
             raise GameRejected("csrf_rejected", 403, "")
         pieces = _pieces(home["pieces"])
         step, pieces = _reconcile(cur, player["id"], home, session)
+        if int(home["level"]) != 1:
+            return _submit_level(cur, player, session, home, pieces, step, payload)
         if rules.asks_for_free(payload):
             result = rules.apply_action(step, pieces, "free")
             _touch_session(cur, session["id"], player["id"])
@@ -493,24 +610,7 @@ def submit_step(token_hash: str, session_id: str, csrf: str, payload: Mapping) -
             """,
             (nxt, complete, session["id"], player["id"]),
         )
-        if complete:
-            cur.execute(
-                """
-                UPDATE game_level_progress
-                SET status = 'complete', completed_at = COALESCE(completed_at, NOW()), updated_at = NOW()
-                WHERE player_id = %s AND game = %s AND level = 1
-                """,
-                (player["id"], rules.GAME),
-            )
-        else:
-            cur.execute(
-                """
-                UPDATE game_level_progress
-                SET status = 'in_progress', updated_at = NOW()
-                WHERE player_id = %s AND game = %s AND level = 1 AND status <> 'complete'
-                """,
-                (player["id"], rules.GAME),
-            )
+        _mark_level(cur, player["id"], 1, complete=complete)
         home["pieces"] = new_pieces
         home["is_complete"] = complete
         session["current_step"] = nxt
@@ -525,6 +625,71 @@ def submit_step(token_hash: str, session_id: str, csrf: str, payload: Mapping) -
         ), 200
 
     return _tx(work)
+
+
+def _submit_level(cur, player, session, home, pieces, step, payload) -> tuple[dict, int]:
+    """Guided stages for levels 2–4. Pieces stay empty. The step is the source of truth."""
+    level = int(home["level"])
+    if rules.asks_for_free(payload):
+        result = levels.refuse_free(step)
+        _touch_session(cur, session["id"], player["id"])
+        view = _view_for(home, session, pieces, step, resumed=True)
+        return rules.apply_hint(view, result), 403
+    result = levels.apply_action(level, step, payload.get("action"), payload.get("exterior_style"))
+    if not result["ok"]:
+        _touch_session(cur, session["id"], player["id"])
+        view = _view_for(home, session, pieces, step, resumed=True)
+        return rules.apply_hint(view, result), int(result["status"])
+    nxt = result["next_step"]
+    style = home.get("exterior_style")
+    if result.get("exterior_style"):
+        style = result["exterior_style"]
+    if level < 3:
+        style = None
+    newly = (not home["is_complete"]) and nxt == "celebrate"
+    complete = bool(home["is_complete"]) or newly
+    cur.execute(
+        """
+        UPDATE game_homes
+        SET pieces = %s, is_complete = %s, exterior_style = %s, updated_at = NOW()
+        WHERE id = %s AND player_id = %s
+        """,
+        (Jsonb(pieces), complete, style, home["id"], player["id"]),
+    )
+    if newly:
+        cur.execute(
+            """
+            UPDATE game_sessions
+            SET current_step = %s, updated_at = NOW(), ended_at = NOW()
+            WHERE id = %s AND player_id = %s
+            """,
+            (nxt, session["id"], player["id"]),
+        )
+        _mark_level(cur, player["id"], level, complete=True)
+    elif nxt != step:
+        cur.execute(
+            """
+            UPDATE game_sessions
+            SET current_step = %s, updated_at = NOW()
+            WHERE id = %s AND player_id = %s
+            """,
+            (nxt, session["id"], player["id"]),
+        )
+        _mark_level(cur, player["id"], level, complete=False)
+    else:
+        _touch_session(cur, session["id"], player["id"])
+    home["exterior_style"] = style
+    home["is_complete"] = complete
+    session["current_step"] = nxt
+    return _view_for(
+        home,
+        session,
+        pieces,
+        nxt,
+        resumed=False,
+        caption=result.get("caption"),
+        finished=result.get("step"),
+    ), 200
 
 
 def _touch_session(cur, session_id, player_id) -> None:
@@ -647,20 +812,27 @@ def get_home(token_hash: str, home_id: str) -> dict:
         if home is None:
             raise GameRejected("not_found", 404, "")
         pieces = _pieces(home["pieces"])
-        complete = bool(home["is_complete"]) and rules.home_is_complete(pieces)
+        level = int(home["level"])
+        if level == 1:
+            complete = bool(home["is_complete"]) and rules.home_is_complete(pieces)
+            style = None
+        else:
+            complete = bool(home["is_complete"])
+            raw_style = home.get("exterior_style")
+            style = raw_style if level >= 3 and raw_style in levels.STYLES else None
         return {
             "ok": True,
             "home": {
                 "id": str(home["id"]),
                 "title": home["title"],
-                "level": int(home["level"]),
+                "level": level,
                 "pieces": pieces,
-                "exterior_style": None,
+                "exterior_style": style,
                 "is_complete": bool(home["is_complete"]),
                 "camera": "inside" if complete else "guided",
                 "free_mode": False,
                 "free_camera": False,
-                "build_on_your_own": complete,
+                "build_on_your_own": complete and level == 1,
             },
         }
 

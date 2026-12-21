@@ -6,6 +6,8 @@ The full license is LICENSE in this directory.
 Upstream: https://github.com/mrdoob/three.js/blob/r160/LICENSE
 
 The classic build is vendored so the game does not load a third-party CDN.
+three-addons.js is a self-hosted bundle of the r160 GLTFLoader, EffectComposer,
+RenderPass, and UnrealBloomPass, built against the same classic THREE global.
 The one-line deprecation console.warn that shipped in front of this build was
 removed, and the wrapper is invoked as a function expression so a plain script
 tag can load it. The library body is otherwise unchanged.
