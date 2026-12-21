@@ -172,6 +172,7 @@ def test_completion_unlocks_the_button_and_replay_keeps_the_first_home(game):
     assert finished["free_mode"] is False and finished["free_camera"] is False
     assert finished["guided_only"] is False
     assert rules.home_is_complete(finished["pieces"]) is True
+    assert "next_level" not in finished
     first_id = finished["home_id"]
 
     progress = client.get("/api/owl-builders/progress", headers=_headers(token))
@@ -665,6 +666,132 @@ def test_start_screen_waits_for_a_choice_and_creates_no_token(game):
             assert fresh["homes"][0]["id"] != home_id
             assert fresh["homes"][0]["is_complete"] is False
             assert fresh["homes"][0]["piece_count"] == 0
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
+    """#start-play enters the guided build. Mute pauses the clip that is playing."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    import threading
+    from urllib.parse import urlsplit
+    from werkzeug.serving import make_server
+    import app as app_module
+
+    server = make_server("127.0.0.1", 0, app_module.app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = "http://127.0.0.1:%s" % server.server_port
+    origin = urlsplit(base).scheme + "://" + urlsplit(base).netloc
+    try:
+        with playwright.sync_playwright() as pw:
+            try:
+                browser = pw.chromium.launch(headless=True)
+            except Exception as exc:
+                pytest.skip("Chromium is not available: " + type(exc).__name__)
+            page = browser.new_page(viewport={"width": 1280, "height": 800})
+            page.add_init_script("""
+              const Orig = window.Audio;
+              window.__audios = [];
+              window.Audio = function(src) {
+                const audio = new Orig(src);
+                const play = audio.play.bind(audio);
+                const pause = audio.pause.bind(audio);
+                audio.play = function() { return play(); };
+                audio.pause = function() { audio.__paused = true; return pause(); };
+                window.__audios.push(audio);
+                return audio;
+              };
+            """)
+            seen = []
+            page.on("request", lambda req: seen.append(req.url))
+            page.goto(base + "/play/owl-builders", wait_until="networkidle")
+            page.wait_for_function(
+                "() => document.getElementById('caption').textContent.indexOf('help you build') !== -1"
+            )
+            assert page.locator("#replay").is_hidden()
+            assert page.locator("#mute").is_hidden()
+            assert page.locator("#delete-builds").is_visible()
+            assert page.locator("#start-play").is_visible()
+            logo = page.locator("img.owl")
+            assert "owl-cutout.png" in logo.get_attribute("src")
+            assert logo.evaluate("img => img.naturalWidth") > 0
+            assert "/static/fonts/fonts.css" in page.content()
+            page.evaluate("() => document.fonts.ready")
+            families = page.evaluate("""() => ({
+              title: getComputedStyle(document.querySelector('h1')).fontFamily,
+              body: getComputedStyle(document.body).fontFamily
+            })""")
+            assert "Baloo" in families["title"]
+            assert "Nunito" in families["body"]
+
+            def fail_session(route):
+                route.fulfill(
+                    status=503,
+                    content_type="application/json",
+                    body='{"ok":false,"error":"unavailable"}',
+                )
+
+            page.route("**/api/owl-builders/session", fail_session)
+            page.locator("#start-play").click()
+            page.wait_for_function(
+                "() => document.getElementById('start-note').textContent.indexOf('Let\\'s build') !== -1"
+            )
+            assert page.locator("#start-screen").is_visible()
+            page.unroute("**/api/owl-builders/session", fail_session)
+
+            page.locator("#start-play").click()
+            page.wait_for_function(
+                "() => document.getElementById('start-screen').hidden"
+                " && document.getElementById('step-label').textContent === 'Wall one'"
+                " && !document.getElementById('place').hidden"
+            )
+            assert page.locator("#replay").is_visible()
+            assert page.locator("#mute").is_visible()
+            page.wait_for_function(
+                "() => (window.__audios || []).some(a => !a.paused && a.currentTime > 0)"
+            )
+            page.locator("#mute").click()
+            assert page.locator("#mute").get_attribute("aria-pressed") == "true"
+            assert page.locator("#mute").inner_text().strip() == "Unmute"
+            page.wait_for_function("() => (window.__audios || []).every(a => a.paused)")
+            page.locator("#mute").click()
+            assert page.locator("#mute").get_attribute("aria-pressed") == "false"
+            page.wait_for_function("() => (window.__audios || []).some(a => !a.paused)")
+            page.locator("#replay").click()
+            page.wait_for_function(
+                "() => document.getElementById('caption').textContent.indexOf('twenty foot wall') !== -1"
+            )
+            for label in (
+                "Wall two",
+                "Wall three",
+                "Close the room",
+                "The floor",
+                "The door",
+                "The roof",
+                "Your home",
+            ):
+                page.locator("#place").click()
+                page.wait_for_function(
+                    "(label) => document.getElementById('step-label').textContent === label",
+                    arg=label,
+                )
+            assert page.locator("#place").is_hidden()
+            assert page.locator("#own").is_visible()
+            page.locator("#delete-builds").click()
+            page.locator("#delete-yes").click()
+            page.wait_for_function(
+                "() => !document.getElementById('start-screen').hidden"
+                " && document.getElementById('caption').textContent.indexOf('deleted') !== -1"
+            )
+            assert page.locator("#start-play").is_visible()
+            assert any("/static/fonts/" in url and url.endswith(".woff2") for url in seen)
+            assert any(url.endswith("/static/brand/owl-cutout.png") for url in seen)
+            for url in seen:
+                assert urlsplit(url).scheme + "://" + urlsplit(url).netloc == origin, url
+                assert "fonts.googleapis.com" not in url
+                assert "fonts.gstatic.com" not in url
             browser.close()
     finally:
         server.shutdown()

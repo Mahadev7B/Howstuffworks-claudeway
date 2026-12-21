@@ -6,38 +6,40 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Owl Builders — Your first home</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fonts.css') }}">
   <link rel="stylesheet" href="{{ game_css }}">
 </head>
 <body data-audio-base="{{ audio_base }}">
   <div class="game" data-level="1">
     <header class="topbar">
+      <img class="owl" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="" width="72" height="74">
       <div class="titles">
         <p class="game-title">Owl Builders</p>
         <h1 id="home-title">Your first home</h1>
       </div>
-      <div class="owl" aria-hidden="true">
-        <svg viewBox="0 0 80 80">
-          <ellipse cx="40" cy="46" rx="26" ry="24" fill="#f0c27a"/>
-          <ellipse cx="18" cy="28" rx="10" ry="14" fill="#e0a85a"/>
-          <ellipse cx="62" cy="28" rx="10" ry="14" fill="#e0a85a"/>
-          <circle cx="30" cy="44" r="10" fill="#fff8ea"/>
-          <circle cx="50" cy="44" r="10" fill="#fff8ea"/>
-          <circle cx="30" cy="45" r="4" fill="#1b140c"/>
-          <circle cx="50" cy="45" r="4" fill="#1b140c"/>
-          <polygon points="40,50 34,58 46,58" fill="#f2a23a"/>
-        </svg>
-      </div>
       <div class="controls">
-        <button type="button" id="replay">Hear it again</button>
-        <button type="button" id="mute" aria-pressed="false">Mute</button>
-        <button type="button" id="delete-builds">Delete my builds</button>
+        <button type="button" id="replay" hidden>Hear it again</button>
+        <button type="button" id="mute" aria-pressed="false" aria-label="Mute" hidden>
+          <svg class="sound-on" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/>
+            <path d="M16 9c1.2 1 1.2 5 0 6M18.5 7c2 2 2 8 0 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <svg class="sound-off" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/>
+            <path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span class="btn-label">Mute</span>
+        </button>
+        <button type="button" id="delete-builds" class="quiet">Delete my builds</button>
       </div>
     </header>
 
     <main class="stage">
-      <p id="step-label" class="step-label">Let's begin</p>
+      <p id="step-label" class="step-label"></p>
       <p id="piece-label" class="piece-label"></p>
+      <img id="level1-art" alt="" hidden>
       <canvas id="scene" aria-label="A glowing glass home on a dark night grid"></canvas>
+      <img id="level1-owl" alt="" hidden>
       <p id="webgl-fallback" class="fallback" hidden>The picture needs WebGL. The words still work, and Place it still builds.</p>
       <section id="start-screen" class="start-card" aria-labelledby="start-heading">
         <h2 id="start-heading">Build a home</h2>
@@ -64,7 +66,7 @@
       <section id="delete-confirm" class="soon" hidden>
         <h2>Delete my builds?</h2>
         <p>This erases the homes saved on this device. It cannot be undone.</p>
-        <button type="button" id="delete-yes">Yes, delete them</button>
+        <button type="button" id="delete-yes" class="primary">Yes, delete them</button>
         <button type="button" id="delete-no">Keep my homes</button>
       </section>
     </main>

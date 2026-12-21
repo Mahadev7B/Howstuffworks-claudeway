@@ -98,6 +98,10 @@ def test_flag_on_page_is_gated_like_way_home_and_stays_out_of_the_sitemap(monkey
     audio = client.get("/static/owl_builders/audio/intro_01.opus")
     assert audio.status_code == 200
     assert audio.data[:4] == b"OggS"
+    complete = client.get("/static/owl_builders/art/level1-complete.png")
+    owl = client.get("/static/owl_builders/art/level1-golden-owl.png")
+    assert complete.status_code == 200 and complete.data[:8] == b"\x89PNG\r\n\x1a\n"
+    assert owl.status_code == 200 and owl.data[:8] == b"\x89PNG\r\n\x1a\n"
     cache = audio.headers["Cache-Control"]
     assert "public" in cache and "max-age=2592000" in cache
 
