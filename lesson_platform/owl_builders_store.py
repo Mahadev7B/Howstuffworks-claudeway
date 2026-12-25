@@ -115,9 +115,10 @@ def _borrow(*, require_ready: bool = True):
                 raise StoreUnavailable("test schema is not ready")
             return _pool.connection(timeout=10)
     from lesson_platform import db as app_db
-    if not app_db.enabled() or app_db._pool is None or not _app_schema_ready:
+    if not app_db.enabled() or not _app_schema_ready:
         raise StoreUnavailable("database is not configured")
-    return app_db._pool.connection(timeout=app_db._POOL_TIMEOUT_S)
+    # Always borrow through the app's fork-safe pool. Do not cache app_db._pool.
+    return app_db.get_connection(timeout=app_db._POOL_TIMEOUT_S)
 
 
 def ensure_schema() -> None:

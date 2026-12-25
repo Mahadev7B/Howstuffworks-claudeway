@@ -77,7 +77,7 @@ def start(email: str) -> None:
     code = f"{secrets.randbelow(1_000_000):06d}"
     digest = _code_hash(email, code)
     now = time.time()
-    if db._pool is None:
+    if not db.enabled():
         with _lock:
             row = _memory_codes.get(email)
             sends = row["sends"] + 1 if row and now - row["window"] < 3600 else 1
@@ -86,7 +86,7 @@ def start(email: str) -> None:
             window = row["window"] if row and now - row["window"] < 3600 else now
             _memory_codes[email] = {"hash": digest, "expires": now + CODE_TTL_S, "attempts": 0, "sends": sends, "window": window}
     else:
-        with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+        with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO email_codes (email, code_hash, expires_at, attempts, sends, window_start)
@@ -112,7 +112,7 @@ def check(email: str, code: str) -> str | None:
     if len(code) != 6:
         return None
     digest = _code_hash(email, code)
-    if db._pool is None:
+    if not db.enabled():
         with _lock:
             row = _memory_codes.get(email)
             if not row or time.time() > row["expires"] or row["attempts"] >= MAX_ATTEMPTS:
@@ -122,7 +122,7 @@ def check(email: str, code: str) -> str | None:
                 return None
             del _memory_codes[email]
         return make_token(email)
-    with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+    with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE email_codes SET attempts = attempts + 1 WHERE email = %s AND expires_at > NOW() "
             "AND attempts < %s RETURNING code_hash",

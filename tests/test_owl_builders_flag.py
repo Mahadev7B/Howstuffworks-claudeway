@@ -164,6 +164,7 @@ def test_init_db_skips_game_tables_until_the_flag_is_on(monkeypatch):
     class Conn:
         def __init__(self):
             self.cur = Cursor()
+            self.closed = False
 
         def cursor(self):
             return self.cur
@@ -171,39 +172,45 @@ def test_init_db_skips_game_tables_until_the_flag_is_on(monkeypatch):
         def transaction(self):
             return self
 
+        def close(self):
+            self.closed = True
+
         def __enter__(self):
             return self
 
         def __exit__(self, *args):
             return False
 
-    class Pool:
-        def __init__(self, *args, **kwargs):
-            self.conn = Conn()
-
-        def connection(self, timeout=None):
-            return self.conn
-
-    previous = db._pool
-    monkeypatch.setattr(db, "ConnectionPool", Pool)
+    previous = (db._pool, db._pool_pid, db._db_ready)
     monkeypatch.setenv("DATABASE_URL", "postgresql://127.0.0.1:9/lilowl_owl_flag")
     monkeypatch.delenv("OWL_BUILDERS_ENABLED", raising=False)
     try:
+        off_conn = Conn()
+        monkeypatch.setattr(db, "_direct_connect", lambda: off_conn)
         db._pool = None
+        db._pool_pid = None
+        db._db_ready = False
         assert db.init_db() is True
-        off = "\n".join(db._pool.conn.cur.statements)
+        assert db._pool is None
+        assert off_conn.closed is True
+        off = "\n".join(off_conn.cur.statements)
         assert "CREATE TABLE IF NOT EXISTS game_players" not in off
         monkeypatch.setenv("OWL_BUILDERS_ENABLED", "1")
+        on_conn = Conn()
+        monkeypatch.setattr(db, "_direct_connect", lambda: on_conn)
         db._pool = None
+        db._pool_pid = None
+        db._db_ready = False
         assert db.init_db() is True
-        on = "\n".join(db._pool.conn.cur.statements)
+        assert db._pool is None
+        on = "\n".join(on_conn.cur.statements)
         assert "CREATE TABLE IF NOT EXISTS game_players" in on
         assert "PENDING LEGAL REVIEW (Lil Owl Lawyer)" in on
         assert "pg_advisory_xact_lock" in on
         assert "lock_timeout = '2s'" in on
         assert "statement_timeout = '10s'" in on
     finally:
-        db._pool = previous
+        db._pool, db._pool_pid, db._db_ready = previous
         from lesson_platform import owl_builders_store as game_store
         game_store.mark_app_schema_ready(False)
 
@@ -226,11 +233,17 @@ def test_a_failed_game_migration_leaves_the_lesson_pool_up(monkeypatch, caplog):
             return False
 
     class Conn:
+        def __init__(self):
+            self.closed = False
+
         def cursor(self):
             return Cursor()
 
         def transaction(self):
             return self
+
+        def close(self):
+            self.closed = True
 
         def __enter__(self):
             return self
@@ -238,15 +251,9 @@ def test_a_failed_game_migration_leaves_the_lesson_pool_up(monkeypatch, caplog):
         def __exit__(self, *args):
             return False
 
-    class Pool:
-        def __init__(self, *args, **kwargs):
-            self.conn = Conn()
-
-        def connection(self, timeout=None):
-            return self.conn
-
-    previous = db._pool
-    monkeypatch.setattr(db, "ConnectionPool", Pool)
+    previous = (db._pool, db._pool_pid, db._db_ready)
+    init_conn = Conn()
+    monkeypatch.setattr(db, "_direct_connect", lambda: init_conn)
     monkeypatch.setenv("DATABASE_URL", "postgresql://127.0.0.1:9/lilowl_owl_flag")
     monkeypatch.setenv("OWL_BUILDERS_ENABLED", "1")
     monkeypatch.setenv("OWL_BUILDERS_BACKGROUND", "0")
@@ -257,15 +264,18 @@ def test_a_failed_game_migration_leaves_the_lesson_pool_up(monkeypatch, caplog):
     monkeypatch.setattr(db, "apply_owl_builders_migration", boom)
     try:
         db._pool = None
+        db._pool_pid = None
+        db._db_ready = False
         with caplog.at_level(logging.ERROR, logger="lesson_platform.db"):
             assert db.init_db() is True
-        assert db._pool is not None
+        assert db._pool is None
         assert db.enabled() is True
+        assert init_conn.closed is True
         assert "RuntimeError" in caplog.text
         assert "leaked-token-should-not-be-logged" not in caplog.text
         from lesson_platform import owl_builders_store as game_store
         assert game_store.app_schema_ready() is False
     finally:
-        db._pool = previous
+        db._pool, db._pool_pid, db._db_ready = previous
         from lesson_platform import owl_builders_store as game_store
         game_store.mark_app_schema_ready(False)

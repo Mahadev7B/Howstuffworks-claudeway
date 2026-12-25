@@ -342,15 +342,13 @@ def test_failing_placeholder_seed_leaves_the_pool_up(monkeypatch, caplog):
 
             return Cur()
 
-    class FakePool:
-        def __init__(self, *args, **kwargs):
-            self.conn = FakeConn()
+        def close(self):
+            self.closed = True
 
-        def connection(self, timeout=None):
-            return self.conn
-
-    previous = db._pool
-    monkeypatch.setattr(db, "ConnectionPool", FakePool)
+    previous = (db._pool, db._pool_pid, db._db_ready)
+    init_conn = FakeConn()
+    init_conn.closed = False
+    monkeypatch.setattr(db, "_direct_connect", lambda: init_conn)
     monkeypatch.setenv("DATABASE_URL", "postgresql://127.0.0.1:9/lilowl_seed_test")
 
     def boom(_cur):
@@ -359,17 +357,20 @@ def test_failing_placeholder_seed_leaves_the_pool_up(monkeypatch, caplog):
     monkeypatch.setattr("lesson_platform.site_copy.apply_placeholder_summaries", boom)
     try:
         db._pool = None
+        db._pool_pid = None
+        db._db_ready = False
         with caplog.at_level(logging.ERROR, logger="lesson_platform.db"):
             assert db.init_db() is True
-        assert db._pool is not None
+        assert db._pool is None
         assert db.enabled() is True
-        statements = db._pool.conn.statements
+        assert init_conn.closed is True
+        statements = init_conn.statements
         assert any(sql == "SET LOCAL statement_timeout = '5s'" and inside for sql, inside in statements)
         assert any(sql == "SET LOCAL lock_timeout = '2s'" and inside for sql, inside in statements)
         assert "RuntimeError" in caplog.text
         assert "secret details" not in caplog.text
     finally:
-        db._pool = previous
+        db._pool, db._pool_pid, db._db_ready = previous
 
 
 def test_share_text_does_not_use_the_asker_question():
