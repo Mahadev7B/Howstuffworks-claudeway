@@ -3,6 +3,7 @@
 import importlib
 import inspect
 import os
+import threading
 
 import pytest
 from psycopg_pool import ConnectionPool
@@ -484,3 +485,47 @@ def test_get_pool_replaces_inherited_pool_without_closing_it(monkeypatch, caplog
         assert len(created) == 1
     finally:
         _restore_pool_state(previous)
+
+
+def test_reset_pool_after_fork_clears_state_without_closing_or_blocking():
+    previous = _snapshot_pool_state()
+    previous_lock = db._pool_lock
+
+    class InheritedPool:
+        def __init__(self):
+            self.close_calls = 0
+
+        def close(self):
+            self.close_calls += 1
+            raise AssertionError("fork handler must not close the inherited pool")
+
+    inherited = InheritedPool()
+    held = threading.Lock()
+    held.acquire()
+    db._pool = inherited
+    db._pool_pid = os.getpid()
+    db._pool_lock = held
+    try:
+        db._reset_pool_after_fork()
+        assert inherited.close_calls == 0
+        assert db._pool is None
+        assert db._pool_pid is None
+        assert db._pool_lock is not held
+        assert db._pool_lock.acquire(blocking=False) is True
+        db._pool_lock.release()
+        # The inherited lock stays held; the child must not wait on it.
+        assert held.acquire(blocking=False) is False
+    finally:
+        if held.locked():
+            held.release()
+        db._pool_lock = previous_lock
+        _restore_pool_state(previous)
+
+
+def test_register_at_fork_is_wired_when_the_platform_supports_it():
+    source = inspect.getsource(db)
+    assert "def _reset_pool_after_fork" in source
+    assert 'hasattr(os, "register_at_fork")' in source
+    assert "os.register_at_fork(after_in_child=_reset_pool_after_fork)" in source
+    if hasattr(os, "register_at_fork"):
+        assert callable(db._reset_pool_after_fork)

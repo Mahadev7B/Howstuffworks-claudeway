@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
 import threading
 import time
@@ -37,6 +38,10 @@ SESSION_FIELDS = frozenset({"replay"})
 STEP_FIELDS = frozenset({"action", "piece", "session_id", "csrf_token"})
 PIECE_FIELDS = frozenset({"type", "size_ft", "x", "y", "rotation"})
 DELETE_FIELDS = frozenset({"confirm"})
+# PID that owns the retention thread. A forked worker sees a different PID
+# and starts its own thread instead of inheriting a dead one.
+_retention_timer_pid: int | None = None
+_retention_timer_lock = threading.Lock()
 
 
 def register_owl_builders(app) -> None:
@@ -74,7 +79,11 @@ def register_owl_builders(app) -> None:
     def owl_builders_delete():
         return _guarded(_delete, "owl-builders-delete", DELETE_LIMIT)
 
-    _install_retention_timer()
+    @app.before_request
+    def _start_owl_builders_retention_in_worker():
+        # gunicorn can import this module in the master and then fork.
+        # Start the retention thread on the first request in the worker.
+        _install_retention_timer()
 
 
 def _guarded(handler, bucket: str, limit: int):
@@ -239,9 +248,21 @@ def _retention_loop(sleep, *, ticks: int | None = None) -> None:
 
 
 def _install_retention_timer() -> None:
-    """Hourly tick per process. OWL_BUILDERS_BACKGROUND=0 keeps the thread off."""
+    """Hourly tick per process. OWL_BUILDERS_BACKGROUND=0 keeps the thread off.
+
+    Importing the app must not start this thread: run_retention() opens the
+    DB pool, and gunicorn's master would then hold _pool_lock across fork().
+    Call this lazily in the worker. A second call in the same PID is a no-op.
+    After fork, os.getpid() changes so the child starts its own thread.
+    """
+    global _retention_timer_pid
     if not owl_builders_background_enabled() or not rules.enabled():
         return
+    pid = os.getpid()
+    with _retention_timer_lock:
+        if _retention_timer_pid == pid:
+            return
+        _retention_timer_pid = pid
 
     threading.Thread(
         target=_retention_loop,
