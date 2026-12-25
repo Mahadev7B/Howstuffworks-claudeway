@@ -138,7 +138,7 @@ def _purge_db_ip_hashes() -> bool:
     touched, and existing rows are not rewritten except to clear an old code.
     """
     hours = free_window_hours()
-    with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn:
+    with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn:
         with conn.transaction():
             with conn.cursor() as cur:
                 cur.execute("SET LOCAL statement_timeout = '5s'")
@@ -164,7 +164,7 @@ def purge_ip_hashes() -> str:
     holds the lock, or "purged" when this worker cleared the database column.
     """
     _purge_memory_ip_hashes()
-    if db._pool is None:
+    if not db.enabled():
         return "memory"
     return "purged" if _purge_db_ip_hashes() else "skipped"
 
@@ -240,7 +240,7 @@ def allowance(email: str, question: str, is_saved=None, ip_hash: str | None = No
     now = datetime.now(timezone.utc)
     window_start = now - timedelta(seconds=WINDOW_S)
     ip_cutoff = _window_cutoff()
-    if db._pool is None:
+    if not db.enabled():
         with _memory_lock:
             asked = _memory_asked.get(email, {})
             by_ip_all = _memory_ip.get(ip_hash, {}) if ip_hash else {}
@@ -260,7 +260,7 @@ def allowance(email: str, question: str, is_saved=None, ip_hash: str | None = No
         started = datetime.fromtimestamp(started_ts, timezone.utc) if started_ts else None
     else:
         try:
-            with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+            with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
                 cur.execute("SELECT subscription_status, trial_started_at, waitlist_choice, bonus_lessons, "
                             "more_requested_at IS NOT NULL FROM askers WHERE email = %s", (email,))
                 row = cur.fetchone()
@@ -340,7 +340,7 @@ def record_question(email: str, question: str, generated: bool = True, ip_hash: 
     their lessons do not use up that network's free ones.
     """
     qhash = db.question_hash(question)
-    if db._pool is None:
+    if not db.enabled():
         with _memory_lock:
             email_asked = _memory_asked.setdefault(email, {})
             if qhash in email_asked:
@@ -350,7 +350,7 @@ def record_question(email: str, question: str, generated: bool = True, ip_hash: 
                 _memory_ip.setdefault(ip_hash, {}).setdefault(qhash, (time.time(), generated))
         return
     try:
-        with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+        with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO askers (email, consented_at) VALUES (%s, NOW()) "
                 "ON CONFLICT (email) DO UPDATE SET last_question_at = NOW(), "
@@ -369,7 +369,7 @@ def record_question(email: str, question: str, generated: bool = True, ip_hash: 
 
 def start_trial(email: str) -> tuple[bool, str | None]:
     """Start this email's one free month. Returns (started_now, ends_at_iso)."""
-    if db._pool is None:
+    if not db.enabled():
         with _memory_lock:
             if email in _memory_trial:
                 started = datetime.fromtimestamp(_memory_trial[email], timezone.utc)
@@ -377,7 +377,7 @@ def start_trial(email: str) -> tuple[bool, str | None]:
             _memory_trial[email] = time.time()
             started = datetime.fromtimestamp(_memory_trial[email], timezone.utc)
         return True, (started + timedelta(days=TRIAL_DAYS)).isoformat()
-    with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+    with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
         cur.execute("INSERT INTO askers (email, consented_at) VALUES (%s, NOW()) ON CONFLICT (email) DO NOTHING", (email,))
         cur.execute(
             "UPDATE askers SET trial_started_at = NOW() WHERE email = %s AND trial_started_at IS NULL "
@@ -396,11 +396,11 @@ def set_waitlist(email: str, choice: str) -> None:
     """Record the grown-up's answer to the subscription waitlist question."""
     if choice not in WAITLIST_CHOICES:
         raise ValueError("unknown waitlist choice")
-    if db._pool is None:
+    if not db.enabled():
         with _memory_lock:
             _memory_waitlist[email] = choice
         return
-    with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+    with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
         cur.execute(
             "INSERT INTO askers (email, consented_at, waitlist_choice, waitlist_at) VALUES (%s, NOW(), %s, NOW()) "
             "ON CONFLICT (email) DO UPDATE SET waitlist_choice = EXCLUDED.waitlist_choice, waitlist_at = NOW()",
@@ -410,20 +410,20 @@ def set_waitlist(email: str, choice: str) -> None:
 
 def request_more(email: str) -> bool:
     """A parent who used their free lessons asks for more. Returns False if the email is unknown."""
-    if db._pool is None:
+    if not db.enabled():
         with _memory_lock:
             if email not in _memory_asked:
                 return False
             _memory_requests.setdefault(email, time.time())
             return True
-    with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+    with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
         cur.execute("UPDATE askers SET more_requested_at = COALESCE(more_requested_at, NOW()) WHERE email = %s", (email,))
         return cur.rowcount > 0
 
 
 def grant_bonus(email: str, lessons: int = 2) -> bool:
     """Give an email more free lessons and clear its waitlist answer so the question is asked again."""
-    if db._pool is None:
+    if not db.enabled():
         with _memory_lock:
             if email not in _memory_asked and email not in _memory_waitlist:
                 return False
@@ -431,7 +431,7 @@ def grant_bonus(email: str, lessons: int = 2) -> bool:
             _memory_waitlist.pop(email, None)
             _memory_requests.pop(email, None)
             return True
-    with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+    with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE askers SET bonus_lessons = bonus_lessons + %s, waitlist_choice = NULL, waitlist_at = NULL, "
             "more_requested_at = NULL WHERE email = %s",
@@ -443,11 +443,11 @@ def grant_bonus(email: str, lessons: int = 2) -> bool:
 def set_subscription(email: str, status: str, customer_id: str | None = None,
                      subscription_id: str | None = None) -> None:
     """Record what Stripe says about this email's subscription."""
-    if db._pool is None:
+    if not db.enabled():
         with _memory_lock:
             _memory_status[email] = status
         return
-    with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+    with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
         cur.execute(
             """
             INSERT INTO askers (email, subscription_status, stripe_customer_id, stripe_subscription_id,
@@ -465,7 +465,7 @@ def set_subscription(email: str, status: str, customer_id: str | None = None,
 
 def delete_asker(email: str) -> bool:
     """Remove an email and its questions. Returns True when something was deleted."""
-    if db._pool is None:
+    if not db.enabled():
         with _memory_lock:
             existed = email in _memory_asked or email in _memory_status or email in _memory_trial
             hashes = set(_memory_asked.get(email, {}))
@@ -484,7 +484,7 @@ def delete_asker(email: str) -> bool:
             _memory_trial.pop(email, None)
             return existed
     try:
-        with db._pool.connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+        with db.get_connection(timeout=db._POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
             cur.execute("DELETE FROM askers WHERE email = %s", (email,))
             return cur.rowcount > 0
     except Exception:

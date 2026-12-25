@@ -21,6 +21,12 @@ from psycopg_pool import ConnectionPool
 logger = logging.getLogger(__name__)
 
 _pool: ConnectionPool | None = None
+_pool_pid: int | None = None
+_pool_lock = threading.Lock()
+# True after init_db() schema setup succeeds. The live pool is created later,
+# on first use inside the current process, so gunicorn workers never inherit
+# a ConnectionPool whose background threads died at fork().
+_db_ready = False
 # Bound at import so tests that replace ConnectionPool still get the real
 # psycopg_pool 3.2.3 check callback.
 _POOL_CHECK = ConnectionPool.check_connection
@@ -117,10 +123,11 @@ def get_write_stats() -> dict:
 
 def get_pool_stats() -> dict:
     """Pool internal stats (size/idle/waiting) for /debug/status."""
-    if _pool is None:
+    pool = _get_pool()
+    if pool is None:
         return {"enabled": False}
     try:
-        stats = _pool.get_stats()
+        stats = pool.get_stats()
         return {
             "enabled": True,
             "pool_size": stats.get("pool_size", 0),
@@ -159,6 +166,88 @@ def _direct_connect():
     except Exception:
         logger.exception("Failed to open direct DB connection")
         return None
+
+
+def _new_pool() -> ConnectionPool:
+    """Build a ConnectionPool for this process. Never call at import time."""
+    dsn = os.getenv("DATABASE_URL")
+    # Render Postgres basic_256mb allows max_connections=103. Each gunicorn
+    # sync worker keeps its own pool. Default max_size=4 stays well under
+    # that cap and leaves room for _direct_connect sockets.
+    # max_idle=60 / max_lifetime=300 recycle idle sockets.
+    # check=ConnectionPool.check_connection (psycopg_pool 3.2.3) drops a
+    # dead checkout before the caller sees it.
+    # reconnect_timeout=2: fail fast on dead connections instead of
+    # piling up reconnect attempts that each take 10s.
+    return ConnectionPool(
+        dsn,
+        min_size=1,
+        max_size=pool_max_size(),
+        timeout=_POOL_TIMEOUT_S,
+        max_idle=_POOL_MAX_IDLE_S,
+        max_lifetime=_POOL_MAX_LIFETIME_S,
+        kwargs=connect_kwargs(autocommit=True),
+        check=_POOL_CHECK,
+        reconnect_timeout=2,
+    )
+
+
+def _get_pool() -> ConnectionPool | None:
+    """Return this process's pool, creating it on first use.
+
+    gunicorn can import the app in the master and then fork. The child inherits
+    the parent's ConnectionPool object, but not its background threads. Using
+    that pool, or calling close() on it, can hang or time out forever. Drop the
+    inherited reference without close() and open a fresh pool for this PID.
+    """
+    global _pool, _pool_pid
+    pid = os.getpid()
+    with _pool_lock:
+        if _pool is not None and _pool_pid is not None and _pool_pid != pid:
+            logger.info("Discarding inherited DB pool after fork for pid %s", pid)
+            _pool = None
+            _pool_pid = None
+        if _pool is not None:
+            if _pool_pid is None:
+                # Tests inject a pool without a PID. Adopt it for this process.
+                _pool_pid = pid
+            return _pool
+        if not _db_ready:
+            return None
+        if not os.getenv("DATABASE_URL"):
+            return None
+        _pool = _new_pool()
+        _pool_pid = pid
+        logger.info("Initialized DB connection pool for pid %s", pid)
+        return _pool
+
+
+def close_pool() -> None:
+    """Close the pool owned by this process and clear PID tracking."""
+    global _pool, _pool_pid
+    with _pool_lock:
+        pool = _pool
+        owner = _pool_pid
+        _pool = None
+        _pool_pid = None
+    if pool is None:
+        return
+    if owner is not None and owner != os.getpid():
+        # Inherited pool: background threads are dead, so close() can hang.
+        return
+    try:
+        pool.close()
+    except Exception:
+        logger.exception("Failed to close DB pool")
+
+
+def get_connection(timeout: float = _POOL_TIMEOUT_S):
+    """Checkout from the fork-safe pool. Raises if the database is not configured."""
+    pool = _get_pool()
+    if pool is None:
+        raise RuntimeError("DB not configured")
+    return pool.connection(timeout=timeout)
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS feedback (
@@ -371,44 +460,51 @@ def apply_owl_builders_migration(conn) -> bool:
 
 
 def init_db() -> bool:
-    """Create the pool and ensure schema exists. Returns True if DB is available."""
-    global _pool
+    """Ensure schema exists. Returns True if DB is available.
+
+    Uses a direct connection so gunicorn's master process never opens a
+    ConnectionPool before fork(). The pool is created lazily in each worker.
+    """
+    global _pool, _pool_pid, _db_ready
     dsn = os.getenv("DATABASE_URL")
     if not dsn:
         logger.warning("DATABASE_URL not set — DB storage disabled")
+        _db_ready = False
+        return False
+    conn = _direct_connect()
+    if conn is None:
+        logger.error("DB init failed")
+        _db_ready = False
+        _pool = None
+        _pool_pid = None
         return False
     try:
-        # Render Postgres basic_256mb allows max_connections=103. Each gunicorn
-        # sync worker keeps its own pool. Default max_size=4 stays well under
-        # that cap and leaves room for _direct_connect sockets.
-        # max_idle=60 / max_lifetime=300 recycle idle sockets.
-        # check=ConnectionPool.check_connection (psycopg_pool 3.2.3) drops a
-        # dead checkout before the caller sees it.
-        # reconnect_timeout=2: fail fast on dead connections instead of
-        # piling up reconnect attempts that each take 10s.
-        _pool = ConnectionPool(
-            dsn,
-            min_size=1,
-            max_size=pool_max_size(),
-            timeout=_POOL_TIMEOUT_S,
-            max_idle=_POOL_MAX_IDLE_S,
-            max_lifetime=_POOL_MAX_LIFETIME_S,
-            kwargs=connect_kwargs(autocommit=True),
-            check=_POOL_CHECK,
-            reconnect_timeout=2,
-        )
-        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+        with conn.cursor() as cur:
             cur.execute(SCHEMA)
         logger.info("DB ready (feedback + api_calls)")
     except Exception:
         logger.exception("DB init failed")
+        _db_ready = False
         _pool = None
+        _pool_pid = None
+        try:
+            conn.close()
+        except Exception:
+            pass
         return False
-    _refresh_placeholder_summaries()
+    _db_ready = True
+    # Schema setup must not open a ConnectionPool. Workers create it on first use.
+    _pool = None
+    _pool_pid = None
+    _refresh_placeholder_summaries(conn)
     # Game tables are a separate transaction. A failure leaves lesson traffic
-    # on this pool and the game routes answer 503 until a later boot succeeds.
+    # available and the game routes answer 503 until a later boot succeeds.
     if _owl_builders_flag_on():
-        _apply_owl_builders_migration_safely()
+        _apply_owl_builders_migration_safely(conn)
+    try:
+        conn.close()
+    except Exception:
+        pass
     return True
 
 
@@ -418,10 +514,11 @@ def retry_owl_builders_migration() -> bool:
     Does not clear the lesson pool. Safe to call from the background retry.
     """
     from lesson_platform import owl_builders_store as game_store
-    if _pool is None:
+    pool = _get_pool()
+    if pool is None:
         return False
     try:
-        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn:
+        with pool.connection(timeout=_POOL_TIMEOUT_S) as conn:
             apply_owl_builders_migration(conn)
     except Exception as exc:
         logger.error("owl builders migration failed: %s", type(exc).__name__)
@@ -442,7 +539,7 @@ def _schedule_owl_builders_migration_retry() -> None:
         from lesson_platform import owl_builders_store as game_store
         while not game_store.app_schema_ready():
             time.sleep(OWL_BUILDERS_RETRY_S)
-            if _pool is None or game_store.app_schema_ready():
+            if not enabled() or game_store.app_schema_ready():
                 return
             if retry_owl_builders_migration():
                 return
@@ -450,15 +547,33 @@ def _schedule_owl_builders_migration_retry() -> None:
     threading.Thread(target=loop, name="owl-builders-schema", daemon=True).start()
 
 
-def _apply_owl_builders_migration_safely() -> None:
+def _apply_owl_builders_migration_on_conn(conn) -> bool:
+    """Apply game tables on an existing connection. Never opens the lesson pool."""
+    from lesson_platform import owl_builders_store as game_store
+    try:
+        apply_owl_builders_migration(conn)
+    except Exception as exc:
+        logger.error("owl builders migration failed: %s", type(exc).__name__)
+        game_store.mark_app_schema_ready(False)
+        return False
+    game_store.mark_app_schema_ready(True)
+    return True
+
+
+def _apply_owl_builders_migration_safely(conn=None) -> None:
     """Run the game migration. Never clears _pool. Retries in the background on failure."""
+    if conn is not None:
+        if _apply_owl_builders_migration_on_conn(conn):
+            return
+        _schedule_owl_builders_migration_retry()
+        return
     if retry_owl_builders_migration():
         return
     _schedule_owl_builders_migration_retry()
 
 
-def _refresh_placeholder_summaries() -> None:
-    """Replace leftover placeholder summaries. A failure leaves the pool up.
+def _refresh_placeholder_summaries(conn=None) -> None:
+    """Replace leftover placeholder summaries. A failure leaves the database up.
 
     Runs in its own transaction so a lock or a timeout cannot roll back schema
     init or mark the worker's database as unavailable. The log line is only
@@ -466,11 +581,20 @@ def _refresh_placeholder_summaries() -> None:
     """
     try:
         from lesson_platform.site_copy import apply_placeholder_summaries
-        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.transaction():
-            with conn.cursor() as cur:
-                cur.execute("SET LOCAL statement_timeout = '5s'")
-                cur.execute("SET LOCAL lock_timeout = '2s'")
-                updated = apply_placeholder_summaries(cur)
+
+        def _run(active) -> int:
+            with active.transaction():
+                with active.cursor() as cur:
+                    cur.execute("SET LOCAL statement_timeout = '5s'")
+                    cur.execute("SET LOCAL lock_timeout = '2s'")
+                    return apply_placeholder_summaries(cur)
+
+        if conn is None:
+            with get_connection(timeout=_POOL_TIMEOUT_S) as active:
+                updated = _run(active)
+        else:
+            # Direct init connection stays open for the rest of init_db.
+            updated = _run(conn)
         if updated:
             logger.info("Updated %s placeholder lesson descriptions", updated)
     except Exception as exc:
@@ -481,7 +605,7 @@ def _refresh_placeholder_summaries() -> None:
 
 
 def enabled() -> bool:
-    return _pool is not None
+    return _db_ready or _pool is not None
 
 
 def ping(timeout: float = _HEALTH_TIMEOUT_S) -> bool:
@@ -490,10 +614,11 @@ def ping(timeout: float = _HEALTH_TIMEOUT_S) -> bool:
     The timeout stays short so /healthz cannot hang a Render health check.
     Failures log only the exception type.
     """
-    if _pool is None:
+    pool = _get_pool()
+    if pool is None:
         return False
     try:
-        with _pool.connection(timeout=timeout) as conn:
+        with pool.connection(timeout=timeout) as conn:
             _POOL_CHECK(conn)
         return True
     except Exception as exc:
@@ -503,9 +628,7 @@ def ping(timeout: float = _HEALTH_TIMEOUT_S) -> bool:
 
 def admin_connection():
     """Pool checkout for admin routes. Queues up to 30s instead of failing at 5s."""
-    if _pool is None:
-        raise RuntimeError("DB not configured")
-    return _pool.connection(timeout=_ADMIN_POOL_TIMEOUT_S)
+    return get_connection(timeout=_ADMIN_POOL_TIMEOUT_S)
 
 
 def _do_save_feedback(params: tuple) -> None:
@@ -545,7 +668,7 @@ def save_feedback(
     country: str | None = None,
     user_agent: str | None = None,
 ) -> None:
-    if _pool is None:
+    if not enabled():
         raise RuntimeError("DB not configured")
     if rating not in ("up", "down", None):
         raise ValueError("rating must be 'up', 'down' or None")
@@ -611,7 +734,7 @@ def record_api_call(
 ) -> None:
     """Telemetry write — non-blocking. Submits to the background executor and
     returns immediately so lesson generation is never delayed by DB latency."""
-    if _pool is None:
+    if not enabled():
         return
     # Strip image_data_url before storing — base64 images are ~1MB each and
     # can be regenerated from Flux. Storing them blocks the connection for
@@ -728,7 +851,7 @@ def _do_pin_cached_lesson(qhash: str) -> None:
 
 def pin_cached_lesson(question: str) -> None:
     """Mark a cached lesson as pinned (thumbs-up). Fire-and-forget."""
-    if _pool is None:
+    if not enabled():
         return
     _bg(_do_pin_cached_lesson, question_hash(question))
 
@@ -785,7 +908,7 @@ def _do_delete_cached_lesson(qhash: str, label: str) -> None:
 
 def delete_cached_lesson(question: str) -> None:
     """Remove a cached lesson so it will be regenerated on next request. Fire-and-forget."""
-    if _pool is None:
+    if not enabled():
         return
     _bg(_do_delete_cached_lesson, question_hash(question), question[:80])
 
@@ -819,10 +942,10 @@ def _do_save_cached_lesson(qhash: str, question: str, lesson: dict[str, Any]) ->
 
 def cached_lesson_exists(question: str) -> bool:
     """Cheap check: is there already a saved lesson for this question? False when unsure."""
-    if _pool is None:
+    if not enabled():
         return False
     try:
-        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+        with get_connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
             cur.execute("SELECT 1 FROM cached_lessons WHERE question_hash = %s", (question_hash(question),))
             return cur.fetchone() is not None
     except Exception:
@@ -832,10 +955,10 @@ def cached_lesson_exists(question: str) -> bool:
 
 def get_saved_tts(text_hash: str) -> bytes | None:
     """A previously made narration clip, so replays never pay for voice again."""
-    if _pool is None:
+    if not enabled():
         return None
     try:
-        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+        with get_connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
             cur.execute("SELECT audio FROM tts_audio WHERE text_hash = %s", (text_hash,))
             row = cur.fetchone()
             return bytes(row[0]) if row else None
@@ -864,14 +987,14 @@ def _do_save_tts(text_hash: str, audio: bytes) -> None:
 
 
 def save_tts(text_hash: str, audio: bytes) -> None:
-    if _pool is None:
+    if not enabled():
         return
     _bg(_do_save_tts, text_hash, audio)
 
 
 def save_cached_lesson(question: str, lesson: dict[str, Any]) -> None:
     """Insert a lesson into the cache. Fire-and-forget so the request thread is not delayed."""
-    if _pool is None:
+    if not enabled():
         return
     _bg(_do_save_cached_lesson, question_hash(question), question[:500], lesson)
 
@@ -1294,7 +1417,7 @@ def _admin_location_charts(cur, endpoints: list[str]) -> dict[str, list[dict[str
 
 def admin_askers_export() -> list[dict[str, Any]]:
     """Every asker for the admin CSV download. Empty when the DB is unavailable."""
-    if _pool is None:
+    if not enabled():
         return []
     return _safe_query([], lambda cur: _admin_askers(cur, today_start_local(), limit=1_000_000)["rows"])
 
@@ -1314,7 +1437,7 @@ def admin_load_all(
     import copy
     defaults = copy.deepcopy(_ADMIN_DEFAULTS)
 
-    if _pool is None:
+    if not enabled():
         return defaults
 
     endpoints = list(_LESSON_GEN_ENDPOINTS)

@@ -2,6 +2,7 @@
 
 import importlib
 import inspect
+import os
 
 import pytest
 from psycopg_pool import ConnectionPool
@@ -106,15 +107,84 @@ def test_connect_kwargs_include_keepalive_and_timeout_protections():
     assert kwargs["autocommit"] is True
 
 
+class InitConn:
+    def __init__(self):
+        self.closed = False
+        self.statements = []
+
+    def cursor(self, row_factory=None):
+        conn = self
+
+        class Cur:
+            rowcount = 0
+
+            def execute(self, sql, params=None):
+                conn.statements.append(sql)
+                conn._row = (None,)
+
+            def fetchone(self):
+                return (None,)
+
+            def fetchall(self):
+                return []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        return Cur()
+
+    def transaction(self):
+        conn = self
+
+        class Tx:
+            def __enter__(self):
+                return conn
+
+            def __exit__(self, *args):
+                return False
+
+        return Tx()
+
+    def close(self):
+        self.closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+        return False
+
+
+def _snapshot_pool_state():
+    return db._pool, db._pool_pid, db._db_ready
+
+
+def _restore_pool_state(snapshot):
+    db._pool, db._pool_pid, db._db_ready = snapshot
+
+
 def test_init_db_pool_uses_hardened_kwargs_and_builtin_check(monkeypatch):
-    previous = db._pool
+    previous = _snapshot_pool_state()
+    init_conn = InitConn()
     monkeypatch.setattr(db, "ConnectionPool", RecordingPool)
+    monkeypatch.setattr(db, "_direct_connect", lambda: init_conn)
     monkeypatch.setenv("DATABASE_URL", FAKE_DSN)
     monkeypatch.delenv("DB_POOL_MAX_SIZE", raising=False)
     monkeypatch.delenv("OWL_BUILDERS_ENABLED", raising=False)
     try:
         db._pool = None
+        db._pool_pid = None
+        db._db_ready = False
         assert db.init_db() is True
+        assert db._pool is None
+        assert db._pool_pid is None
+        assert init_conn.closed is True
+        pool = db._get_pool()
+        assert pool is not None
         captured = RecordingPool.last_kwargs
         assert captured["max_size"] == 4
         assert captured["max_idle"] == 60
@@ -125,7 +195,7 @@ def test_init_db_pool_uses_hardened_kwargs_and_builtin_check(monkeypatch):
         _assert_connect_protections(captured["kwargs"])
         assert captured["kwargs"]["autocommit"] is True
     finally:
-        db._pool = previous
+        _restore_pool_state(previous)
 
 
 def test_pool_max_size_reads_env_and_stays_safe_by_default(monkeypatch):
@@ -328,3 +398,89 @@ def test_builtin_check_connection_exists_on_installed_pool():
     assert hasattr(ConnectionPool, "check_connection")
     source = inspect.getsource(ConnectionPool.check_connection)
     assert "execute" in source
+
+
+def test_init_db_does_not_leave_an_open_pool(monkeypatch):
+    previous = _snapshot_pool_state()
+    init_conn = InitConn()
+    created = []
+
+    class TrackingPool(RecordingPool):
+        def __init__(self, *args, **kwargs):
+            created.append(self)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(db, "ConnectionPool", TrackingPool)
+    monkeypatch.setattr(db, "_direct_connect", lambda: init_conn)
+    monkeypatch.setenv("DATABASE_URL", FAKE_DSN)
+    monkeypatch.delenv("OWL_BUILDERS_ENABLED", raising=False)
+    try:
+        db._pool = None
+        db._pool_pid = None
+        db._db_ready = False
+        assert db.init_db() is True
+        assert created == []
+        assert db._pool is None
+        assert db._pool_pid is None
+        assert db.enabled() is True
+        assert init_conn.closed is True
+        assert any(sql == db.SCHEMA or "CREATE TABLE IF NOT EXISTS feedback" in sql for sql in init_conn.statements)
+        pool = db._get_pool()
+        assert pool is created[0]
+        assert db._pool is pool
+        assert db._pool_pid == os.getpid()
+    finally:
+        _restore_pool_state(previous)
+
+
+def test_get_pool_replaces_inherited_pool_without_closing_it(monkeypatch, caplog):
+    import logging
+    import os
+
+    previous = _snapshot_pool_state()
+    parent_pid = os.getpid()
+    child_pid = parent_pid + 1
+    created = []
+
+    class InheritedPool:
+        def __init__(self):
+            self.close_calls = 0
+
+        def close(self):
+            self.close_calls += 1
+            raise AssertionError("inherited pool close() must not run after fork")
+
+        def connection(self, timeout=None):
+            raise AssertionError("inherited pool must not be used after fork")
+
+    class FreshPool(RecordingPool):
+        def __init__(self, *args, **kwargs):
+            created.append(self)
+            super().__init__(*args, **kwargs)
+
+        def close(self):
+            raise AssertionError("fresh worker pool should stay open")
+
+    inherited = InheritedPool()
+    monkeypatch.setattr(db, "ConnectionPool", FreshPool)
+    monkeypatch.setenv("DATABASE_URL", FAKE_DSN)
+    monkeypatch.setattr(db.os, "getpid", lambda: child_pid)
+    try:
+        db._pool = inherited
+        db._pool_pid = parent_pid
+        db._db_ready = True
+        with caplog.at_level(logging.INFO, logger="lesson_platform.db"):
+            pool = db._get_pool()
+        assert inherited.close_calls == 0
+        assert pool is created[0]
+        assert pool is not inherited
+        assert db._pool is pool
+        assert db._pool_pid == child_pid
+        assert "Initialized DB connection pool for pid" in caplog.text
+        assert FAKE_DSN not in caplog.text
+        assert "pool-secret" not in caplog.text
+        again = db._get_pool()
+        assert again is pool
+        assert len(created) == 1
+    finally:
+        _restore_pool_state(previous)
