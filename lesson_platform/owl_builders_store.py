@@ -60,12 +60,16 @@ def use_test_database(dsn: str) -> None:
     if _pool is not None and _pool_dsn == dsn:
         return
     close_test_database()
+    from lesson_platform.db import connect_kwargs, pool_check, pool_max_size
     _pool = ConnectionPool(
         dsn,
         min_size=1,
-        max_size=4,
+        max_size=pool_max_size(),
         timeout=10,
-        kwargs={"autocommit": True},
+        max_idle=60,
+        max_lifetime=300,
+        kwargs=connect_kwargs(autocommit=True),
+        check=pool_check(),
         open=True,
     )
     _pool_dsn = dsn
@@ -96,7 +100,7 @@ def _borrow(*, require_ready: bool = True):
     if _pool is not None:
         if require_ready and not _schema_ready:
             raise StoreUnavailable("test schema is not ready")
-        return _pool.connection()
+        return _pool.connection(timeout=10)
     flag = os.getenv("OWL_BUILDERS_USE_TEST_DATABASE", "").strip().lower()
     if flag in {"1", "true", "yes", "on"}:
         # Never point the game at the test DSN while the lesson database is configured.
@@ -109,11 +113,11 @@ def _borrow(*, require_ready: bool = True):
             use_test_database(dsn)
             if require_ready and not _schema_ready:
                 raise StoreUnavailable("test schema is not ready")
-            return _pool.connection()
+            return _pool.connection(timeout=10)
     from lesson_platform import db as app_db
     if not app_db.enabled() or app_db._pool is None or not _app_schema_ready:
         raise StoreUnavailable("database is not configured")
-    return app_db._pool.connection(timeout=5)
+    return app_db._pool.connection(timeout=app_db._POOL_TIMEOUT_S)
 
 
 def ensure_schema() -> None:
@@ -145,7 +149,11 @@ def reset_rows() -> None:
 
 
 def _tx(fn):
-    """One game transaction. Timeouts here do not apply to lesson queries."""
+    """One game transaction. Timeouts here do not apply to lesson queries.
+
+    The pool checkout is a context manager, so a timeout, GameRejected, or
+    any other error returns the connection instead of leaking it.
+    """
     try:
         with _borrow() as conn:
             with conn.transaction():

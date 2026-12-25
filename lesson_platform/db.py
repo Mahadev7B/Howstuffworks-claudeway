@@ -21,10 +21,13 @@ from psycopg_pool import ConnectionPool
 logger = logging.getLogger(__name__)
 
 _pool: ConnectionPool | None = None
+# Bound at import so tests that replace ConnectionPool still get the real
+# psycopg_pool 3.2.3 check callback.
+_POOL_CHECK = ConnectionPool.check_connection
 
 # Hard cap on how long lesson-path operations wait for a pool connection.
 # Admin uses a longer timeout (see _ADMIN_POOL_TIMEOUT_S) so it queues rather
-# than fails, but still uses the same pool to avoid hitting Neon connection limits.
+# than fails, but still uses the same pool to stay under Render Postgres limits.
 _POOL_TIMEOUT_S = 5.0
 _ADMIN_POOL_TIMEOUT_S = 30.0
 # Background fire-and-forget writes get a much shorter timeout — they are
@@ -33,6 +36,53 @@ _ADMIN_POOL_TIMEOUT_S = 30.0
 _BG_POOL_TIMEOUT_S = 0.5
 # libpq-level connect timeout (when the pool has to open a new socket).
 _CONNECT_TIMEOUT_S = 5
+# TCP keepalives detect idle dead sockets. tcp_user_timeout fails a half-open
+# socket that still has unacknowledged data, instead of hanging past 90s.
+_KEEPALIVES_IDLE_S = 30
+_KEEPALIVES_INTERVAL_S = 10
+_KEEPALIVES_COUNT = 3
+_TCP_USER_TIMEOUT_MS = 10000
+# Session statement_timeout for normal queries. Game _tx still sets 3s locally.
+_STATEMENT_TIMEOUT_MS = 10000
+_POOL_MAX_IDLE_S = 60
+_POOL_MAX_LIFETIME_S = 300
+# Sync gunicorn workers (render.yaml --workers 2, README default 1). Render
+# Postgres basic_256mb allows max_connections=103. Override with DB_POOL_MAX_SIZE
+# if the live start command uses gthread (then 8–10 is typical).
+_DEFAULT_POOL_MAX_SIZE = 4
+# /healthz checkout budget so Render health checks never hang on a wedged pool.
+_HEALTH_TIMEOUT_S = 2.5
+
+
+def pool_max_size() -> int:
+    """Connections per process. Default 4; DB_POOL_MAX_SIZE overrides when >= 1."""
+    raw = os.getenv("DB_POOL_MAX_SIZE", "").strip()
+    if not raw:
+        return _DEFAULT_POOL_MAX_SIZE
+    try:
+        value = int(raw)
+    except ValueError:
+        return _DEFAULT_POOL_MAX_SIZE
+    return value if value >= 1 else _DEFAULT_POOL_MAX_SIZE
+
+
+def pool_check():
+    """psycopg_pool 3.2.3 checkout check. Equivalent to ConnectionPool.check_connection."""
+    return _POOL_CHECK
+
+
+def connect_kwargs(*, autocommit: bool = True) -> dict:
+    """Shared libpq settings for the pool and for every direct connect."""
+    return {
+        "autocommit": autocommit,
+        "connect_timeout": _CONNECT_TIMEOUT_S,
+        "keepalives": 1,
+        "keepalives_idle": _KEEPALIVES_IDLE_S,
+        "keepalives_interval": _KEEPALIVES_INTERVAL_S,
+        "keepalives_count": _KEEPALIVES_COUNT,
+        "tcp_user_timeout": _TCP_USER_TIMEOUT_MS,
+        "options": f"-c statement_timeout={_STATEMENT_TIMEOUT_MS}",
+    }
 
 # Background executor for fire-and-forget writes (record_api_call, cache writes,
 # pin updates). Lesson generation must never wait on these.
@@ -105,11 +155,7 @@ def _direct_connect():
     if not dsn:
         return None
     try:
-        return psycopg.connect(
-            dsn,
-            autocommit=True,
-            connect_timeout=_CONNECT_TIMEOUT_S,
-        )
+        return psycopg.connect(dsn, **connect_kwargs(autocommit=True))
     except Exception:
         logger.exception("Failed to open direct DB connection")
         return None
@@ -324,11 +370,6 @@ def apply_owl_builders_migration(conn) -> bool:
             return True
 
 
-def _check_connection(conn) -> None:
-    """psycopg_pool health-check: run a trivial query; raises on dead connection."""
-    conn.execute("SELECT 1")
-
-
 def init_db() -> bool:
     """Create the pool and ensure schema exists. Returns True if DB is available."""
     global _pool
@@ -337,22 +378,23 @@ def init_db() -> bool:
         logger.warning("DATABASE_URL not set — DB storage disabled")
         return False
     try:
-        # Neon free tier has a tight concurrent-connection limit (~5) and
-        # closes idle connections aggressively. Settings tuned for that:
-        # - max_size=4: stay under Neon's limit so we never queue at the server
-        # - max_idle=60: recycle connections before Neon kills them
-        # - max_lifetime=300: hard recycle every 5min
-        # - reconnect_timeout=2: fail fast on dead connections instead of
-        #   piling up reconnect attempts that each take 10s
+        # Render Postgres basic_256mb allows max_connections=103. Each gunicorn
+        # sync worker keeps its own pool. Default max_size=4 stays well under
+        # that cap and leaves room for _direct_connect sockets.
+        # max_idle=60 / max_lifetime=300 recycle idle sockets.
+        # check=ConnectionPool.check_connection (psycopg_pool 3.2.3) drops a
+        # dead checkout before the caller sees it.
+        # reconnect_timeout=2: fail fast on dead connections instead of
+        # piling up reconnect attempts that each take 10s.
         _pool = ConnectionPool(
             dsn,
             min_size=1,
-            max_size=4,
+            max_size=pool_max_size(),
             timeout=_POOL_TIMEOUT_S,
-            max_idle=60,
-            max_lifetime=300,
-            kwargs={"autocommit": True, "connect_timeout": _CONNECT_TIMEOUT_S},
-            check=_check_connection,
+            max_idle=_POOL_MAX_IDLE_S,
+            max_lifetime=_POOL_MAX_LIFETIME_S,
+            kwargs=connect_kwargs(autocommit=True),
+            check=_POOL_CHECK,
             reconnect_timeout=2,
         )
         with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
@@ -440,6 +482,30 @@ def _refresh_placeholder_summaries() -> None:
 
 def enabled() -> bool:
     return _pool is not None
+
+
+def ping(timeout: float = _HEALTH_TIMEOUT_S) -> bool:
+    """Checkout one pooled connection and verify it. False on any failure.
+
+    The timeout stays short so /healthz cannot hang a Render health check.
+    Failures log only the exception type.
+    """
+    if _pool is None:
+        return False
+    try:
+        with _pool.connection(timeout=timeout) as conn:
+            _POOL_CHECK(conn)
+        return True
+    except Exception as exc:
+        logger.error("DB health check failed: %s", type(exc).__name__)
+        return False
+
+
+def admin_connection():
+    """Pool checkout for admin routes. Queues up to 30s instead of failing at 5s."""
+    if _pool is None:
+        raise RuntimeError("DB not configured")
+    return _pool.connection(timeout=_ADMIN_POOL_TIMEOUT_S)
 
 
 def _do_save_feedback(params: tuple) -> None:
@@ -1024,7 +1090,7 @@ def _safe_query(default, fn):
     """Run an admin read query via direct connection (bypasses pool).
 
     Admin queries are infrequent and read-only — using a dedicated connection
-    avoids the pool-starvation issues we hit with stale Neon connections.
+    avoids the pool-starvation issues we hit with stale Render Postgres sockets.
     """
     conn = _direct_connect()
     if conn is None:

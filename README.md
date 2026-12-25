@@ -80,7 +80,7 @@ HowStuffWorks-Claudeway/
 
 ## Operator status
 
-`GET /healthz` returns `{"ok": true}` for the host health check.
+`GET /healthz` returns `{"ok": true}` for the host health check. When `DATABASE_URL` is set, the check borrows a pooled connection with a short timeout and returns HTTP 503 if that check fails. The body never includes connection details.
 
 `GET /debug/status` is private. Sign in at `/admin`, or send the Render `ADMIN_SECRET` only as a header (never in the URL):
 
