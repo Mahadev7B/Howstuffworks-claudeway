@@ -59,8 +59,8 @@
     step: "level1-base.png",
     notched_wall: "level1-wall-4.png",
     roof_1: "level1-wall-4.png",
-    roof_2: "level1-roof.png",
-    roof_3: "level1-roof.png",
+    roof_2: "level1-roof-1.png",
+    roof_3: "level1-roof-2.png",
     celebrate: "level1-complete.png"
   };
   var LEVEL1_ART_FILES = [
@@ -72,6 +72,8 @@
     "level1-floor.png",
     "level1-door.png",
     "level1-roof.png",
+    "level1-roof-1.png",
+    "level1-roof-2.png",
     "level1-complete.png",
     "level1-golden-owl.png"
   ];
@@ -673,7 +675,8 @@
     if (state.step === "celebrate") return "level1-complete.png";
     var pieces = state.pieces || [];
     var roofs = pieces.filter(function (piece) { return piece.type === "roof"; }).length;
-    if (roofs >= 1 || state.step === "roof_2" || state.step === "roof_3") return "level1-roof.png";
+    if (roofs >= 2 || state.step === "roof_3") return "level1-roof-2.png";
+    if (roofs >= 1 || state.step === "roof_2") return "level1-roof-1.png";
     if (state.step === "roof_1") return "level1-wall-4.png";
     if (state.step === "notched_wall" || pieces.some(function (piece) { return piece.type === "notched_wall"; })) {
       return pieces.some(function (piece) { return piece.type === "notched_wall"; }) ? "level1-wall-4.png" : "level1-base.png";
@@ -720,7 +723,7 @@
       width: width,
       height: height,
       left: (width - drawW) / 2,
-      top: (height - drawH) / 2,
+      top: (height - drawH) * 0.42,
       scale: scale,
       drawW: drawW,
       drawH: drawH
@@ -731,9 +734,10 @@
     if (!level1Owl || level1Owl.hidden) return;
     var box = stageBox();
     var finished = level1Owl.dataset.finished === "1";
-    var footX = finished ? 576 : (360 + owlSlot * 180);
-    var footY = finished ? 318 : (560 - owlDepth * 18);
-    var owlW = (finished ? 210 : 188) * box.scale;
+    var roofing = state && String(state.step || "").indexOf("roof_") === 0;
+    var footX = finished ? 820 : (roofing ? (860 + owlSlot * 80) : (780 + owlSlot * 110));
+    var footY = finished ? 300 : (roofing ? 318 : (548 - owlDepth * 16));
+    var owlW = (finished ? 188 : 168) * box.scale;
     var owlH = owlW * (696 / 1116);
     level1Owl.style.width = owlW + "px";
     level1Owl.style.height = owlH + "px";
@@ -766,8 +770,9 @@
     if (!slotGlow || slotGlow.hidden || !state) return;
     var box = stageBox();
     var slot = legalSlot();
-    var x = box.left + (360 + slot * 180) * box.scale;
-    var y = box.top + 620 * box.scale;
+    var roofing = state && String(state.step || "").indexOf("roof_") === 0;
+    var x = box.left + ((roofing ? 860 : 780) + slot * (roofing ? 80 : 110)) * box.scale;
+    var y = box.top + (roofing ? 360 : 620) * box.scale;
     slotGlow.style.left = (x - 46) + "px";
     slotGlow.style.top = (y - 10) + "px";
     slotGlow.classList.toggle("is-amber", aligned());
@@ -830,12 +835,52 @@
     frameLevel1Owl();
   }
 
+  function placeOnArt(node, artX, artY, width, height) {
+    if (!node) return;
+    var box = stageBox();
+    node.style.width = (width * box.scale) + "px";
+    node.style.height = (height * box.scale) + "px";
+    node.style.left = (box.left + artX * box.scale) + "px";
+    node.style.top = (box.top + artY * box.scale) + "px";
+  }
+
+  function frameFurniture() {
+    if (!state || state.step !== "celebrate") return;
+    placeOnArt(document.querySelector(".leaf-bed"), 500, 500, 78, 30);
+    placeOnArt(document.querySelector(".twig-table"), 640, 508, 48, 24);
+    placeOnArt(document.querySelector(".firefly-lantern"), 710, 468, 22, 32);
+    placeOnArt(tinyEgg, 575, 488, 26, 34);
+  }
+
+  function spawnMoonDust() {
+    if (!moonDust) return;
+    moonDust.innerHTML = "";
+    var spots = [
+      [430, 250, 7], [520, 210, 5], [610, 240, 8], [700, 200, 4],
+      [780, 260, 6], [470, 330, 5], [640, 300, 7], [760, 340, 4],
+      [400, 420, 6], [820, 390, 5], [560, 180, 4], [690, 170, 6]
+    ];
+    var box = stageBox();
+    spots.forEach(function (spot, index) {
+      var bit = document.createElement("span");
+      bit.className = "dust-bit";
+      bit.style.width = (spot[2] * box.scale) + "px";
+      bit.style.height = (spot[2] * box.scale) + "px";
+      bit.style.left = (box.left + spot[0] * box.scale) + "px";
+      bit.style.top = (box.top + spot[1] * box.scale) + "px";
+      bit.style.animationDelay = (index * 0.28) + "s";
+      moonDust.appendChild(bit);
+    });
+  }
+
   function playClearPayoff() {
     furniture.hidden = false;
     tinyEgg.hidden = false;
     completeBadge.hidden = false;
     moonDust.hidden = false;
     gameRoot.classList.add("is-clear");
+    frameFurniture();
+    spawnMoonDust();
     playHoot("victory");
   }
 
@@ -848,6 +893,7 @@
     if (level1Art && !level1Art.hidden) {
       frameLevel1Owl();
       frameSlot();
+      frameFurniture();
     }
   }
 

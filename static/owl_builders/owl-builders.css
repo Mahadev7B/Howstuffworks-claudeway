@@ -122,7 +122,7 @@ button:disabled {
   height: 100vh;
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   overflow: hidden;
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--panel);
@@ -212,7 +212,7 @@ img.owl {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  object-position: center center;
+  object-position: center 42%;
   pointer-events: none;
   background: #0a1c36;
 }
@@ -305,25 +305,37 @@ img.owl {
 
 .nest-floor,
 .slot-glow,
-.plan-icons,
-.piece-archive,
 .carry-piece,
 .hoot-cue,
 .furniture,
 .tiny-egg,
 .moon-dust,
-.complete-badge,
-.touch-pad {
+.complete-badge {
   position: absolute;
   z-index: 3;
 }
 
-.plan-icons {
-  left: 50%;
-  bottom: 18%;
-  transform: translateX(-50%);
+.control-dock {
   display: flex;
-  gap: 18px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  background: var(--panel);
+  border-top: 1px solid var(--card);
+}
+
+.control-dock:not(:has(#plan-icons:not([hidden]))):not(:has(#piece-archive:not([hidden]))):not(:has(#touch-pad:not([hidden]))) {
+  display: none;
+}
+
+.plan-icons,
+.piece-archive,
+.touch-pad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
 }
 
 .plan-icon,
@@ -392,24 +404,10 @@ img.owl {
   100% { transform: translateX(80px) rotate(180deg); opacity: 0.2; }
 }
 
-.piece-archive {
-  left: 12px;
-  right: 12px;
-  bottom: 92px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-}
-
-.touch-pad {
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
+.piece-archive,
+.touch-pad,
+.plan-icons {
+  width: 100%;
 }
 
 .touch-btn.primary {
@@ -458,6 +456,11 @@ img.owl {
   pointer-events: none;
 }
 
+.furniture {
+  inset: 0;
+  pointer-events: none;
+}
+
 .furniture .leaf-bed,
 .furniture .twig-table,
 .furniture .firefly-lantern,
@@ -466,48 +469,40 @@ img.owl {
 }
 
 .leaf-bed {
-  width: 78px;
-  height: 30px;
-  left: 36%;
-  top: 57%;
+  width: 72px;
+  height: 28px;
   background: #7dbe6a;
   border-radius: 40% 40% 30% 30%;
   box-shadow: 0 0 14px rgba(125, 190, 106, 0.7);
 }
 
 .twig-table {
-  width: 48px;
-  height: 24px;
-  left: 52%;
-  top: 59%;
+  width: 44px;
+  height: 22px;
   background: #c4a574;
   border-radius: 4px;
 }
 
 .firefly-lantern {
-  width: 22px;
-  height: 32px;
-  left: 62%;
-  top: 50%;
+  width: 20px;
+  height: 30px;
   background: #ffe08a;
   border-radius: 8px;
   box-shadow: 0 0 22px #ffe08a;
 }
 
 .tiny-egg {
-  width: 26px;
-  height: 34px;
-  left: 47%;
-  top: 54%;
+  width: 24px;
+  height: 32px;
   background: #f4efe2;
   border-radius: 50% 50% 46% 46%;
   box-shadow: 0 0 14px rgba(244, 239, 226, 0.9);
 }
 
 .complete-badge {
-  top: 22%;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 16px;
+  right: 16px;
+  left: auto;
   padding: 8px 16px;
   border-radius: 14px;
   background: rgba(20, 20, 20, 0.78);
@@ -528,17 +523,20 @@ img.owl {
 .moon-dust {
   inset: 0;
   pointer-events: none;
-  background-image:
-    radial-gradient(circle, rgba(232, 238, 248, 0.95) 0 3px, transparent 4px),
-    radial-gradient(circle, rgba(250, 199, 117, 0.8) 0 2px, transparent 3px);
-  background-size: 42px 42px, 28px 28px;
-  animation: dust-rattle 0.9s ease;
+  overflow: hidden;
 }
 
-@keyframes dust-rattle {
-  0% { opacity: 0; transform: translateY(8px); }
-  40% { opacity: 1; }
-  100% { opacity: 0.35; transform: translateY(0); }
+.dust-bit {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(244, 248, 255, 0.95) 0 35%, rgba(250, 199, 117, 0.35) 70%, transparent 100%);
+  box-shadow: 0 0 8px rgba(232, 238, 248, 0.55);
+  animation: dust-float 4.8s ease-in-out infinite;
+}
+
+@keyframes dust-float {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.25; }
+  50% { transform: translate3d(6px, -10px, 0); opacity: 0.9; }
 }
 
 #stop-voice {
@@ -658,12 +656,11 @@ img.owl {
 
 @media (max-width: 420px) {
   .plan-icon, .archive-piece, .touch-btn { width: 68px; height: 68px; }
-  .piece-archive { bottom: 84px; }
-  .complete-badge { font-size: 24px; }
+  .complete-badge { font-size: 24px; top: 12px; right: 12px; }
   .hoot-cue { font-size: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .game[data-level="1"] #level1-owl:not([hidden]) { animation: none; }
-  .moon-dust, .archive-piece.is-rolling { animation: none; }
+  .dust-bit, .archive-piece.is-rolling { animation: none; }
 }

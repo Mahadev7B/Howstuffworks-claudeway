@@ -47,7 +47,7 @@ def _page(game):
         pw.stop()
         server.shutdown()
         pytest.skip("Chromium is not available: " + type(exc).__name__)
-    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page = browser.new_page(viewport={"width": 1280, "height": 720})
     return server, pw, browser, page, "http://127.0.0.1:%s/play/owl-builders" % server.server_port
 
 
@@ -103,6 +103,12 @@ def test_planning_archive_controls_and_level_clear(game):
 
         for selector in ("#move-left", "#move-right", "#place-piece"):
             _box_ok(page, selector)
+        slot = page.locator("#slot-glow")
+        house = page.locator("#level1-art").bounding_box()
+        for selector in ("#piece-archive", "#touch-pad"):
+            dock = page.locator(selector).bounding_box()
+            assert dock and house
+            assert dock["y"] >= house["y"] + house["height"] * 0.72
 
         page.locator('[data-piece="base"]').click()
         page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
@@ -152,6 +158,7 @@ def test_planning_archive_controls_and_level_clear(game):
         page.locator("#place-piece").click()
         page.wait_for_function(
             "() => document.getElementById('step-label').textContent === 'Roof piece two'"
+            " && document.getElementById('level1-art').getAttribute('src').indexOf('level1-roof-1.png') !== -1"
         )
         page.locator('.roof-piece[data-roof="2"]').click()
         page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
@@ -181,9 +188,16 @@ def test_planning_archive_controls_and_level_clear(game):
         assert page.locator("#mute").get_attribute("aria-pressed") == "true"
         page.locator("#stop-voice").click()
         badge = page.locator("#complete-badge").bounding_box()
+        owl = page.locator("#level1-owl").bounding_box()
         stage = page.locator(".stage").bounding_box()
-        assert badge and stage
-        assert badge["y"] >= stage["y"] + stage["height"] * 0.15
+        bed = page.locator(".leaf-bed").bounding_box()
+        egg = page.locator("#tiny-egg").bounding_box()
+        assert badge and owl and stage and bed and egg
+        assert owl["y"] >= stage["y"] + stage["height"] * 0.15
+        assert badge["x"] > owl["x"] + owl["width"] or badge["y"] + badge["height"] < owl["y"]
+        assert bed["y"] > stage["y"] + stage["height"] * 0.35
+        assert egg["y"] > stage["y"] + stage["height"] * 0.35
+        assert page.locator(".dust-bit").count() >= 8
     finally:
         _close(server, pw, browser)
 

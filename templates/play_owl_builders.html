@@ -42,6 +42,49 @@
       <canvas id="scene" aria-label="A glowing glass home on a dark night grid"></canvas>
       <div id="nest-floor" class="nest-floor" hidden></div>
       <div id="slot-glow" class="slot-glow" hidden aria-hidden="true"></div>
+      <div id="carry-piece" class="carry-piece" hidden aria-hidden="true"></div>
+      <img id="level1-owl" alt="" hidden>
+      <div id="hoot-cue" class="hoot-cue" hidden aria-hidden="true">hoo-hoo</div>
+      <div id="furniture" class="furniture" hidden>
+        <div class="leaf-bed" title="Leaf bed"></div>
+        <div class="twig-table" title="Twig table"></div>
+        <div class="firefly-lantern" title="Firefly lantern"></div>
+      </div>
+      <div id="tiny-egg" class="tiny-egg" hidden aria-hidden="true"></div>
+      <div id="moon-dust" class="moon-dust" hidden aria-hidden="true"></div>
+      <div id="complete-badge" class="complete-badge" hidden>Moon Nest ready</div>
+      <p id="webgl-fallback" class="fallback" hidden>The picture needs WebGL. The words still work, and Place still builds.</p>
+      <section id="start-screen" class="start-card" aria-labelledby="start-heading">
+        <h2 id="start-heading">Build a home</h2>
+        <p id="start-note">The owl will help you.</p>
+        <div class="choices">
+          <button type="button" id="start-play" class="primary">Let's build</button>
+          <button type="button" id="start-resume" class="primary" hidden>Resume</button>
+          <button type="button" id="start-fresh" hidden>Start fresh</button>
+        </div>
+      </section>
+      <section id="fresh-confirm" class="start-card" hidden aria-labelledby="fresh-heading">
+        <h2 id="fresh-heading">Start fresh?</h2>
+        <p id="fresh-note">This erases the homes you saved.</p>
+        <div class="choices">
+          <button type="button" id="fresh-yes" class="primary">Yes, start fresh</button>
+          <button type="button" id="fresh-no">Keep my home</button>
+        </div>
+      </section>
+      <section id="coming-soon" class="soon" hidden>
+        <h2>Coming soon</h2>
+        <p>Build on your own is the next adventure. The owl is still getting it ready.</p>
+        <button type="button" id="soon-back">Back to my home</button>
+      </section>
+      <section id="delete-confirm" class="soon" hidden>
+        <h2>Delete my builds?</h2>
+        <p>This erases the homes saved on this device. It cannot be undone.</p>
+        <button type="button" id="delete-yes" class="primary">Yes, delete them</button>
+        <button type="button" id="delete-no">Keep my homes</button>
+      </section>
+    </main>
+
+    <div id="control-dock" class="control-dock">
       <div id="plan-icons" class="plan-icons" hidden>
         <button type="button" class="plan-icon" data-plan="base" aria-label="Foundation base">
           <span class="plan-shape plan-base"></span>
@@ -76,53 +119,13 @@
           <span class="shape shape-roof"></span>
         </button>
       </div>
-      <div id="carry-piece" class="carry-piece" hidden aria-hidden="true"></div>
-      <img id="level1-owl" alt="" hidden>
-      <div id="hoot-cue" class="hoot-cue" hidden aria-hidden="true">hoo-hoo</div>
-      <div id="furniture" class="furniture" hidden>
-        <div class="leaf-bed" title="Leaf bed"></div>
-        <div class="twig-table" title="Twig table"></div>
-        <div class="firefly-lantern" title="Firefly lantern"></div>
-      </div>
-      <div id="tiny-egg" class="tiny-egg" hidden aria-hidden="true"></div>
-      <div id="moon-dust" class="moon-dust" hidden aria-hidden="true"></div>
-      <div id="complete-badge" class="complete-badge" hidden>Moon Nest ready</div>
       <div id="touch-pad" class="touch-pad" hidden>
         <button type="button" id="move-left" class="touch-btn" aria-label="Move left">Left</button>
         <button type="button" id="move-right" class="touch-btn" aria-label="Move right">Right</button>
         <button type="button" id="rotate-piece" class="touch-btn" aria-label="Rotate">Turn</button>
         <button type="button" id="place-piece" class="touch-btn primary" aria-label="Lower and place">Place</button>
       </div>
-      <p id="webgl-fallback" class="fallback" hidden>The picture needs WebGL. The words still work, and Place still builds.</p>
-      <section id="start-screen" class="start-card" aria-labelledby="start-heading">
-        <h2 id="start-heading">Build a home</h2>
-        <p id="start-note">The owl will help you.</p>
-        <div class="choices">
-          <button type="button" id="start-play" class="primary">Let's build</button>
-          <button type="button" id="start-resume" class="primary" hidden>Resume</button>
-          <button type="button" id="start-fresh" hidden>Start fresh</button>
-        </div>
-      </section>
-      <section id="fresh-confirm" class="start-card" hidden aria-labelledby="fresh-heading">
-        <h2 id="fresh-heading">Start fresh?</h2>
-        <p id="fresh-note">This erases the homes you saved.</p>
-        <div class="choices">
-          <button type="button" id="fresh-yes" class="primary">Yes, start fresh</button>
-          <button type="button" id="fresh-no">Keep my home</button>
-        </div>
-      </section>
-      <section id="coming-soon" class="soon" hidden>
-        <h2>Coming soon</h2>
-        <p>Build on your own is the next adventure. The owl is still getting it ready.</p>
-        <button type="button" id="soon-back">Back to my home</button>
-      </section>
-      <section id="delete-confirm" class="soon" hidden>
-        <h2>Delete my builds?</h2>
-        <p>This erases the homes saved on this device. It cannot be undone.</p>
-        <button type="button" id="delete-yes" class="primary">Yes, delete them</button>
-        <button type="button" id="delete-no">Keep my homes</button>
-      </section>
-    </main>
+    </div>
 
     <div class="caption-bar" role="status" aria-live="polite">
       <p id="caption"></p>

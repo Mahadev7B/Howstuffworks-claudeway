@@ -175,6 +175,8 @@ def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
         "level1-floor.png",
         "level1-door.png",
         "level1-roof.png",
+        "level1-roof-1.png",
+        "level1-roof-2.png",
         "level1-complete.png",
         "level1-golden-owl.png",
     ):
