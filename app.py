@@ -2171,9 +2171,9 @@ def admin_clear_cache():
         return jsonify({"ok": False, "error": "too many tries"}), 429
     if not db_enabled:
         return jsonify({"ok": False, "error": "DB not enabled"}), 503
-    from lesson_platform.db import _pool, _POOL_TIMEOUT_S
+    from lesson_platform.db import admin_connection
     try:
-        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+        with admin_connection() as conn, conn.cursor() as cur:
             cur.execute("DELETE FROM cached_lessons")
             deleted = cur.rowcount
         logger.info("Admin cleared cache: %d rows deleted", deleted)
@@ -2193,10 +2193,10 @@ def admin_delete_cached_lesson():
     question = (request.get_json(silent=True) or {}).get("question", "").strip()
     if not question:
         return jsonify({"ok": False, "error": "question is required"}), 400
-    from lesson_platform.db import _pool, _POOL_TIMEOUT_S, question_hash
+    from lesson_platform.db import admin_connection, question_hash
     try:
         qhash = question_hash(question)
-        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+        with admin_connection() as conn, conn.cursor() as cur:
             cur.execute("DELETE FROM cached_lessons WHERE question_hash = %s", (qhash,))
             deleted = cur.rowcount
         logger.info("Admin deleted cached lesson: %s (found=%s)", question[:80], deleted > 0)
@@ -2213,9 +2213,9 @@ def admin_cached_lessons():
         return jsonify({"ok": False, "error": "forbidden"}), 403
     if not db_enabled:
         return jsonify({"ok": False, "error": "DB not enabled"}), 503
-    from lesson_platform.db import _pool, _POOL_TIMEOUT_S, ADMIN_TZ
+    from lesson_platform.db import admin_connection, ADMIN_TZ
     try:
-        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+        with admin_connection() as conn, conn.cursor() as cur:
             cur.execute(f"""
                 SELECT question,
                        hit_count,
@@ -2614,9 +2614,27 @@ def favicon():
 
 @app.route("/healthz")
 def healthz():
-    """Host health check. Render uses this path and only needs HTTP 200."""
-    return Response('{"ok": true}\n', mimetype="application/json",
-                    headers={"Cache-Control": "no-store"})
+    """Host health check. Render uses this path and only needs HTTP 200.
+
+    When DATABASE_URL is unset, the process stays healthy without a database so
+    local tests and an unconfigured boot still pass. When a pool is configured,
+    a short checkout must succeed. A wedged or broken pool returns 503. The
+    body never includes connection strings, secrets, or a traceback.
+    """
+    from lesson_platform import db as db_mod
+
+    headers = {"Cache-Control": "no-store"}
+    configured = bool(os.getenv("DATABASE_URL", "").strip()) or db_mod.enabled()
+    if not configured:
+        return Response('{"ok": true}\n', mimetype="application/json", headers=headers)
+    if db_mod.ping(timeout=db_mod._HEALTH_TIMEOUT_S):
+        return Response('{"ok": true}\n', mimetype="application/json", headers=headers)
+    return Response(
+        '{"ok": false}\n',
+        status=503,
+        mimetype="application/json",
+        headers=headers,
+    )
 
 
 def _operator_status_allowed() -> bool:
