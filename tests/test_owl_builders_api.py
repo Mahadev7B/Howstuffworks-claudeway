@@ -751,19 +751,22 @@ def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
             assert page.locator("#replay").is_visible()
             assert page.locator("#mute").is_visible()
             page.wait_for_function(
-                "() => (window.__audios || []).some(a => !a.paused && a.currentTime > 0)"
+                "() => document.getElementById('caption').textContent.indexOf('Moon Nest') !== -1"
+                " || document.getElementById('caption').textContent.indexOf('order we build') !== -1"
             )
+            assert not any(url.endswith((".opus", ".mp3")) for url in seen)
+            assert page.evaluate("() => (window.__audios || []).length === 0")
             page.locator("#mute").click()
             assert page.locator("#mute").get_attribute("aria-pressed") == "true"
             assert page.locator("#mute").inner_text().strip() == "Unmute"
-            page.wait_for_function("() => (window.__audios || []).every(a => a.paused)")
+            page.locator("#stop-voice").click()
             page.locator("#mute").click()
             assert page.locator("#mute").get_attribute("aria-pressed") == "false"
-            page.wait_for_function("() => (window.__audios || []).some(a => !a.paused)")
             page.locator("#replay").click()
             page.wait_for_function(
                 "() => document.getElementById('caption').textContent.indexOf('Moon Nest') !== -1"
             )
+            assert not any(url.endswith((".opus", ".mp3")) for url in seen)
             page.locator('[data-plan="wall"]').click()
             page.wait_for_function(
                 "() => document.getElementById('level1-owl').dataset.mood === 'owl-tilt'"

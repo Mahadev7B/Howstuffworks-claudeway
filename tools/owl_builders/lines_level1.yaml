@@ -11,11 +11,11 @@ lines:
   - id: intro_02
     step: intro
     role: follow
-    text: "Tap the pictures I scratched: first the flat base, then the steps, then the walls."
+    text: "Tap the three pieces in the order we build."
   - id: wall1_01
     step: base
     role: prompt
-    text: "Here is the wide flat base. Slide me over the glow, then lower it in."
+    text: "Here is the wide flat base. Slide me over the glow, then tap Lower."
   - id: wall1_02
     step: base
     role: success
@@ -76,7 +76,7 @@ lines:
     step: hint
     role: hint
     hint: wrong_spot
-    text: "Almost. Slide me onto the amber glow, then lower the piece."
+    text: "Almost. Slide me over the glow, then tap Lower."
   - id: hint_02
     step: hint
     role: hint

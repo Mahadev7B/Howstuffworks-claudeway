@@ -85,9 +85,18 @@ def _box_ok(page, selector):
 def test_planning_archive_controls_and_level_clear(game):
     server, pw, browser, page, url = _page(game)
     try:
+        stale_audio = []
+        page.on("request", lambda request: stale_audio.append(request.url) if request.url.endswith((".opus", ".mp3")) else None)
         _start_build(page, url)
+        assert "level1-empty.png" in (page.locator("#level1-art").get_attribute("src") or "")
         assert page.locator("#plan-icons .plan-icon").count() == 3
         assert page.locator("#level1-owl").is_visible()
+        assert page.locator("#carry-piece").is_hidden()
+        assert "order we build" in page.locator("#plan-prompt").inner_text()
+        assert page.locator("#delete-builds").is_visible()
+        header = page.locator(".topbar").bounding_box()
+        delete = page.locator("#delete-builds").bounding_box()
+        assert header and delete and delete["y"] > header["y"] + header["height"]
         _plan(page)
 
         page.locator('[data-piece="round"]').click()
@@ -123,6 +132,7 @@ def test_planning_archive_controls_and_level_clear(game):
         page.keyboard.press("ArrowUp")
         page.wait_for_function(
             "() => document.getElementById('step-label').textContent === 'The steps'"
+            " && document.getElementById('level1-art').getAttribute('src').indexOf('level1-foundation.png') !== -1"
         )
 
         page.locator('[data-piece="step"]').click()
@@ -131,11 +141,14 @@ def test_planning_archive_controls_and_level_clear(game):
         page.keyboard.press(" ")
         page.wait_for_function(
             "() => document.getElementById('step-label').textContent === 'Glass wall'"
+            " && document.getElementById('level1-art').getAttribute('src').indexOf('level1-base.png') !== -1"
         )
 
         _box_ok(page, "#rotate-piece")
         page.locator('[data-piece="notched_wall"]').click()
         page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
+        assert page.locator("#carry-piece").get_attribute("data-kind") == "notched_wall"
+        assert page.locator("#carry-piece .carry-notch").is_visible()
         page.keyboard.press("ArrowRight")
         page.keyboard.press("ArrowRight")
         page.keyboard.press("ArrowUp")
@@ -152,6 +165,15 @@ def test_planning_archive_controls_and_level_clear(game):
             "() => document.getElementById('step-label').textContent === 'Roof piece one'"
         )
         assert page.locator(".roof-piece").count() == 3
+        assert page.locator('[data-piece="round"]').is_hidden()
+        page.keyboard.press("w")
+        page.wait_for_function("() => document.getElementById('level1-owl').dataset.mood === 'owl-forward'")
+        page.keyboard.press("s")
+        page.wait_for_function("() => document.getElementById('level1-owl').dataset.mood === 'owl-back'")
+        page.keyboard.press("a")
+        page.wait_for_function("() => document.getElementById('level1-owl').dataset.mood === 'owl-left'")
+        page.keyboard.press("d")
+        page.wait_for_function("() => document.getElementById('level1-owl').dataset.mood === 'owl-right'")
 
         page.locator('.roof-piece[data-roof="1"]').click()
         page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
@@ -166,6 +188,7 @@ def test_planning_archive_controls_and_level_clear(game):
         page.locator("#place-piece").click()
         page.wait_for_function(
             "() => document.getElementById('step-label').textContent === 'Roof piece three'"
+            " && document.getElementById('level1-art').getAttribute('src').indexOf('level1-roof-2.png') !== -1"
         )
         page.locator('.roof-piece[data-roof="3"]').click()
         page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
@@ -187,6 +210,8 @@ def test_planning_archive_controls_and_level_clear(game):
         page.locator("#mute").click()
         assert page.locator("#mute").get_attribute("aria-pressed") == "true"
         page.locator("#stop-voice").click()
+        assert page.locator("#hoot-cue").is_hidden()
+        assert page.evaluate("() => typeof (window.AudioContext || window.webkitAudioContext) === 'function'")
         badge = page.locator("#complete-badge").bounding_box()
         owl = page.locator("#level1-owl").bounding_box()
         stage = page.locator(".stage").bounding_box()
@@ -198,6 +223,8 @@ def test_planning_archive_controls_and_level_clear(game):
         assert bed["y"] > stage["y"] + stage["height"] * 0.35
         assert egg["y"] > stage["y"] + stage["height"] * 0.35
         assert page.locator(".dust-bit").count() >= 8
+        assert stale_audio == []
+        assert page.evaluate("() => Array.from(document.querySelectorAll('audio')).every((node) => node.paused)")
     finally:
         _close(server, pw, browser)
 
@@ -210,10 +237,22 @@ def test_mobile_touch_targets_stay_large(game):
         _plan(page)
         for selector in ("#move-left", "#move-right", "#place-piece"):
             _box_ok(page, selector)
-        art = page.locator("#level1-art").bounding_box()
+        page.locator('[data-piece="base"]').click()
+        page.wait_for_function("() => !document.getElementById('slot-glow').hidden")
+        slot = page.locator("#slot-glow").bounding_box()
         stage = page.locator(".stage").bounding_box()
-        assert art and stage
+        assert slot and stage
+        assert slot["width"] > 20 and slot["height"] > 10
+        assert slot["x"] >= stage["x"]
+        assert slot["y"] >= stage["y"]
+        assert slot["x"] + slot["width"] <= stage["x"] + stage["width"]
+        assert slot["y"] + slot["height"] <= stage["y"] + stage["height"]
         owl = page.locator("#level1-owl").bounding_box()
         assert owl and owl["width"] > 40
+        cue = page.locator("#hoot-cue")
+        if cue.is_visible():
+            cue_box = cue.bounding_box()
+            assert cue_box["x"] >= stage["x"]
+            assert cue_box["x"] + cue_box["width"] <= stage["x"] + stage["width"] + 1
     finally:
         _close(server, pw, browser)

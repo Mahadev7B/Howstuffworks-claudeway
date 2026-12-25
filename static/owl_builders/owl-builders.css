@@ -181,7 +181,8 @@ img.owl {
 .stage {
   position: relative;
   min-height: 0;
-  background: var(--night);
+  overflow: hidden;
+  background: #09182e;
 }
 
 .step-label,
@@ -214,7 +215,7 @@ img.owl {
   object-fit: contain;
   object-position: center 42%;
   pointer-events: none;
-  background: #0a1c36;
+  background: #09182e;
 }
 
 #level1-art[hidden] { display: none; }
@@ -310,7 +311,9 @@ img.owl {
 .furniture,
 .tiny-egg,
 .moon-dust,
-.complete-badge {
+.complete-badge,
+.nest-aura,
+.plan-prompt {
   position: absolute;
   z-index: 3;
 }
@@ -343,14 +346,22 @@ img.owl {
 .touch-btn {
   min-width: 64px;
   min-height: 64px;
-  width: 84px;
-  height: 84px;
-  padding: 8px;
+  width: 92px;
+  height: 96px;
+  padding: 6px 6px 4px;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   background: rgba(20, 28, 40, 0.82);
   border-color: #FAC775;
+}
+
+.piece-name {
+  font-size: 24px;
+  line-height: 1;
+  color: var(--ink);
 }
 
 .plan-icon.is-done {
@@ -366,32 +377,52 @@ img.owl {
   box-shadow: 0 0 12px rgba(142, 246, 255, 0.35);
 }
 
-.plan-base, .shape-base { width: 58px; height: 16px; border-radius: 4px; }
-.plan-step, .shape-step { width: 60px; height: 12px; border-radius: 3px; }
+.plan-base, .shape-base {
+  width: 62px;
+  height: 22px;
+  border-radius: 5px;
+  box-shadow: inset 0 -6px 0 rgba(142, 246, 255, 0.18), 0 0 12px rgba(142, 246, 255, 0.35);
+}
+.plan-step, .shape-step {
+  width: 54px;
+  height: 28px;
+  border: 0;
+  background:
+    linear-gradient(#dcf6ff, #dcf6ff) 0 18px / 54px 8px no-repeat,
+    linear-gradient(#dcf6ff, #dcf6ff) 10px 10px / 44px 8px no-repeat,
+    linear-gradient(#dcf6ff, #dcf6ff) 20px 2px / 34px 8px no-repeat;
+  box-shadow: none;
+}
 .plan-wall, .shape-wall {
-  width: 34px;
-  height: 42px;
+  width: 36px;
+  height: 40px;
   border-radius: 4px;
   position: relative;
 }
+.plan-wall .notch,
 .shape-wall .notch {
   position: absolute;
-  right: -3px;
-  top: 10px;
-  width: 10px;
-  height: 12px;
-  background: #0a1829;
+  right: -4px;
+  top: 12px;
+  width: 12px;
+  height: 14px;
+  background: #09182e;
   border-left: 3px solid #dcf6ff;
 }
 .shape-round {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
 }
 .shape-roof {
-  width: 40px;
-  height: 16px;
-  border-radius: 3px 3px 8px 8px;
+  width: 0;
+  height: 0;
+  border-left: 24px solid transparent;
+  border-right: 24px solid transparent;
+  border-bottom: 22px solid rgba(142, 246, 255, 0.55);
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 0 6px rgba(142, 246, 255, 0.45));
 }
 
 .archive-piece.is-rolling {
@@ -411,7 +442,9 @@ img.owl {
 }
 
 .touch-btn.primary {
-  min-width: 96px;
+  min-width: 112px;
+  width: auto;
+  padding: 8px 14px;
 }
 
 .slot-glow {
@@ -438,8 +471,27 @@ img.owl {
 }
 
 .carry-piece[data-kind="notched_wall"] {
-  width: 28px;
-  height: 36px;
+  width: 48px;
+  height: 64px;
+  position: absolute;
+  overflow: visible;
+}
+
+.carry-notch {
+  display: none;
+}
+
+.carry-piece[data-kind="notched_wall"] .carry-notch {
+  display: block;
+  position: absolute;
+  right: -10px;
+  top: 18px;
+  width: 20px;
+  height: 24px;
+  background: #09182e;
+  border: 3px solid #f4fdff;
+  border-right: 0;
+  box-shadow: 0 0 10px rgba(220, 246, 255, 0.95);
 }
 
 .carry-piece[data-kind="round"] {
@@ -454,6 +506,25 @@ img.owl {
   font-weight: 700;
   text-shadow: 0 2px 8px #000;
   pointer-events: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.72);
+  border: 2px solid rgba(250, 199, 117, 0.7);
+}
+
+.plan-prompt {
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: rgba(7, 11, 24, 0.72);
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 700;
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .furniture {
@@ -468,35 +539,33 @@ img.owl {
   position: absolute;
 }
 
-.leaf-bed {
-  width: 72px;
-  height: 28px;
-  background: #7dbe6a;
-  border-radius: 40% 40% 30% 30%;
-  box-shadow: 0 0 14px rgba(125, 190, 106, 0.7);
-}
-
-.twig-table {
-  width: 44px;
-  height: 22px;
-  background: #c4a574;
-  border-radius: 4px;
-}
-
-.firefly-lantern {
-  width: 20px;
-  height: 30px;
-  background: #ffe08a;
-  border-radius: 8px;
-  box-shadow: 0 0 22px #ffe08a;
-}
-
+.leaf-bed,
+.twig-table,
+.firefly-lantern,
 .tiny-egg {
-  width: 24px;
-  height: 32px;
-  background: #f4efe2;
-  border-radius: 50% 50% 46% 46%;
-  box-shadow: 0 0 14px rgba(244, 239, 226, 0.9);
+  background: transparent;
+  box-shadow: none;
+}
+
+.leaf-bed svg,
+.twig-table svg,
+.firefly-lantern svg,
+.tiny-egg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 0 16px rgba(226, 240, 255, 0.85));
+}
+
+.leaf-bed svg {
+  filter: drop-shadow(0 0 18px rgba(214, 236, 255, 0.95)) brightness(1.12);
+}
+
+.nest-aura {
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(236, 244, 255, 0.72) 0%, rgba(196, 220, 240, 0.34) 46%, transparent 74%);
+  filter: blur(2px);
 }
 
 .complete-badge {
@@ -513,11 +582,11 @@ img.owl {
 }
 
 .game.is-clear #level1-art {
-  filter: drop-shadow(0 0 36px rgba(214, 226, 240, 0.95)) brightness(1.16) saturate(0.85);
+  filter: drop-shadow(0 0 64px rgba(236, 244, 255, 1)) brightness(1.24) saturate(0.9);
 }
 
 .game.is-clear .stage {
-  box-shadow: inset 0 0 80px rgba(214, 226, 240, 0.28);
+  box-shadow: inset 0 0 48px rgba(226, 236, 248, 0.22);
 }
 
 .moon-dust {
@@ -529,9 +598,14 @@ img.owl {
 .dust-bit {
   position: absolute;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(244, 248, 255, 0.95) 0 35%, rgba(250, 199, 117, 0.35) 70%, transparent 100%);
-  box-shadow: 0 0 8px rgba(232, 238, 248, 0.55);
+  background: radial-gradient(circle, rgba(255, 252, 240, 1) 0 28%, rgba(250, 214, 130, 0.7) 62%, transparent 100%);
+  box-shadow: 0 0 14px rgba(244, 248, 255, 0.9), 0 0 22px rgba(250, 199, 117, 0.45);
   animation: dust-float 4.8s ease-in-out infinite;
+}
+
+.footer-delete {
+  display: block;
+  margin: 8px auto 0;
 }
 
 @keyframes dust-float {
@@ -655,9 +729,13 @@ img.owl {
 }
 
 @media (max-width: 420px) {
-  .plan-icon, .archive-piece, .touch-btn { width: 68px; height: 68px; }
+  .plan-icon, .archive-piece { width: 72px; height: 88px; }
+  .touch-btn { width: 72px; height: 68px; }
+  .touch-btn.primary { min-width: 108px; }
   .complete-badge { font-size: 24px; top: 12px; right: 12px; }
   .hoot-cue { font-size: 24px; }
+  .plan-prompt { font-size: 24px; white-space: normal; width: calc(100% - 24px); text-align: center; }
+  .piece-name { font-size: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

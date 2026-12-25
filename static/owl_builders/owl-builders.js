@@ -14,6 +14,8 @@
   var playToken = 0;
   var currentAudio = null;
   var resumeClip = null;
+  var captionTimer = null;
+  var captionClip = null;
   var mode = "guided";
   var renderer = null;
   var scene = null;
@@ -35,6 +37,14 @@
     roof_2: 1,
     roof_3: 2
   };
+  var SLOT_ART = {
+    base: { x: 576, y: 590 },
+    step: { x: 500, y: 668 },
+    notched_wall: { x: 640, y: 500 },
+    roof_1: { x: 500, y: 338 },
+    roof_2: { x: 576, y: 318 },
+    roof_3: { x: 660, y: 338 }
+  };
   var PIECE_FOR_STEP = {
     base: "base",
     step: "step",
@@ -54,16 +64,18 @@
   var gameRoot = document.querySelector(".game");
   var level1ArtReady = {};
   var LEVEL1_ART = {
-    intro: "level1-base.png",
-    base: "level1-base.png",
-    step: "level1-base.png",
-    notched_wall: "level1-wall-4.png",
+    intro: "level1-empty.png",
+    base: "level1-empty.png",
+    step: "level1-foundation.png",
+    notched_wall: "level1-base.png",
     roof_1: "level1-wall-4.png",
     roof_2: "level1-roof-1.png",
     roof_3: "level1-roof-2.png",
     celebrate: "level1-complete.png"
   };
   var LEVEL1_ART_FILES = [
+    "level1-empty.png",
+    "level1-foundation.png",
     "level1-base.png",
     "level1-wall-1.png",
     "level1-wall-2.png",
@@ -120,6 +132,8 @@
   var tinyEgg = document.getElementById("tiny-egg");
   var moonDust = document.getElementById("moon-dust");
   var completeBadge = document.getElementById("complete-badge");
+  var planPrompt = document.getElementById("plan-prompt");
+  var nestAura = document.getElementById("nest-aura");
   var moveLeft = document.getElementById("move-left");
   var moveRight = document.getElementById("move-right");
   var rotateBtn = document.getElementById("rotate-piece");
@@ -170,6 +184,11 @@
     if (label) label.textContent = value ? "Unmute" : "Mute";
     if (value) {
       stopHoot();
+      if (captionTimer && captionClip) {
+        resumeClip = captionClip;
+        captionClip = null;
+        clearCaptionTimer();
+      }
       if (currentAudio) {
         try { currentAudio.pause(); } catch (err) { /* already stopped */ }
       }
@@ -226,7 +245,7 @@
   }
 
   function preload(id) {
-    if (!id) return;
+    if (!id || level1CaptionsOnly()) return;
     try {
       var warm = new Audio(audioUrl(id, canOpus() ? "opus" : "mp3"));
       warm.preload = "auto";
@@ -250,9 +269,22 @@
     hootNodes = [];
   }
 
+  function level1CaptionsOnly() {
+    return !gameRoot || gameRoot.getAttribute("data-level") === "1";
+  }
+
+  function clearCaptionTimer() {
+    if (captionTimer) {
+      clearTimeout(captionTimer);
+      captionTimer = null;
+    }
+  }
+
   function stopVoice() {
     playToken += 1;
     resumeClip = null;
+    captionClip = null;
+    clearCaptionTimer();
     haltAudio();
     stopHoot();
     if (hootCue) hootCue.hidden = true;
@@ -273,8 +305,8 @@
       hootCue.hidden = false;
       hootCue.textContent = kind === "victory" ? "hoo-hoo!" : "hoo-hoo";
     }
-    setOwlMood(kind === "victory" ? "owl-hoot" : "owl-hoot");
-    caption.textContent = kind === "victory" ? "Hoo-hoo! Moon dust dances." : "Hoo-hoo!";
+    setOwlMood("owl-hoot");
+    if (kind === "victory") caption.textContent = "Hoo-hoo! Moon dust dances.";
     if (muted() || !audioCtx) return;
     try {
       stopHoot();
@@ -322,6 +354,18 @@
     }
     if (muted() || token !== playToken) {
       if (token === playToken) resumeClip = { id: id, done: done };
+      return;
+    }
+    if (level1CaptionsOnly()) {
+      var hold = Math.min(3600, Math.max(1200, (text || "").length * 42));
+      clearCaptionTimer();
+      captionClip = { id: id, done: done };
+      captionTimer = setTimeout(function () {
+        captionTimer = null;
+        captionClip = null;
+        if (token !== playToken) return;
+        if (done) done();
+      }, hold);
       return;
     }
     var triedMp3 = !canOpus();
@@ -402,6 +446,8 @@
     if (tinyEgg) tinyEgg.hidden = true;
     if (moonDust) moonDust.hidden = true;
     if (completeBadge) completeBadge.hidden = true;
+    if (planPrompt) planPrompt.hidden = true;
+    if (nestAura) nestAura.hidden = true;
     if (gameRoot) gameRoot.classList.remove("is-clear");
   }
 
@@ -593,7 +639,7 @@
       if (data.step) show(data);
       if (data.ok === false) {
         setOwlMood("owl-shake");
-        caption.textContent = data.caption || "Almost. Slide me onto the amber glow, then lower the piece.";
+        caption.textContent = data.caption || "Almost. Slide me over the glow, then tap Lower.";
       } else if (body.action === "place") {
         playHoot("happy");
       }
@@ -671,17 +717,19 @@
   }
 
   function artForState() {
-    if (!state) return "level1-base.png";
+    if (!state) return "level1-empty.png";
     if (state.step === "celebrate") return "level1-complete.png";
     var pieces = state.pieces || [];
+    function placed(type) {
+      return pieces.some(function (piece) { return piece.type === type; });
+    }
     var roofs = pieces.filter(function (piece) { return piece.type === "roof"; }).length;
     if (roofs >= 2 || state.step === "roof_3") return "level1-roof-2.png";
     if (roofs >= 1 || state.step === "roof_2") return "level1-roof-1.png";
-    if (state.step === "roof_1") return "level1-wall-4.png";
-    if (state.step === "notched_wall" || pieces.some(function (piece) { return piece.type === "notched_wall"; })) {
-      return pieces.some(function (piece) { return piece.type === "notched_wall"; }) ? "level1-wall-4.png" : "level1-base.png";
-    }
-    return LEVEL1_ART[state.step] || "level1-base.png";
+    if (placed("notched_wall") || state.step === "roof_1") return "level1-wall-4.png";
+    if (placed("step")) return "level1-base.png";
+    if (placed("base")) return "level1-foundation.png";
+    return "level1-empty.png";
   }
 
   function syncLevel1Art() {
@@ -735,22 +783,30 @@
     var box = stageBox();
     var finished = level1Owl.dataset.finished === "1";
     var roofing = state && String(state.step || "").indexOf("roof_") === 0;
-    var footX = finished ? 820 : (roofing ? (860 + owlSlot * 80) : (780 + owlSlot * 110));
-    var footY = finished ? 300 : (roofing ? 318 : (548 - owlDepth * 16));
+    var slot = SLOT_ART[state && state.step] || { x: 576, y: 560 };
+    var footX = finished ? 700 : (slot.x + (owlSlot - legalSlot()) * 54);
+    var footY = finished ? 300 : (slot.y - 28 - owlDepth * 10);
     var owlW = (finished ? 188 : 168) * box.scale;
     var owlH = owlW * (696 / 1116);
+    var owlLeft = box.left + footX * box.scale - owlW / 2;
+    var owlTop = box.top + footY * box.scale - owlH * 0.92;
+    if (carrying) owlTop -= owlH * 0.34;
     level1Owl.style.width = owlW + "px";
     level1Owl.style.height = owlH + "px";
-    level1Owl.style.left = (box.left + footX * box.scale - owlW / 2) + "px";
-    level1Owl.style.top = (box.top + footY * box.scale - owlH * 0.92) + "px";
+    level1Owl.style.left = owlLeft + "px";
+    level1Owl.style.top = owlTop + "px";
     if (carryPiece && !carryPiece.hidden) {
-      carryPiece.style.left = (box.left + footX * box.scale - 18) + "px";
-      carryPiece.style.top = (box.top + footY * box.scale - owlH * 0.55) + "px";
+      carryPiece.style.left = (owlLeft + owlW * 0.36) + "px";
+      carryPiece.style.top = (owlTop + owlH * 0.78) + "px";
       carryPiece.style.transform = "rotate(" + (carrying === "notched_wall" ? wallTurn : 0) + "deg)";
     }
     if (hootCue && !hootCue.hidden) {
-      hootCue.style.left = (box.left + footX * box.scale + owlW * 0.2) + "px";
-      hootCue.style.top = (box.top + footY * box.scale - owlH * 1.15) + "px";
+      var cueLeft = owlLeft + owlW + 18;
+      var cueTop = Math.max(8, owlTop - 18);
+      var maxLeft = box.width - 150;
+      if (cueLeft > maxLeft) cueLeft = Math.max(8, owlLeft - 150);
+      hootCue.style.left = cueLeft + "px";
+      hootCue.style.top = cueTop + "px";
     }
   }
 
@@ -769,12 +825,15 @@
   function frameSlot() {
     if (!slotGlow || slotGlow.hidden || !state) return;
     var box = stageBox();
-    var slot = legalSlot();
-    var roofing = state && String(state.step || "").indexOf("roof_") === 0;
-    var x = box.left + ((roofing ? 860 : 780) + slot * (roofing ? 80 : 110)) * box.scale;
-    var y = box.top + (roofing ? 360 : 620) * box.scale;
-    slotGlow.style.left = (x - 46) + "px";
-    slotGlow.style.top = (y - 10) + "px";
+    var art = SLOT_ART[state.step] || { x: 576, y: 590 };
+    var w = 92;
+    var h = 28;
+    var left = box.left + art.x * box.scale - w / 2;
+    var top = box.top + art.y * box.scale - h / 2;
+    left = Math.max(8, Math.min(left, box.width - w - 8));
+    top = Math.max(8, Math.min(top, box.height - h - 8));
+    slotGlow.style.left = left + "px";
+    slotGlow.style.top = top + "px";
     slotGlow.classList.toggle("is-amber", aligned());
     slotGlow.dataset.glow = aligned() ? "amber" : "pale";
   }
@@ -794,9 +853,9 @@
     if (!state || (startScreen && !startScreen.hidden)) return;
     if (state.step === "intro") {
       planIcons.hidden = false;
-      carryPiece.hidden = false;
-      carryPiece.dataset.kind = "base";
-      level1Owl.classList.add("owl-carry");
+      if (planPrompt) planPrompt.hidden = false;
+      carryPiece.hidden = true;
+      level1Owl.classList.remove("owl-carry");
       Array.prototype.forEach.call(planIcons.querySelectorAll(".plan-icon"), function (btn, index) {
         btn.classList.toggle("is-done", index < planIndex);
       });
@@ -806,7 +865,9 @@
       furniture.hidden = false;
       tinyEgg.hidden = false;
       completeBadge.hidden = false;
+      if (nestAura) nestAura.hidden = false;
       gameRoot.classList.add("is-clear");
+      frameAura();
       return;
     }
     archive.hidden = false;
@@ -815,18 +876,16 @@
     Array.prototype.forEach.call(archive.querySelectorAll(".archive-piece"), function (btn) {
       var kind = btn.getAttribute("data-piece");
       var roof = btn.classList.contains("roof-piece");
-      if (kind === "round") {
-        btn.hidden = false;
-        return;
-      }
       if (state.step.indexOf("roof_") === 0) {
-        btn.hidden = !roof && kind !== "round";
+        btn.hidden = !roof;
+      } else if (kind === "round") {
+        btn.hidden = false;
       } else {
         btn.hidden = roof;
       }
     });
+    slotGlow.hidden = false;
     if (carrying) {
-      slotGlow.hidden = false;
       carryPiece.hidden = false;
       carryPiece.dataset.kind = carrying;
       level1Owl.classList.add("owl-carry");
@@ -846,19 +905,29 @@
 
   function frameFurniture() {
     if (!state || state.step !== "celebrate") return;
-    placeOnArt(document.querySelector(".leaf-bed"), 500, 500, 78, 30);
-    placeOnArt(document.querySelector(".twig-table"), 640, 508, 48, 24);
-    placeOnArt(document.querySelector(".firefly-lantern"), 710, 468, 22, 32);
-    placeOnArt(tinyEgg, 575, 488, 26, 34);
+    placeOnArt(document.querySelector(".leaf-bed"), 448, 456, 196, 112);
+    placeOnArt(document.querySelector(".twig-table"), 628, 468, 128, 96);
+    placeOnArt(document.querySelector(".firefly-lantern"), 742, 412, 92, 118);
+    placeOnArt(tinyEgg, 508, 468, 62, 76);
+  }
+
+  function frameAura() {
+    if (!nestAura || nestAura.hidden) return;
+    var box = stageBox();
+    var size = 420 * box.scale;
+    nestAura.style.width = size + "px";
+    nestAura.style.height = size * 0.72 + "px";
+    nestAura.style.left = (box.left + 576 * box.scale - size / 2) + "px";
+    nestAura.style.top = (box.top + 430 * box.scale - size * 0.36) + "px";
   }
 
   function spawnMoonDust() {
     if (!moonDust) return;
     moonDust.innerHTML = "";
     var spots = [
-      [430, 250, 7], [520, 210, 5], [610, 240, 8], [700, 200, 4],
-      [780, 260, 6], [470, 330, 5], [640, 300, 7], [760, 340, 4],
-      [400, 420, 6], [820, 390, 5], [560, 180, 4], [690, 170, 6]
+      [430, 250, 11], [520, 210, 8], [610, 240, 13], [700, 200, 7],
+      [780, 260, 10], [470, 330, 8], [640, 300, 12], [760, 340, 7],
+      [400, 420, 9], [820, 390, 8], [560, 180, 7], [690, 170, 10]
     ];
     var box = stageBox();
     spots.forEach(function (spot, index) {
@@ -878,8 +947,10 @@
     tinyEgg.hidden = false;
     completeBadge.hidden = false;
     moonDust.hidden = false;
+    if (nestAura) nestAura.hidden = false;
     gameRoot.classList.add("is-clear");
     frameFurniture();
+    frameAura();
     spawnMoonDust();
     playHoot("victory");
   }
@@ -894,6 +965,7 @@
       frameLevel1Owl();
       frameSlot();
       frameFurniture();
+      frameAura();
     }
   }
 
@@ -943,7 +1015,7 @@
         slotGlow.classList.remove("is-amber");
         slotGlow.dataset.glow = "pale";
       }
-      caption.textContent = "Almost. Slide me onto the amber glow, then lower the piece.";
+      caption.textContent = "Almost. Slide me over the glow, then tap Lower.";
       return;
     }
     var piece = currentOfferPiece();
@@ -997,7 +1069,7 @@
       animating = false;
       owlSlot = 0;
       syncPlayChrome();
-      caption.textContent = "I have the piece. Slide me to the glow, then lower it.";
+      caption.textContent = "Slide me over the glow, then tap Lower.";
     }, 280);
   }
 
@@ -1048,6 +1120,9 @@
     } else if (key === "w" || key === "W") {
       event.preventDefault();
       moveOwl(0, -1, "owl-forward");
+    } else if (key === "s" || key === "S") {
+      event.preventDefault();
+      moveOwl(0, 1, "owl-back");
     }
   });
 

@@ -17,7 +17,7 @@
       "step": "intro",
       "role": "follow",
       "hint": null,
-      "text": "Tap the pictures I scratched: first the flat base, then the steps, then the walls.",
+      "text": "Tap the three pieces in the order we build.",
       "opus": "intro_02.opus",
       "mp3": "intro_02.mp3"
     },
@@ -25,7 +25,7 @@
       "step": "base",
       "role": "prompt",
       "hint": null,
-      "text": "Here is the wide flat base. Slide me over the glow, then lower it in.",
+      "text": "Here is the wide flat base. Slide me over the glow, then tap Lower.",
       "opus": "wall1_01.opus",
       "mp3": "wall1_01.mp3"
     },
@@ -145,7 +145,7 @@
       "step": "hint",
       "role": "hint",
       "hint": "wrong_spot",
-      "text": "Almost. Slide me onto the amber glow, then lower the piece.",
+      "text": "Almost. Slide me over the glow, then tap Lower.",
       "opus": "hint_01.opus",
       "mp3": "hint_01.mp3"
     },
