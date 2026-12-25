@@ -27,6 +27,25 @@ _pool_lock = threading.Lock()
 # on first use inside the current process, so gunicorn workers never inherit
 # a ConnectionPool whose background threads died at fork().
 _db_ready = False
+
+
+def _reset_pool_after_fork() -> None:
+    """Drop inherited pool state in the child after fork().
+
+    The child must not call close() on the inherited pool: its background
+    threads died at fork, so close() can hang. The child may also inherit
+    _pool_lock in a held state, so this handler never acquires that lock
+    and never blocks. It only clears the globals and installs a fresh lock.
+    """
+    global _pool, _pool_pid, _pool_lock
+    _pool = None
+    _pool_pid = None
+    _pool_lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_pool_after_fork)
+
 # Bound at import so tests that replace ConnectionPool still get the real
 # psycopg_pool 3.2.3 check callback.
 _POOL_CHECK = ConnectionPool.check_connection
