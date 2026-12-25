@@ -1,0 +1,260 @@
+**Exploration: where staging or importing a library lesson can insert a duplicate: stage_cached_lesson _insert_publication _existing_matches save_import source_question_hash**
+
+Found 53 symbols across 3 files.
+
+**Blast radius — what depends on these (update/verify before editing)**
+
+- `_insert_publication` (lesson_platform/library.py:127) — 3 callers in `lesson_platform/library.py`, `lesson_platform/library_import.py`; tested via callers: `tests/test_library.py`
+- `_existing_matches` (lesson_platform/library_import.py:170) — 2 callers in `lesson_platform/private_cube_revision.py`, `lesson_platform/library_import.py`; no tests found within 3 caller hops
+- `stage_cached_lesson` (lesson_platform/library.py:146) — 4 callers in `app.py`; tests: `tests/test_library.py`
+- `save_import` (lesson_platform/library_import.py:191) — 2 callers in `lesson_platform/private_api.py`, `app.py`; no tests found within 3 caller hops
+- `lesson` (app.py:1430) — 1 caller in `app.py`; no tests found within 3 caller hops
+
+**Source Code**
+
+> The code below is the **verbatim, current on-disk source** of these files — re-read from disk on this call and line-numbered, byte-for-byte identical to what the Read tool returns. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.
+
+**`lesson_platform/library.py`** — prepare_publication(calls), publication_audio_text(calls), publication_audio_text(function), with_publication_scripts(calls), with_publication_scripts(function), +29 more
+
+```python
+90	        for field in ("title", "explanation", "fun_fact", "narration"):
+91	            if not isinstance(slide.get(field), str) or not slide[field].strip():
+92	                raise ValueError(f"Every slide needs {field}")
+93	        image = _decode_raster(slide.get("image_data_url"))
+94	        if index == cover_slide_index:
+95	            first_image = image
+96	    output = BytesIO()
+97	    cover_image = _decode_raster(cover_data_url) if cover_data_url is not None else first_image
+98	    ImageOps.fit(cover_image, (480, 300), method=Image.Resampling.LANCZOS).save(output, "WEBP", quality=84)
+99	    return PreparedPublication(lesson=with_publication_scripts(lesson),
+100	                               thumbnail=output.getvalue(), thumbnail_mime="image/webp")
+101	
+102	
+103	def _connect():
+104	    conn = db._direct_connect()
+105	    if conn is None:
+106	        raise RuntimeError("Database is unavailable")
+107	    return conn
+108	
+109	
+110	def _validate_metadata(question: str, slug: str, title: str, summary: str,
+111	                       category: str, sort_order: int,
+112	                       featured_rank: int | None) -> None:
+113	    if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
+114	        raise ValueError("Slug must contain lowercase words and hyphens")
+115	    for label, value in (("question", question), ("title", title),
+116	                         ("summary", summary), ("category", category)):
+117	        if not isinstance(value, str) or not value.strip():
+118	            raise ValueError(f"{label} is required")
+119	    if len(title) > 120 or len(summary) > 280 or len(category) > 60:
+120	        raise ValueError("Publication metadata is too long")
+121	    if not isinstance(sort_order, int) or isinstance(sort_order, bool):
+122	        raise ValueError("sort_order must be an integer")
+123	    if featured_rank is not None and (not isinstance(featured_rank, int) or featured_rank < 1):
+124	        raise ValueError("featured_rank must be positive")
+125	
+126	
+127	def _insert_publication(cur, prepared: PreparedPublication, question: str,
+128	                        slug: str, title: str, summary: str, category: str,
+129	                        sort_order: int, featured_rank: int | None,
+130	                        cover_slide_index: int) -> dict:
+131	    cur.execute("SELECT slug FROM published_lessons WHERE slug = %s", (slug,))
+132	    if cur.fetchone() is not None:
+133	        raise ValueError("Publication slug already exists")
+134	    cur.execute(
+135	        """INSERT INTO published_lessons
+136	           (slug, source_question_hash, question, title, summary, category,
+137	            sort_order, featured_rank, cover_slide_index, lesson, thumbnail, thumbnail_mime)
+138	           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+139	        (slug, db.question_hash(question), question.strip(), title.strip(), summary.strip(), category.strip(),
+140	         sort_order, featured_rank, cover_slide_index, Jsonb(prepared.lesson), prepared.thumbnail,
+141	         prepared.thumbnail_mime),
+142	    )
+143	    return {"slug": slug, "active": False, "thumbnail_mime": prepared.thumbnail_mime}
+144	
+145	
+146	def stage_cached_lesson(question: str, slug: str, title: str, summary: str,
+147	                        category: str, sort_order: int = 0,
+148	                        featured_rank: int | None = None,
+149	                        cover_slide_index: int = 0) -> dict:
+150	    """Copy a fully illustrated cache entry into a private, stable draft."""
+151	    _validate_metadata(question, slug, title, summary, category, sort_order, featured_rank)
+152	    qhash = db.question_hash(question)
+153	    with _connect() as conn, conn.transaction(), conn.cursor() as cur:
+154	        cur.execute("SELECT lesson FROM cached_lessons WHERE question_hash = %s", (qhash,))
+155	        row = cur.fetchone()
+156	        if row is None:
+157	            raise ValueError("Cached lesson was not found")
+158	        prepared = prepare_publication(row[0], cover_slide_index=cover_slide_index)
+159	        return _insert_publication(cur, prepared, question, slug, title, summary,
+160	                                   category, sort_order, featured_rank, cover_slide_index)
+161	
+162	
+163	def stage_editorial_lesson(lesson: dict, question: str, slug: str, title: str,
+164	                           summary: str, category: str, sort_order: int = 0,
+165	                           featured_rank: int | None = None,
+166	                           cover_data_url: str | None = None) -> dict:
+167	    """Stage a locally authored lesson privately, without editing the ordinary cache."""
+168	    _validate_metadata(question, slug, title, summary, category, sort_order, featured_rank)
+169	    prepared = prepare_publication(lesson, cover_data_url=cover_data_url)
+170	    with _connect() as conn, conn.transaction(), conn.cursor() as cur:
+171	        return _insert_publication(cur, prepared, question, slug, title, summary,
+172	                                   category, sort_order, featured_rank, 0)
+173	
+174	
+175	def revise_editorial_lesson(lesson: dict, question: str, slug: str, title: str,
+```
+
+**`lesson_platform/library_import.py`** — ImportConflict(instantiates), ImportConflict(class), prepare_import(function), with_publication_scripts(calls), prepare_publication(calls), +11 more
+
+```python
+102	    if not raw or len(raw) > MAX_PACKET_BYTES:
+103	        raise ValueError("Choose one JSON package no larger than 12 MiB")
+104	    try:
+105	        packet = json.loads(raw.decode("utf-8"), object_pairs_hook=_object, parse_constant=_invalid_constant)
+106	    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+107	        raise ValueError("Choose a valid UTF-8 JSON lesson package") from exc
+108	    _keys(packet, ("entry", "clips", "player_rate"))
+109	    if isinstance(packet["player_rate"], bool) or packet["player_rate"] != 0.9:
+110	        raise ValueError("Package playback rate must be 0.9; saved audio must not be slowed")
+111	    entry = packet["entry"]
+112	    _keys(entry, ("slug", "question", "title", "summary", "category", "sort_order",
+113	                  "featured_rank", "lesson", "cover_data_url"))
+114	    for key in ("slug", "question", "title", "summary", "category"):
+115	        if not isinstance(entry[key], str) or entry[key] != entry[key].strip():
+
+... (gap) ...
+
+120	        raise ValueError("Choose a valid positive sort order")
+121	    if entry["featured_rank"] is not None and (type(entry["featured_rank"]) is not int or not 1 <= entry["featured_rank"] <= 10000):
+122	        raise ValueError("Featured rank must be a positive integer or null")
+123	    library._validate_metadata(*(entry[key] for key in (
+124	        "question", "slug", "title", "summary", "category", "sort_order", "featured_rank")))
+125	    lesson = entry["lesson"]
+126	    slide_count = private_slide_count(entry['slug'], entry['sort_order'])
+127	    _keys(lesson, ("title", "slides"))
+128	    if lesson["title"] != entry["title"] or not isinstance(lesson["slides"], list) or len(lesson["slides"]) != slide_count:
+129	        raise ValueError(f"Package needs one matching lesson title and exactly {slide_count} slides")
+130	    for slide in lesson["slides"]:
+
+... (gap) ...
+
+162	        if ffmpeg_path is None:
+163	            _validate_mp3(audio, index)
+164	        else:
+165	            _validate_mp3(audio, index, ffmpeg_path=ffmpeg_path)
+166	        clips.append({"mp3": audio, "model": MODEL, "voice": VOICE, "source_text_hash": clip["source_text_hash"]})
+167	    return PreparedImport(entry, prepared, tuple(clips))
+168	
+169	
+170	def _existing_matches(cur, ready: PreparedImport):
+171	    entry = ready.entry
+172	    cur.execute("""SELECT source_question_hash,question,title,summary,category,sort_order,featured_rank,
+173	                   cover_slide_index,lesson,thumbnail,thumbnail_mime,active,approved_for_publish
+174	                   FROM published_lessons WHERE slug=%s FOR UPDATE""", (entry["slug"],))
+175	    row = cur.fetchone()
+176	    if row is None:
+177	        return None
+178	    expected = (db.question_hash(entry["question"]), *(entry[key] for key in (
+179	        "question", "title", "summary", "category", "sort_order", "featured_rank")),
+180	        0, ready.prepared.lesson, ready.prepared.thumbnail, ready.prepared.thumbnail_mime, False, False)
+181	    actual = (*row[:9], bytes(row[9]), *row[10:])
+182	    if actual != expected:
+183	        return False
+184	    cur.execute("""SELECT slide_index,mp3,model,voice,source_text_hash FROM published_lesson_audio
+185	                   WHERE slug=%s ORDER BY slide_index""", (entry["slug"],))
+186	    audio = [(row[0], bytes(row[1]), *row[2:]) for row in cur.fetchall()]
+187	    return audio == [(index, c["mp3"], c["model"], c["voice"], c["source_text_hash"])
+188	                     for index, c in enumerate(ready.clips)]
+189	
+190	
+191	def save_import(ready: PreparedImport) -> dict:
+192	    """Insert one complete draft atomically, or return an identical private draft unchanged."""
+193	    entry = ready.entry
+194	    with library._connect() as conn, conn.transaction(), conn.cursor() as cur:
+195	        # Transaction-scoped built-in lock serializes concurrent importer retries.
+196	        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("asklilowl-private-import",))
+197	        matches = _existing_matches(cur, ready)
+198	        if matches is not None:
+199	            if not matches:
+200	                raise ImportConflict("This slug already exists with different content or review/publication state; nothing was changed")
+201	            return {"slug": entry["slug"], "created": False}
+202	        cur.execute("SELECT slug FROM published_lessons WHERE sort_order=%s", (entry["sort_order"],))
+203	        if cur.fetchone():
+204	            raise ImportConflict("That sort order already belongs to another lesson; nothing was changed")
+205	        library._insert_publication(cur, ready.prepared, *(entry[key] for key in (
+206	            "question", "slug", "title", "summary", "category", "sort_order", "featured_rank")), 0)
+207	        for index, clip in enumerate(ready.clips):
+208	            cur.execute("""INSERT INTO published_lesson_audio
+209	                (slug,slide_index,mp3,model,voice,source_text_hash) VALUES (%s,%s,%s,%s,%s,%s)""",
+210	                (entry["slug"], index, clip["mp3"], clip["model"], clip["voice"], clip["source_text_hash"]))
+211	        if _existing_matches(cur, ready) is not True:
+212	            raise RuntimeError("Private import verification failed; transaction rolled back")
+213	    return {"slug": entry["slug"], "created": True}
+214	
+```
+
+**`app.py`** — calls(calls), _log_refused(calls), _lesson_ip_hash(calls), _client_context(calls), _track_lesson(calls), +54 more
+
+```python
+1427	
+1428	
+1429	@app.route("/lesson", methods=["GET", "POST"])
+1430	def lesson():
+1431	    if request.method == "GET":
+1432	        question = request.args.get("q", "").strip()
+1433	    else:
+1434	        question = request.form.get("question", "").strip()
+1435	    if not question:
+1436	        return redirect(url_for("home"))
+1437	    if len(question) > 200:
+1438	        _log_refused("/lesson", question, "too long")
+1439	        return render_template("error.html", question=question[:200],
+1440	                               error="Your question is a bit too long — try a shorter version!"), 400
+1441	
+1442	    blocked = check_question(question)
+1443	    if blocked:
+1444	        _log_refused("/lesson", question, refusal_reason(blocked))
+1445	        return render_template("error.html", question=question, error=blocked), 400
+1446	
+1447	    ctx = _client_context()
+1448	
+1449	    # GET = navigation (Back, refresh, share link). NEVER regenerate here.
+1450	    # If the lesson isn't cached, send the user back to the home screen with
+1451	    # the question pre-filled so they have to explicitly click Ask.
+1452	    if request.method == "GET":
+1453	        cached = _lookup_only(question, ctx)
+1454	        if cached is None:
+1455	            logger.info("GET /lesson cache miss — redirecting to home: %s", question[:80])
+1456	            return redirect(url_for("home", q=question))
+1457	        resp = app.make_response(render_template("lesson.html", question=question, lesson=cached))
+1458	        # Browser-cache the rendered page for 10 minutes so a Refresh hits the
+1459	        # browser cache and never reaches our server.
+1460	        resp.headers["Cache-Control"] = "private, max-age=600"
+1461	        return resp
+1462	
+1463	    # POST = explicit form submission (no-JS fallback). Generate if needed.
+1464	    if verification.required():
+1465	        return render_template("error.html", question=question,
+1466	                               error="Please turn on JavaScript so we can confirm the grown-up's email."), 400
+1467	    email, allowance, refusal = _asker_gate(request.form.get("email"), question, request.form.get("parent_consent"))
+1468	    if refusal is not None:
+1469	        return render_template("error.html", question=question, error=refusal[1]), refusal[2]
+1470	    data, err = _track_lesson("/lesson", question, ctx)
+1471	    if err is not None:
+1472	        if err == RATE_LIMIT_ERROR:
+1473	            friendly = "Too many questions. Please try again later."
+1474	            return render_template("error.html", question=question, error=friendly), 429
+1475	        return render_template("error.html", question=question, error=err), 500
+1476	    askers.record_question(email, question, generated=bool(getattr(g, "lesson_generated", False)),
+1477	                           ip_hash=None if allowance and allowance.get("subscribed") else _lesson_ip_hash())
+1478	    resp = app.make_response(render_template("lesson.html", question=question, lesson=data))
+1479	    resp.headers["Cache-Control"] = "private, max-age=600"
+1480	    return resp
+1481	
+1482	
+1483	@app.route("/api/lesson", methods=["POST"])
+```
+
+
+> Some file sections were trimmed for size. Elided symbols are named inside gap markers as `name (file:line)` and preferred in the file header — run another `codegraph_explore` with those exact names for their source.

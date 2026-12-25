@@ -1,0 +1,8 @@
+tokenizer=tiktoken cl100k_base (proxy, not a provider usage count)
+price_assumption_usd_per_mtok input=3 output=15 uncached; no API call was made
+graph tool calls are codegraph_explore tools/call only; initialize and tools/list are session setup
+{"arm": "file-reading", "estimated_cost_usd": 0.032052, "file_reads": 10, "file_rereads": 5, "full_window_tokens": 8240, "input_tokens": 7629, "output_tokens": 611, "prompt_tokens": 40, "retrieval_still_in_window_tokens": 7589, "tool_calls": 11, "tool_result_tokens": 7589, "total_tokens": 8240}
+{"arm": "codegraph", "estimated_cost_usd": 0.042573, "file_reads": 0, "file_rereads": 0, "full_window_tokens": 11799, "input_tokens": 11201, "output_tokens": 598, "prompt_tokens": 40, "retrieval_still_in_window_tokens": 11161, "tool_calls": 4, "tool_result_tokens": 11161, "total_tokens": 11799}
+{"arm": "narrow-file", "estimated_cost_usd": 0.000783, "file_reads": 1, "file_rereads": 0, "full_window_tokens": 145, "input_tokens": 116, "output_tokens": 29, "prompt_tokens": 6, "retrieval_still_in_window_tokens": 110, "tool_calls": 1, "tool_result_tokens": 110, "total_tokens": 145}
+{"arm": "narrow-codegraph", "estimated_cost_usd": 0.003309, "file_reads": 0, "file_rereads": 0, "full_window_tokens": 863, "input_tokens": 803, "output_tokens": 60, "prompt_tokens": 6, "retrieval_still_in_window_tokens": 797, "tool_calls": 1, "tool_result_tokens": 797, "total_tokens": 863}
+{"arm": "counterfactual-whole-files", "estimated_cost_usd": 0.155049, "file_reads": 5, "file_rereads": 0, "full_window_tokens": 49239, "input_tokens": 48628, "output_tokens": 611, "prompt_tokens": 40, "retrieval_still_in_window_tokens": 48588, "tool_calls": 6, "tool_result_tokens": 48588, "total_tokens": 49239}
