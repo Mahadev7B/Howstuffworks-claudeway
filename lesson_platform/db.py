@@ -411,7 +411,7 @@ def _owl_builders_flag_on() -> bool:
 
 # Serializes concurrent boots that actually need DDL. Not a secret.
 OWL_BUILDERS_MIGRATION_LOCK = 814201001
-OWL_BUILDERS_SCHEMA_VERSION = 1
+OWL_BUILDERS_SCHEMA_VERSION = 2
 OWL_BUILDERS_RETRY_S = 300
 _owl_retry_started = False
 

@@ -81,7 +81,7 @@ def test_flag_on_page_is_gated_like_way_home_and_stays_out_of_the_sitemap(monkey
     assert '<meta name="robots" content="noindex, nofollow">' in body
     assert "owl_builders/vendor/three.min.js" in body
     assert "unpkg" not in body and "jsdelivr" not in body
-    assert "Let's build" in body and "Place it" in body and "Hear it again" in body
+    assert "Let's build" in body and "Place" in body and "Hear it again" in body
     assert "Build on your own" in body
     assert "/play" not in client.get("/sitemap.xml").get_data(as_text=True)
     source = (ROOT / "app.py").read_text(encoding="utf-8")
