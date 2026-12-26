@@ -9,7 +9,7 @@
       "step": "intro",
       "role": "prompt",
       "hint": null,
-      "text": "Hi, I'm Lil Owl. Let's build your first home together.",
+      "text": "Hi, I'm Lil Owl. Let's plan the Moon Nest together.",
       "opus": "intro_01.opus",
       "mp3": "intro_01.mp3"
     },
@@ -17,151 +17,135 @@
       "step": "intro",
       "role": "follow",
       "hint": null,
-      "text": "I pick every piece. You set it on the glow, then tap Place it.",
+      "text": "Tap the three pieces in the order we build.",
       "opus": "intro_02.opus",
       "mp3": "intro_02.mp3"
     },
     "wall1_01": {
-      "step": "wall_1",
+      "step": "base",
       "role": "prompt",
       "hint": null,
-      "text": "Here is a twenty foot wall. Slide it onto the glowing shape, then tap Place it.",
+      "text": "Here is the wide flat base. Slide me over the glow, then tap Lower.",
       "opus": "wall1_01.opus",
       "mp3": "wall1_01.mp3"
     },
     "wall1_02": {
-      "step": "wall_1",
+      "step": "base",
       "role": "success",
       "hint": null,
-      "text": "Yes! That wall is straight and snapped to the grid.",
+      "text": "Yes! The foundation is sitting flat and steady.",
       "opus": "wall1_02.opus",
       "mp3": "wall1_02.mp3"
     },
     "wall2_01": {
-      "step": "wall_2",
+      "step": "step",
       "role": "prompt",
       "hint": null,
-      "text": "This wall turns a corner at the end of the first one, like the letter L.",
+      "text": "This long plank is the step. Carry it to the front glow.",
       "opus": "wall2_01.opus",
       "mp3": "wall2_01.mp3"
     },
     "wall2_02": {
-      "step": "wall_2",
+      "step": "step",
       "role": "success",
       "hint": null,
-      "text": "Beautiful corner. Two walls are holding hands.",
+      "text": "The step is in. Little feet can climb up now.",
       "opus": "wall2_02.opus",
       "mp3": "wall2_02.mp3"
     },
     "wall3_01": {
-      "step": "wall_3",
+      "step": "notched_wall",
       "role": "prompt",
       "hint": null,
-      "text": "This wall runs the same way as the first, across the back of the room.",
+      "text": "This chunky glass wall has a notch. Turn it until the notch fits, then lower it.",
       "opus": "wall3_01.opus",
       "mp3": "wall3_01.mp3"
     },
     "wall3_02": {
-      "step": "wall_3",
+      "step": "notched_wall",
       "role": "success",
       "hint": null,
-      "text": "Three walls. One more and we can close the room.",
+      "text": "The glass wall clicked in. The nest has a window of light.",
       "opus": "wall3_02.opus",
       "mp3": "wall3_02.mp3"
     },
     "wall4_01": {
-      "step": "wall_4",
+      "step": "roof_1",
       "role": "prompt",
       "hint": null,
-      "text": "Last wall. Set it on the glow so all four walls touch.",
+      "text": "First roof piece. Set it on the left glow so the nest stays dry.",
       "opus": "wall4_01.opus",
       "mp3": "wall4_01.mp3"
     },
     "wall4_02": {
-      "step": "wall_4",
+      "step": "roof_1",
       "role": "success",
       "hint": null,
-      "text": "You closed the room. The walls make a square.",
+      "text": "One roof piece is on. Two more to go.",
       "opus": "wall4_02.opus",
       "mp3": "wall4_02.mp3"
     },
     "floor_01": {
-      "step": "floor",
+      "step": "roof_2",
       "role": "prompt",
       "hint": null,
-      "text": "Every home needs a floor. Lay this one inside the walls.",
+      "text": "Second roof piece. The middle glow is waiting.",
       "opus": "floor_01.opus",
       "mp3": "floor_01.mp3"
     },
     "floor_02": {
-      "step": "floor",
+      "step": "roof_2",
       "role": "success",
       "hint": null,
-      "text": "The floor is in. You could stand right there.",
+      "text": "The middle roof is in. One last piece.",
       "opus": "floor_02.opus",
       "mp3": "floor_02.mp3"
     },
     "door_01": {
-      "step": "door",
+      "step": "roof_3",
       "role": "prompt",
       "hint": null,
-      "text": "I picked a spot for the door, on the front wall. Put it on the glow.",
+      "text": "Last roof piece. Lower it on the right glow.",
       "opus": "door_01.opus",
       "mp3": "door_01.mp3"
     },
     "door_02": {
-      "step": "door",
+      "step": "roof_3",
       "role": "success",
       "hint": null,
-      "text": "The door fits. Friends can come in.",
+      "text": "The roof is closed. Your Moon Nest is whole.",
       "opus": "door_02.opus",
       "mp3": "door_02.mp3"
     },
     "roof_01": {
-      "step": "roof",
+      "step": "celebrate",
       "role": "prompt",
       "hint": null,
-      "text": "Last piece. Set the roof on top so the rain stays out.",
+      "text": "You did it! The nest is cozy, and a tiny egg is resting here.",
       "opus": "roof_01.opus",
       "mp3": "roof_01.mp3"
     },
     "roof_02": {
-      "step": "roof",
-      "role": "success",
+      "step": "celebrate",
+      "role": "follow",
       "hint": null,
-      "text": "The roof is on. Your home is whole.",
+      "text": "Build with me again any time. Your Moon Nest stays right here.",
       "opus": "roof_02.opus",
       "mp3": "roof_02.mp3"
     },
     "done_01": {
       "step": "celebrate",
-      "role": "prompt",
-      "hint": null,
-      "text": "You did it! Come inside and look around. This home is yours.",
-      "opus": "done_01.opus",
-      "mp3": "done_01.mp3"
-    },
-    "done_02": {
-      "step": "celebrate",
-      "role": "follow",
-      "hint": null,
-      "text": "Build with me again any time. Your first home stays right here.",
-      "opus": "done_02.opus",
-      "mp3": "done_02.mp3"
-    },
-    "done_03": {
-      "step": "celebrate",
       "role": "coming_soon",
       "hint": null,
-      "text": "Building on your own is coming soon. For now, enjoy this home you made.",
-      "opus": "done_03.opus",
-      "mp3": "done_03.mp3"
+      "text": "Building on your own is coming soon. For now, enjoy this nest you made.",
+      "opus": "done_01.opus",
+      "mp3": "done_01.mp3"
     },
     "hint_01": {
       "step": "hint",
       "role": "hint",
       "hint": "wrong_spot",
-      "text": "Almost. Let the piece sit on the glowing shape, then tap Place it.",
+      "text": "Almost. Slide me over the glow, then tap Lower.",
       "opus": "hint_01.opus",
       "mp3": "hint_01.mp3"
     },
@@ -169,7 +153,7 @@
       "step": "hint",
       "role": "hint",
       "hint": "off_grid",
-      "text": "That spot is between the lines. Slide it until it clicks on the grid.",
+      "text": "That spot is between the marks. Slide until the glow turns amber.",
       "opus": "hint_02.opus",
       "mp3": "hint_02.mp3"
     },
@@ -177,7 +161,7 @@
       "step": "hint",
       "role": "hint",
       "hint": "overlap",
-      "text": "Those pieces are sitting on each other. Try the empty glow.",
+      "text": "That piece is already in the nest. Try the empty glow.",
       "opus": "hint_03.opus",
       "mp3": "hint_03.mp3"
     },
@@ -185,7 +169,7 @@
       "step": "hint",
       "role": "hint",
       "hint": "unoffered",
-      "text": "I picked a different piece for this step. Use the one that is glowing.",
+      "text": "That round piece likes to roll. Pick the glowing nest piece instead.",
       "opus": "hint_04.opus",
       "mp3": "hint_04.mp3"
     },
@@ -193,7 +177,7 @@
       "step": "hint",
       "role": "hint",
       "hint": "not_closed",
-      "text": "The room is still open. The last wall has to touch both neighbors.",
+      "text": "The nest still needs its last piece. I am right here.",
       "opus": "hint_05.opus",
       "mp3": "hint_05.mp3"
     },
@@ -201,7 +185,7 @@
       "step": "hint",
       "role": "hint",
       "hint": "out_of_order",
-      "text": "Let's stay on this step. The piece I picked is the glowing one.",
+      "text": "Let's stay on this step. The piece for now is the glowing one.",
       "opus": "hint_06.opus",
       "mp3": "hint_06.mp3"
     },
@@ -217,7 +201,7 @@
       "step": "hint",
       "role": "hint",
       "hint": "wrong_size",
-      "text": "Walls are ten, twenty, or thirty feet. Please use the size I chose.",
+      "text": "Please use the piece that matches this nest step.",
       "opus": "hint_08.opus",
       "mp3": "hint_08.mp3"
     }
@@ -231,55 +215,49 @@
       ],
       "coming_soon": null
     },
-    "wall_1": {
+    "base": {
       "prompt": "wall1_01",
       "success": "wall1_02",
       "follow": [],
       "coming_soon": null
     },
-    "wall_2": {
+    "step": {
       "prompt": "wall2_01",
       "success": "wall2_02",
       "follow": [],
       "coming_soon": null
     },
-    "wall_3": {
+    "notched_wall": {
       "prompt": "wall3_01",
       "success": "wall3_02",
       "follow": [],
       "coming_soon": null
     },
-    "wall_4": {
+    "roof_1": {
       "prompt": "wall4_01",
       "success": "wall4_02",
       "follow": [],
       "coming_soon": null
     },
-    "floor": {
+    "roof_2": {
       "prompt": "floor_01",
       "success": "floor_02",
       "follow": [],
       "coming_soon": null
     },
-    "door": {
+    "roof_3": {
       "prompt": "door_01",
       "success": "door_02",
       "follow": [],
       "coming_soon": null
     },
-    "roof": {
-      "prompt": "roof_01",
-      "success": "roof_02",
-      "follow": [],
-      "coming_soon": null
-    },
     "celebrate": {
-      "prompt": "done_01",
+      "prompt": "roof_01",
       "success": null,
       "follow": [
-        "done_02"
+        "roof_02"
       ],
-      "coming_soon": "done_03"
+      "coming_soon": "done_01"
     }
   },
   "hints": {

@@ -7,109 +7,101 @@ lines:
   - id: intro_01
     step: intro
     role: prompt
-    text: "Hi, I'm Lil Owl. Let's build your first home together."
+    text: "Hi, I'm Lil Owl. Let's plan the Moon Nest together."
   - id: intro_02
     step: intro
     role: follow
-    text: "I pick every piece. You set it on the glow, then tap Place it."
+    text: "Tap the three pieces in the order we build."
   - id: wall1_01
-    step: wall_1
+    step: base
     role: prompt
-    text: "Here is a twenty foot wall. Slide it onto the glowing shape, then tap Place it."
+    text: "Here is the wide flat base. Slide me over the glow, then tap Lower."
   - id: wall1_02
-    step: wall_1
+    step: base
     role: success
-    text: "Yes! That wall is straight and snapped to the grid."
+    text: "Yes! The foundation is sitting flat and steady."
   - id: wall2_01
-    step: wall_2
+    step: step
     role: prompt
-    text: "This wall turns a corner at the end of the first one, like the letter L."
+    text: "This long plank is the step. Carry it to the front glow."
   - id: wall2_02
-    step: wall_2
+    step: step
     role: success
-    text: "Beautiful corner. Two walls are holding hands."
+    text: "The step is in. Little feet can climb up now."
   - id: wall3_01
-    step: wall_3
+    step: notched_wall
     role: prompt
-    text: "This wall runs the same way as the first, across the back of the room."
+    text: "This chunky glass wall has a notch. Turn it until the notch fits, then lower it."
   - id: wall3_02
-    step: wall_3
+    step: notched_wall
     role: success
-    text: "Three walls. One more and we can close the room."
+    text: "The glass wall clicked in. The nest has a window of light."
   - id: wall4_01
-    step: wall_4
+    step: roof_1
     role: prompt
-    text: "Last wall. Set it on the glow so all four walls touch."
+    text: "First roof piece. Set it on the left glow so the nest stays dry."
   - id: wall4_02
-    step: wall_4
+    step: roof_1
     role: success
-    text: "You closed the room. The walls make a square."
+    text: "One roof piece is on. Two more to go."
   - id: floor_01
-    step: floor
+    step: roof_2
     role: prompt
-    text: "Every home needs a floor. Lay this one inside the walls."
+    text: "Second roof piece. The middle glow is waiting."
   - id: floor_02
-    step: floor
+    step: roof_2
     role: success
-    text: "The floor is in. You could stand right there."
+    text: "The middle roof is in. One last piece."
   - id: door_01
-    step: door
+    step: roof_3
     role: prompt
-    text: "I picked a spot for the door, on the front wall. Put it on the glow."
+    text: "Last roof piece. Lower it on the right glow."
   - id: door_02
-    step: door
+    step: roof_3
     role: success
-    text: "The door fits. Friends can come in."
+    text: "The roof is closed. Your Moon Nest is whole."
   - id: roof_01
-    step: roof
-    role: prompt
-    text: "Last piece. Set the roof on top so the rain stays out."
-  - id: roof_02
-    step: roof
-    role: success
-    text: "The roof is on. Your home is whole."
-  - id: done_01
     step: celebrate
     role: prompt
-    text: "You did it! Come inside and look around. This home is yours."
-  - id: done_02
+    text: "You did it! The nest is cozy, and a tiny egg is resting here."
+  - id: roof_02
     step: celebrate
     role: follow
-    text: "Build with me again any time. Your first home stays right here."
-  - id: done_03
+    text: "Build with me again any time. Your Moon Nest stays right here."
+  - id: done_01
     step: celebrate
     role: coming_soon
-    text: "Building on your own is coming soon. For now, enjoy this home you made."
+    text: "Building on your own is coming soon. For now, enjoy this nest you made."
   - id: hint_01
     step: hint
     role: hint
     hint: wrong_spot
-    text: "Almost. Let the piece sit on the glowing shape, then tap Place it."
+    text: "Almost. Slide me over the glow, then tap Lower."
   - id: hint_02
     step: hint
     role: hint
     hint: off_grid
-    text: "That spot is between the lines. Slide it until it clicks on the grid."
+    text: "That spot is between the marks. Slide until the glow turns amber."
   - id: hint_03
     step: hint
     role: hint
     hint: overlap
-    text: "Those pieces are sitting on each other. Try the empty glow."
+    text: "That piece is already in the nest. Try the empty glow."
   - id: hint_04
     step: hint
     role: hint
     hint: unoffered
-    text: "I picked a different piece for this step. Use the one that is glowing."
+    text: "That round piece likes to roll. Pick the glowing nest piece instead."
   - id: hint_05
     step: hint
     role: hint
     hint: not_closed
-    text: "The room is still open. The last wall has to touch both neighbors."
+    text: "The nest still needs its last piece. I am right here."
   - id: hint_06
     step: hint
     role: hint
     hint: out_of_order
-    text: "Let's stay on this step. The piece I picked is the glowing one."
+    text: "Let's stay on this step. The piece for now is the glowing one."
   - id: hint_07
     step: hint
     role: hint
@@ -119,4 +111,4 @@ lines:
     step: hint
     role: hint
     hint: wrong_size
-    text: "Walls are ten, twenty, or thirty feet. Please use the size I chose."
+    text: "Please use the piece that matches this nest step."

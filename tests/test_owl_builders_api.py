@@ -1,6 +1,7 @@
 """Owl Builders HTTP. Talks only to TEST_DATABASE_URL, never DATABASE_URL."""
 
 import hashlib
+import json
 import logging
 import os
 import secrets
@@ -69,7 +70,7 @@ def _play_through(client, token, view):
         moved = _step(client, token, view, {"action": "continue"})
         assert moved.status_code == 200
         view = moved.get_json()
-        assert view["ok"] is True and view["step"] == "wall_1"
+        assert view["ok"] is True and view["step"] == "base"
     while view["step"] != "celebrate":
         offer = view["offer"]
         placed = _step(client, token, view, {"action": "place", "piece": offer})
@@ -96,7 +97,7 @@ def test_guest_hash_resume_and_no_skip(game, caplog):
 
     skipped = _step(client, token, view, {
         "action": "place",
-        "piece": rules.offer_for("roof"),
+        "piece": rules.offer_for("roof_3"),
     })
     assert skipped.status_code == 200
     assert skipped.get_json()["ok"] is False
@@ -104,7 +105,7 @@ def test_guest_hash_resume_and_no_skip(game, caplog):
     smuggled = _step(client, token, view, {
         "action": "place",
         "step": "celebrate",
-        "piece": rules.offer_for("roof"),
+        "piece": rules.offer_for("roof_3"),
         "level": 4,
         "build_on_your_own": True,
         "name": "Bob",
@@ -114,19 +115,19 @@ def test_guest_hash_resume_and_no_skip(game, caplog):
 
     moved = _step(client, token, view, {"action": "continue"})
     view = moved.get_json()
-    assert view["step"] == "wall_1"
+    assert view["step"] == "base"
     near = dict(view["offer"])
     near["x"] = 0.4
     snapped = _step(client, token, view, {"action": "place", "piece": near})
     assert snapped.get_json()["ok"] is True
     assert snapped.get_json()["pieces"][0]["x"] == 0
     view = snapped.get_json()
-    assert view["step"] == "wall_2"
+    assert view["step"] == "step"
 
     resumed = _start(client, token).get_json()
     assert resumed["resumed"] is True
-    assert resumed["step"] == "wall_2"
-    assert resumed["last_finished_step"] == "wall_1"
+    assert resumed["step"] == "step"
+    assert resumed["last_finished_step"] == "base"
     assert len(resumed["pieces"]) == 1
     assert resumed["home_id"] == view["home_id"]
 
@@ -188,13 +189,13 @@ def test_completion_unlocks_the_button_and_replay_keeps_the_first_home(game):
     payload = home.get_json()["home"]
     assert payload["camera"] == "inside"
     assert payload["exterior_style"] is None
-    assert len(payload["pieces"]) == 7
+    assert len(payload["pieces"]) == 6
 
     stranger = secrets.token_urlsafe(32)
     assert client.get("/api/owl-builders/homes/" + first_id, headers=_headers(stranger)).status_code == 404
     stolen = client.post(
         "/api/owl-builders/step",
-        json={"session_id": finished["session_id"], "action": "place", "piece": rules.offer_for("wall_1")},
+        json={"session_id": finished["session_id"], "action": "place", "piece": rules.offer_for("base")},
         headers=_headers(stranger, finished["csrf_token"]),
     )
     assert stolen.status_code == 404
@@ -467,7 +468,7 @@ def test_resume_restores_pieces_title_level_and_step(game):
     placed = _step(client, token, view, {"action": "place", "piece": view["offer"]})
     assert placed.status_code == 200
     view = placed.get_json()
-    assert view["step"] == "wall_2"
+    assert view["step"] == "step"
     assert len(view["pieces"]) == 1
     progress = client.get("/api/owl-builders/progress", headers=_headers(token)).get_json()
     levels = {item["level"]: item["status"] for item in progress["levels"]}
@@ -475,7 +476,7 @@ def test_resume_restores_pieces_title_level_and_step(game):
 
     resumed = _start(client, token, replay=False).get_json()
     assert resumed["resumed"] is True
-    assert resumed["step"] == "wall_2"
+    assert resumed["step"] == "step"
     assert resumed["home_title"] == title
     assert resumed["home_id"] == home_id
     assert resumed["pieces"] == view["pieces"]
@@ -507,7 +508,7 @@ def test_start_fresh_confirm_keeps_or_wipes_the_save(game):
     assert missing.status_code == 400
     kept = _start(client, token).get_json()
     assert kept["home_id"] == home_id
-    assert kept["step"] == "wall_2"
+    assert kept["step"] == "step"
     assert kept["pieces"] == pieces
     with psycopg.connect(DSN) as conn:
         assert conn.execute("SELECT count(*) FROM game_homes").fetchone()[0] == 1
@@ -639,7 +640,7 @@ def test_start_screen_waits_for_a_choice_and_creates_no_token(game):
             kept = _start(game, token).get_json()
             assert kept["home_id"] == home_id
             assert kept["pieces"] == placed["pieces"]
-            assert kept["step"] == "wall_2"
+            assert kept["step"] == "step"
 
             def fail_delete(route):
                 route.fulfill(status=503, content_type="application/json", body='{"ok": false}')
@@ -659,7 +660,7 @@ def test_start_screen_waits_for_a_choice_and_creates_no_token(game):
             with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/api/owl-builders/session")):
                 page.locator("#fresh-yes").click()
             page.wait_for_function(
-                "() => document.getElementById('start-screen').hidden && !document.getElementById('begin').hidden"
+                "() => document.getElementById('start-screen').hidden && !document.getElementById('plan-icons').hidden"
             )
             fresh = game.get("/api/owl-builders/progress", headers=_headers(token)).get_json()
             assert len(fresh["homes"]) == 1
@@ -744,40 +745,91 @@ def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
             page.locator("#start-play").click()
             page.wait_for_function(
                 "() => document.getElementById('start-screen').hidden"
-                " && document.getElementById('step-label').textContent === 'Wall one'"
-                " && !document.getElementById('place').hidden"
+                " && document.getElementById('step-label').textContent === 'Plan the nest'"
+                " && !document.getElementById('plan-icons').hidden"
             )
             assert page.locator("#replay").is_visible()
             assert page.locator("#mute").is_visible()
             page.wait_for_function(
-                "() => (window.__audios || []).some(a => !a.paused && a.currentTime > 0)"
+                "() => document.getElementById('caption').textContent.indexOf('Moon Nest') !== -1"
+                " || document.getElementById('caption').textContent.indexOf('order we build') !== -1"
             )
+            assert not any(url.endswith((".opus", ".mp3")) for url in seen)
+            assert page.evaluate("() => (window.__audios || []).length === 0")
             page.locator("#mute").click()
             assert page.locator("#mute").get_attribute("aria-pressed") == "true"
             assert page.locator("#mute").inner_text().strip() == "Unmute"
-            page.wait_for_function("() => (window.__audios || []).every(a => a.paused)")
+            page.locator("#stop-voice").click()
             page.locator("#mute").click()
             assert page.locator("#mute").get_attribute("aria-pressed") == "false"
-            page.wait_for_function("() => (window.__audios || []).some(a => !a.paused)")
             page.locator("#replay").click()
             page.wait_for_function(
-                "() => document.getElementById('caption').textContent.indexOf('twenty foot wall') !== -1"
+                "() => document.getElementById('caption').textContent.indexOf('Moon Nest') !== -1"
             )
-            for label in (
-                "Wall two",
-                "Wall three",
-                "Close the room",
-                "The floor",
-                "The door",
-                "The roof",
-                "Your home",
-            ):
-                page.locator("#place").click()
-                page.wait_for_function(
-                    "(label) => document.getElementById('step-label').textContent === label",
-                    arg=label,
-                )
-            assert page.locator("#place").is_hidden()
+            assert not any(url.endswith((".opus", ".mp3")) for url in seen)
+            page.locator('[data-plan="wall"]').click()
+            page.wait_for_function(
+                "() => document.getElementById('level1-owl').dataset.mood === 'owl-tilt'"
+            )
+            for plan in ("base", "step", "wall"):
+                page.locator('[data-plan="%s"]' % plan).click()
+            page.wait_for_function(
+                "() => document.getElementById('step-label').textContent === 'Foundation base'"
+            )
+            page.locator('[data-piece="round"]').click()
+            page.wait_for_function(
+                "() => document.getElementById('caption').textContent.indexOf('rolls away') !== -1"
+            )
+
+            def seat(piece, moves, turns=0):
+                page.locator('[data-piece="%s"]' % piece).first.click()
+                page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
+                for _ in range(turns):
+                    page.locator("#rotate-piece").click()
+                for _ in range(moves):
+                    page.locator("#move-right").click()
+                page.locator("#place-piece").click()
+
+            seat("base", 1)
+            page.wait_for_function(
+                "() => document.getElementById('step-label').textContent === 'The steps'"
+            )
+            seat("step", 1)
+            page.wait_for_function(
+                "() => document.getElementById('step-label').textContent === 'Glass wall'"
+            )
+            page.locator('[data-piece="notched_wall"]').click()
+            page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
+            page.locator("#move-right").click()
+            page.locator("#move-right").click()
+            page.locator("#place-piece").click()
+            page.wait_for_function(
+                "() => document.getElementById('slot-glow').dataset.glow === 'pale'"
+                " && document.getElementById('step-label').textContent === 'Glass wall'"
+            )
+            page.locator("#rotate-piece").click()
+            page.locator("#rotate-piece").click()
+            page.locator("#rotate-piece").click()
+            page.locator("#place-piece").click()
+            page.wait_for_function(
+                "() => document.getElementById('step-label').textContent === 'Roof piece one'"
+            )
+            seat("roof", 0)
+            page.wait_for_function(
+                "() => document.getElementById('step-label').textContent === 'Roof piece two'"
+            )
+            seat("roof", 1)
+            page.wait_for_function(
+                "() => document.getElementById('step-label').textContent === 'Roof piece three'"
+            )
+            seat("roof", 2)
+            page.wait_for_function(
+                "() => document.getElementById('step-label').textContent === 'Your home'"
+            )
+            assert page.locator("#place-piece").is_hidden()
+            assert page.locator("#complete-badge").is_visible()
+            assert page.locator("#tiny-egg").is_visible()
+            assert page.locator(".leaf-bed").is_visible()
             assert page.locator("#own").is_visible()
             page.locator("#delete-builds").click()
             page.locator("#delete-yes").click()
@@ -795,6 +847,43 @@ def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
             browser.close()
     finally:
         server.shutdown()
+
+
+def test_legacy_level1_sessions_map_instead_of_failing(game):
+    client = game
+    token = secrets.token_urlsafe(32)
+    view = _start(client, token).get_json()
+    home_id = view["home_id"]
+    session_id = view["session_id"]
+    legacy_piece = {"type": "wall", "size_ft": 20, "x": 0, "y": 0, "rotation": 0}
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE game_homes SET pieces = %s::jsonb WHERE id = %s",
+            (json.dumps([legacy_piece]), home_id),
+        )
+        conn.execute(
+            "UPDATE game_sessions SET current_step = 'wall_2' WHERE id = %s",
+            (session_id,),
+        )
+    resumed = _start(client, token)
+    assert resumed.status_code == 200
+    body = resumed.get_json()
+    assert body["ok"] is True
+    assert body["step"] == "step"
+    assert body["offer"]["type"] == "step"
+    placed = _step(client, token, body, {
+        "action": "place",
+        "piece": {"type": "wall", "size_ft": 20, "x": 20, "y": 0, "rotation": 90},
+    })
+    assert placed.status_code == 200
+    nxt = placed.get_json()
+    assert nxt["ok"] is True
+    assert nxt["step"] == "notched_wall"
+    progress = client.get("/api/owl-builders/progress", headers=_headers(token))
+    assert progress.status_code == 200
+    indexed = _step(client, token, nxt, {"action": "place", "piece": nxt["offer"]})
+    assert indexed.status_code == 200
+    assert indexed.get_json()["ok"] is True
 
 
 def test_game_transaction_timeouts_do_not_cover_lesson_queries():

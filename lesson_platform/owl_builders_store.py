@@ -174,7 +174,9 @@ def _pieces(value) -> list[dict]:
         return []
     cleaned = []
     for piece in value:
-        if isinstance(piece, Mapping):
+        if not isinstance(piece, Mapping):
+            continue
+        try:
             cleaned.append({
                 "type": piece.get("type"),
                 "size_ft": int(piece["size_ft"]),
@@ -182,6 +184,8 @@ def _pieces(value) -> list[dict]:
                 "y": int(piece["y"]),
                 "rotation": int(piece["rotation"]),
             })
+        except (KeyError, TypeError, ValueError):
+            continue
     return cleaned
 
 
@@ -338,10 +342,12 @@ def _view_for(home: Mapping, session: Mapping | None, pieces: list, step: str, *
 
 def _reconcile(cur, player_id, home, session) -> tuple[str, list]:
     pieces = _pieces(home["pieces"])
-    stored = session["current_step"] if session else "intro"
+    stored_raw = session["current_step"] if session else "intro"
+    stored = rules.normalize_step(stored_raw)
     intro_done = stored != "intro" or bool(pieces)
     step = rules.step_from_pieces(pieces, intro_done=intro_done)
-    if session is not None and step != stored and session.get("ended_at") is None:
+    view_pieces = rules.public_pieces(pieces)
+    if session is not None and step != stored_raw and session.get("ended_at") is None:
         cur.execute(
             """
             UPDATE game_sessions
@@ -351,7 +357,7 @@ def _reconcile(cur, player_id, home, session) -> tuple[str, list]:
             (step, session["id"], player_id),
         )
         session["current_step"] = step
-    return step, pieces
+    return step, view_pieces
 
 
 def start_session(token_hash: str, *, replay: bool) -> dict:
@@ -655,8 +661,8 @@ def get_home(token_hash: str, home_id: str) -> dict:
         home = cur.fetchone()
         if home is None:
             raise GameRejected("not_found", 404, "")
-        pieces = _pieces(home["pieces"])
-        complete = bool(home["is_complete"]) and rules.home_is_complete(pieces)
+        pieces = rules.public_pieces(_pieces(home["pieces"]))
+        complete = bool(home["is_complete"]) and rules.home_is_complete(_pieces(home["pieces"]))
         return {
             "ok": True,
             "home": {

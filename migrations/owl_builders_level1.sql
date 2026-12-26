@@ -143,7 +143,10 @@ AS $$
           SELECT COALESCE(array_agg(key ORDER BY key), ARRAY[]::text[])
           FROM jsonb_object_keys(piece) AS key
         ) IS DISTINCT FROM ARRAY['rotation', 'size_ft', 'type', 'x', 'y']
-        OR piece->>'type' NOT IN ('wall', 'floor', 'door', 'roof')
+        OR piece->>'type' NOT IN (
+          'wall', 'floor', 'door', 'roof',
+          'base', 'step', 'notched_wall'
+        )
         OR jsonb_typeof(piece->'size_ft') <> 'number'
         OR jsonb_typeof(piece->'x') <> 'number'
         OR jsonb_typeof(piece->'y') <> 'number'
@@ -173,9 +176,18 @@ CREATE TABLE IF NOT EXISTS game_sessions (
   ended_at     TIMESTAMPTZ NULL,
   CONSTRAINT game_sessions_level_chk CHECK (level BETWEEN 1 AND 4),
   CONSTRAINT game_sessions_step_chk CHECK (current_step IN (
-    'intro', 'wall_1', 'wall_2', 'wall_3', 'wall_4', 'floor', 'door', 'roof', 'celebrate'
+    'intro', 'wall_1', 'wall_2', 'wall_3', 'wall_4', 'floor', 'door', 'roof', 'celebrate',
+    'base', 'step', 'notched_wall', 'roof_1', 'roof_2', 'roof_3'
   ))
 );
+
+-- Version 2 expands Level 1 steps and piece types. Existing rows stay valid.
+ALTER TABLE game_sessions DROP CONSTRAINT IF EXISTS game_sessions_step_chk;
+ALTER TABLE game_sessions
+  ADD CONSTRAINT game_sessions_step_chk CHECK (current_step IN (
+    'intro', 'wall_1', 'wall_2', 'wall_3', 'wall_4', 'floor', 'door', 'roof', 'celebrate',
+    'base', 'step', 'notched_wall', 'roof_1', 'roof_2', 'roof_3'
+  ));
 
 DO $$
 BEGIN
@@ -279,13 +291,13 @@ COMMENT ON FUNCTION game_sessions_cleanup(INTEGER) IS
 COMMENT ON FUNCTION game_players_purge(INTEGER) IS
   'Delete Owl Builders players last seen more than months ago, and their homes, progress, and sessions.';
 
--- Version 1. A later boot reads this and returns before any DDL.
+-- Version 2. A later boot reads this and returns before any DDL.
 CREATE TABLE IF NOT EXISTS owl_builders_schema_version (
   id integer PRIMARY KEY,
   version integer NOT NULL
 );
 
 INSERT INTO owl_builders_schema_version (id, version)
-VALUES (1, 1)
+VALUES (1, 2)
 ON CONFLICT (id) DO UPDATE
 SET version = GREATEST(owl_builders_schema_version.version, EXCLUDED.version);

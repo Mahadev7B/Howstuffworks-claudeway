@@ -1,9 +1,9 @@
 """Owl Builders Level 1 rules.
 
-The server is the authority. The owl offers one piece at a time. A placement
-snaps to the 1 ft grid or it is refused. A home is complete only when four
-walls close a room and a floor, a door, and a roof are in place. Free build
-and a free camera stay locked.
+The server is the authority. Level 1 is a six-step Moon Nest build:
+foundation base, steps, a notched glass wall, then three roof pieces.
+Legacy wall/floor/door/roof sessions are mapped onto that sequence.
+Free build and a free camera stay locked.
 
 Guest tokens are hashed by the HTTP layer. This module does not see them and
 does not store names, ages, emails, or locations.
@@ -30,6 +30,26 @@ ROOM_FT = 20
 
 STEPS = (
     "intro",
+    "base",
+    "step",
+    "notched_wall",
+    "roof_1",
+    "roof_2",
+    "roof_3",
+    "celebrate",
+)
+
+PLACE_STEPS = (
+    "base",
+    "step",
+    "notched_wall",
+    "roof_1",
+    "roof_2",
+    "roof_3",
+)
+
+LEGACY_STEPS = (
+    "intro",
     "wall_1",
     "wall_2",
     "wall_3",
@@ -40,15 +60,21 @@ STEPS = (
     "celebrate",
 )
 
-PLACE_STEPS = (
-    "wall_1",
-    "wall_2",
-    "wall_3",
-    "wall_4",
-    "floor",
-    "door",
-    "roof",
-)
+LEGACY_STEP_MAP = {
+    "intro": "intro",
+    "wall_1": "base",
+    "wall_2": "step",
+    "wall_3": "notched_wall",
+    "wall_4": "notched_wall",
+    "floor": "roof_1",
+    "door": "roof_2",
+    "roof": "roof_3",
+    "celebrate": "celebrate",
+}
+
+LEGACY_TYPES = frozenset({"wall", "floor", "door", "roof"})
+NEW_TYPES = frozenset({"base", "step", "notched_wall", "roof"})
+PIECE_TYPES = LEGACY_TYPES | NEW_TYPES
 
 HOME_TITLES = (
     "Moon Nest",
@@ -63,8 +89,17 @@ HOME_TITLES = (
     "Pebble Place",
 )
 
-# The owl's only Level 1 plan: a 20 ft square. The child confirms each piece.
+# The owl's Level 1 Moon Nest plan. The child seats each piece in one action.
 _OFFERS = {
+    "base": {"type": "base", "size_ft": ROOM_FT, "x": 0, "y": 0, "rotation": 0},
+    "step": {"type": "step", "size_ft": 8, "x": 6, "y": 0, "rotation": 0},
+    "notched_wall": {"type": "notched_wall", "size_ft": ROOM_FT, "x": 0, "y": 20, "rotation": 0},
+    "roof_1": {"type": "roof", "size_ft": 8, "x": 0, "y": 0, "rotation": 0},
+    "roof_2": {"type": "roof", "size_ft": 8, "x": 8, "y": 0, "rotation": 0},
+    "roof_3": {"type": "roof", "size_ft": 8, "x": 16, "y": 0, "rotation": 0},
+}
+
+_LEGACY_OFFERS = {
     "wall_1": {"type": "wall", "size_ft": ROOM_FT, "x": 0, "y": 0, "rotation": 0},
     "wall_2": {"type": "wall", "size_ft": ROOM_FT, "x": ROOM_FT, "y": 0, "rotation": 90},
     "wall_3": {"type": "wall", "size_ft": ROOM_FT, "x": ROOM_FT, "y": ROOM_FT, "rotation": 180},
@@ -93,8 +128,31 @@ def migration_sql() -> str:
     return MIGRATION_PATH.read_text(encoding="utf-8")
 
 
+def normalize_step(step) -> str:
+    """Map a stored step name or index onto the current Level 1 sequence."""
+    if isinstance(step, bool):
+        return "intro"
+    if isinstance(step, (int, float)) and float(step).is_integer():
+        index = int(step)
+        if 0 <= index < len(STEPS):
+            return STEPS[index]
+        if 0 <= index < len(LEGACY_STEPS):
+            return LEGACY_STEP_MAP[LEGACY_STEPS[index]]
+        if index >= len(STEPS):
+            return "celebrate"
+        return "intro"
+    name = str(step or "").strip()
+    if name in STEPS:
+        return name
+    if name in LEGACY_STEP_MAP:
+        return LEGACY_STEP_MAP[name]
+    if name.isdigit():
+        return normalize_step(int(name))
+    return "intro"
+
+
 def offer_for(step: str) -> dict | None:
-    raw = _OFFERS.get(step)
+    raw = _OFFERS.get(normalize_step(step))
     return None if raw is None else dict(raw)
 
 
@@ -111,22 +169,26 @@ def next_title(used: list[str]) -> str:
 
 
 def previous_step(step: str) -> str | None:
-    index = STEPS.index(step)
+    name = normalize_step(step)
+    index = STEPS.index(name)
     if index <= 0:
         return None
     return STEPS[index - 1]
 
 
 def next_step(step: str) -> str:
-    return STEPS[STEPS.index(step) + 1]
+    name = normalize_step(step)
+    index = STEPS.index(name)
+    if index >= len(STEPS) - 1:
+        return "celebrate"
+    return STEPS[index + 1]
 
 
-def step_from_pieces(pieces: list[Mapping], *, intro_done: bool) -> str:
-    """The step still to do, derived from placed pieces.
+def _legacy_pieces(pieces: list[Mapping]) -> bool:
+    return any(piece.get("type") in {"wall", "floor", "door"} for piece in pieces)
 
-    Intro and the first wall both have no pieces, so intro_done tells them
-    apart. After that, the pieces are the source of truth.
-    """
+
+def _legacy_step_from_pieces(pieces: list[Mapping], *, intro_done: bool) -> str:
     walls = sum(1 for piece in pieces if piece.get("type") == "wall")
     has_floor = any(piece.get("type") == "floor" for piece in pieces)
     has_door = any(piece.get("type") == "door" for piece in pieces)
@@ -145,6 +207,72 @@ def step_from_pieces(pieces: list[Mapping], *, intro_done: bool) -> str:
         return "door"
     if not has_roof:
         return "roof"
+    return "celebrate"
+
+
+def canonical_pieces(pieces: list[Mapping]) -> list[dict]:
+    """Turn a stored piece list into the current Level 1 pieces.
+
+    Legacy walls, floor, door, and roof stay readable. In-progress legacy
+    homes are shown as the matching Moon Nest pieces so a resume can continue.
+    """
+    cleaned = []
+    for piece in pieces:
+        if not isinstance(piece, Mapping):
+            continue
+        try:
+            cleaned.append({
+                "type": piece.get("type"),
+                "size_ft": int(piece["size_ft"]),
+                "x": int(piece["x"]),
+                "y": int(piece["y"]),
+                "rotation": int(piece["rotation"]),
+            })
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not cleaned:
+        return []
+    if legacy_home_is_complete(cleaned):
+        return cleaned
+    if not _legacy_pieces(cleaned):
+        return cleaned
+    legacy_step = _legacy_step_from_pieces(cleaned, intro_done=True)
+    mapped = LEGACY_STEP_MAP.get(legacy_step, "base")
+    if mapped == "celebrate":
+        return [dict(_OFFERS[step]) for step in PLACE_STEPS]
+    built = []
+    for step in PLACE_STEPS:
+        if step == mapped:
+            break
+        built.append(dict(_OFFERS[step]))
+    return built
+
+
+def step_from_pieces(pieces: list[Mapping], *, intro_done: bool) -> str:
+    """The step still to do, derived from placed pieces.
+
+    Intro and the foundation both have no pieces, so intro_done tells them
+    apart. After that, the pieces are the source of truth.
+    """
+    if legacy_home_is_complete(list(pieces)):
+        return "celebrate"
+    current = canonical_pieces(list(pieces)) if _legacy_pieces(list(pieces)) else list(pieces)
+    roofs = [piece for piece in current if piece.get("type") == "roof"]
+    has_base = any(piece.get("type") == "base" for piece in current)
+    has_step = any(piece.get("type") == "step" for piece in current)
+    has_wall = any(piece.get("type") == "notched_wall" for piece in current)
+    if not has_base:
+        return "base" if intro_done else "intro"
+    if not has_step:
+        return "step"
+    if not has_wall:
+        return "notched_wall"
+    if len(roofs) < 1:
+        return "roof_1"
+    if len(roofs) < 2:
+        return "roof_2"
+    if len(roofs) < 3:
+        return "roof_3"
     return "celebrate"
 
 
@@ -186,7 +314,7 @@ def snap_piece(raw: Mapping) -> dict | None:
     if not isinstance(raw, Mapping):
         return None
     kind = raw.get("type")
-    if kind not in {"wall", "floor", "door", "roof"}:
+    if kind not in PIECE_TYPES:
         return None
     x = snap_feet(raw.get("x"))
     y = snap_feet(raw.get("y"))
@@ -403,7 +531,7 @@ def door_sits_on_wall(door: Mapping, walls: list[Mapping]) -> bool:
     return False
 
 
-def home_is_complete(pieces: list[Mapping]) -> bool:
+def legacy_home_is_complete(pieces: list[Mapping]) -> bool:
     """Closed 4-wall room, plus one floor, one door on a wall, and one roof."""
     walls = [piece for piece in pieces if piece.get("type") == "wall"]
     floors = [piece for piece in pieces if piece.get("type") == "floor"]
@@ -416,6 +544,32 @@ def home_is_complete(pieces: list[Mapping]) -> bool:
     if not covers_room(floors[0], walls) or not covers_room(roofs[0], walls):
         return False
     return door_sits_on_wall(doors[0], walls)
+
+
+def home_is_complete(pieces: list[Mapping]) -> bool:
+    """A Moon Nest with base, steps, notched wall, and three roof pieces.
+
+    Legacy seven-piece glass homes still count as complete.
+    """
+    cleaned = []
+    for piece in pieces:
+        if isinstance(piece, Mapping):
+            cleaned.append(piece)
+    if legacy_home_is_complete(cleaned):
+        return True
+    bases = [piece for piece in cleaned if piece.get("type") == "base"]
+    steps = [piece for piece in cleaned if piece.get("type") == "step"]
+    walls = [piece for piece in cleaned if piece.get("type") == "notched_wall"]
+    roofs = [piece for piece in cleaned if piece.get("type") == "roof"]
+    if len(cleaned) != 6 or len(bases) != 1 or len(steps) != 1 or len(walls) != 1 or len(roofs) != 3:
+        return False
+    try:
+        if int(walls[0].get("rotation")) % 360 != 0:
+            return False
+    except (TypeError, ValueError):
+        return False
+    roof_xs = sorted(int(piece.get("x")) for piece in roofs)
+    return roof_xs == [0, 8, 16]
 
 
 def walls_parallel(left: Mapping, right: Mapping) -> bool:
@@ -578,6 +732,7 @@ def manifest_for_page() -> str:
 
 
 def _hint(step: str, key: str, *, status: int = 200, error: str | None = None) -> dict:
+    step = normalize_step(step)
     line = _hints().get(key) or _hints()["try_again"]
     result = {
         "ok": False,
@@ -595,6 +750,7 @@ def _hint(step: str, key: str, *, status: int = 200, error: str | None = None) -
 
 
 def _advance(finished: str, piece: dict | None) -> dict:
+    finished = normalize_step(finished)
     nxt = next_step(finished)
     playlist = success_playlist(finished, nxt) if piece is not None else enter_playlist(nxt)
     if finished == "intro":
@@ -621,55 +777,103 @@ def _size_matches(raw: Mapping, offer: Mapping) -> bool:
     return int(size) == int(offer["size_ft"])
 
 
+def _legacy_piece_matches_step(step: str, submitted: Mapping) -> bool:
+    """True when an old client sends the piece that belonged to this progress."""
+    mapped = {
+        "base": "wall_1",
+        "step": "wall_2",
+        "notched_wall": "wall_3",
+        "roof_1": "floor",
+        "roof_2": "door",
+        "roof_3": "roof",
+    }.get(step)
+    if not mapped:
+        return False
+    offer = _LEGACY_OFFERS[mapped]
+    kind = submitted.get("type")
+    if kind != offer["type"]:
+        # wall_4 also maps onto the notched wall step.
+        if step == "notched_wall" and kind == "wall":
+            offer = _LEGACY_OFFERS["wall_4"]
+        elif step == "step" and kind == "wall":
+            offer = _LEGACY_OFFERS["wall_2"]
+        else:
+            return False
+        if kind != offer["type"]:
+            return False
+    snapped = snap_piece(submitted)
+    if snapped is None:
+        return False
+    if snapped == offer:
+        return True
+    if step == "notched_wall" and snapped == _LEGACY_OFFERS["wall_4"]:
+        return True
+    if step == "notched_wall" and snapped.get("type") == "wall":
+        return True
+    if step == "step" and snapped.get("type") == "wall":
+        return True
+    if step == "base" and snapped.get("type") == "wall":
+        return True
+    return False
+
+
+def coerce_piece(step: str, submitted: Mapping) -> dict | None:
+    """Accept a current piece, or map a legacy piece onto the current offer."""
+    offer = offer_for(step)
+    if offer is None or not isinstance(submitted, Mapping):
+        return None
+    kind = submitted.get("type")
+    if kind == offer["type"]:
+        return dict(submitted)
+    if kind in LEGACY_TYPES and _legacy_piece_matches_step(step, submitted):
+        return dict(offer)
+    if kind in LEGACY_TYPES:
+        return dict(submitted)
+    return dict(submitted)
+
+
 def evaluate_placement(step: str, pieces: list[Mapping], submitted: Mapping) -> dict:
     """Validate one offered placement. Refuses anything the owl did not offer."""
+    step = normalize_step(step)
     if step not in _OFFERS:
         return _hint(step, "out_of_order")
     if not isinstance(submitted, Mapping):
         return _hint(step, "try_again", status=400, error="bad_piece")
     offer = offer_for(step)
     assert offer is not None
+    submitted = coerce_piece(step, submitted) or submitted
     kind = submitted.get("type")
     if kind != offer["type"]:
-        return _hint(step, "out_of_order" if kind in {"wall", "floor", "door", "roof"} else "unoffered")
-    if kind == "wall":
-        size = _number(submitted.get("size_ft"))
-        if size is None or not size.is_integer() or int(size) not in WALL_PRESETS:
-            return _hint(step, "wrong_size")
-        if int(size) != int(offer["size_ft"]):
-            return _hint(step, "wrong_size")
-    elif not _size_matches(submitted, offer):
-        return _hint(step, "unoffered")
+        known = kind in PIECE_TYPES
+        return _hint(step, "out_of_order" if known else "unoffered")
+    if not _size_matches(submitted, offer):
+        return _hint(step, "wrong_size" if kind in {"wall", "notched_wall"} else "unoffered")
     snapped = snap_piece(submitted)
     if snapped is None:
         return _hint(step, "off_grid")
-    if piece_conflicts(list(pieces), snapped):
-        return _hint(step, "overlap")
+    current = canonical_pieces(list(pieces))
     if snapped != offer:
         return _hint(step, "wrong_spot")
-    if step == "wall_4":
-        walls = [piece for piece in pieces if piece.get("type") == "wall"] + [snapped]
-        if not room_is_closed(walls):
-            return _hint(step, "not_closed")
-    if step in {"floor", "roof"}:
-        walls = [piece for piece in pieces if piece.get("type") == "wall"]
-        if not room_is_closed(walls) or not covers_room(snapped, walls):
-            return _hint(step, "wrong_spot")
-    if step == "door":
-        walls = [piece for piece in pieces if piece.get("type") == "wall"]
-        if not door_sits_on_wall(snapped, walls):
-            return _hint(step, "wrong_spot")
+    if any(
+        piece.get("type") == snapped.get("type")
+        and piece.get("x") == snapped.get("x")
+        and piece.get("y") == snapped.get("y")
+        for piece in current
+        if not (snapped.get("type") == "roof")
+    ):
+        return _hint(step, "overlap")
     return _advance(step, snapped)
 
 
 def apply_action(step: str, pieces: list[Mapping], action: str, piece=None) -> dict:
     """One guided action. Free build is refused and does not change the step."""
+    step = normalize_step(step)
     name = action.strip().lower() if isinstance(action, str) else ""
     if name in {"free", "free_mode"}:
         refused = _hint(step, "out_of_order", status=403, error="free_mode_locked")
         refused["hint"] = "free_mode_locked"
         return refused
-    if name in {"continue", "next", "begin"}:
+    if name in {"continue", "next", "begin", "plan"}:
         if step != "intro":
             return _hint(step, "out_of_order")
         return _advance("intro", None)
@@ -707,8 +911,13 @@ def build_view(
     finished_step: str | None = None,
 ) -> dict:
     """Client view. free_mode and free_camera stay false in Level 1."""
-    normalized = [_piece_out(piece) for piece in pieces]
-    complete = step == "celebrate" and home_is_complete(normalized)
+    step = normalize_step(step)
+    finished_step = None if finished_step is None else normalize_step(finished_step)
+    normalized = canonical_pieces(list(pieces))
+    if legacy_home_is_complete(list(pieces)):
+        normalized = [_piece_out(piece) for piece in pieces]
+        step = "celebrate"
+    complete = step == "celebrate" and home_is_complete(list(pieces) if legacy_home_is_complete(list(pieces)) else normalized)
     playlist = list(playlist if playlist is not None else enter_playlist(step))
     audio_id = playlist[0] if playlist else ""
     return {
@@ -746,6 +955,12 @@ def _piece_out(piece: Mapping) -> dict:
         "y": int(piece["y"]),
         "rotation": int(piece["rotation"]),
     }
+
+
+def public_pieces(pieces: list[Mapping]) -> list[dict]:
+    if legacy_home_is_complete(list(pieces)):
+        return [_piece_out(piece) for piece in pieces]
+    return canonical_pieces(list(pieces))
 
 
 def apply_hint(view: dict, result: dict) -> dict:

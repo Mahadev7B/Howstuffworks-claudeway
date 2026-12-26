@@ -163,10 +163,16 @@ def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
     assert "three-addons.js" not in html
     assert "level1-golden-owl.png" in js
     assert "level1-complete.png" in js
+    assert "level1-empty.png" in js
+    assert "level1-foundation.png" in js
+    assert "level1CaptionsOnly" in js
+    assert 'data-level") === "1"' in js
     forget = js.split("function forgetPlayer", 1)[1].split("deleteBtn.addEventListener", 1)[0]
     assert "stopVoice()" in forget
     art = ROOT / "static/owl_builders/art"
     for name in (
+        "level1-empty.png",
+        "level1-foundation.png",
         "level1-base.png",
         "level1-wall-1.png",
         "level1-wall-2.png",
@@ -175,12 +181,35 @@ def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
         "level1-floor.png",
         "level1-door.png",
         "level1-roof.png",
+        "level1-roof-1.png",
+        "level1-roof-2.png",
         "level1-complete.png",
         "level1-golden-owl.png",
     ):
         plate = art / name
         assert plate.is_file() and plate.stat().st_size > 1000
         assert plate.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    from PIL import Image
+    import numpy as np
+
+    empty = np.array(Image.open(art / "level1-empty.png").convert("RGB")).astype(np.int16)
+    foundation = np.array(Image.open(art / "level1-foundation.png").convert("RGB")).astype(np.int16)
+    base = np.array(Image.open(art / "level1-base.png").convert("RGB")).astype(np.int16)
+    roof_1 = np.array(Image.open(art / "level1-roof-1.png").convert("RGB")).astype(np.int16)
+    roof_2 = np.array(Image.open(art / "level1-roof-2.png").convert("RGB")).astype(np.int16)
+    wall = np.array(Image.open(art / "level1-wall-4.png").convert("RGB")).astype(np.int16)
+    # Bare ground has no foundation slab. The stair landing is bright only after steps.
+    assert empty[1280:1460, 560:960].sum(axis=2).mean() < 140
+    assert foundation[980:1180, 640:980].sum(axis=2).mean() > empty[980:1180, 640:980].sum(axis=2).mean() + 40
+    assert foundation[1360:1460, 620:900].sum(axis=2).mean() < base[1360:1460, 620:900].sum(axis=2).mean() - 30
+    # Roof panels fill left to right, without a single diagonal wedge.
+    left_1 = np.abs(roof_1[620:860, 620:900] - wall[620:860, 620:900]).sum()
+    right_1 = np.abs(roof_1[620:860, 1400:1680] - wall[620:860, 1400:1680]).sum()
+    left_2 = np.abs(roof_2[620:860, 620:900] - wall[620:860, 620:900]).sum()
+    right_2 = np.abs(roof_2[620:860, 1400:1680] - wall[620:860, 1400:1680]).sum()
+    assert left_1 > right_1 * 2
+    assert left_2 > right_2
+    assert right_2 > right_1
     assert not (ROOT / "lesson_platform/owl_builders_levels.py").exists()
     assert not (ROOT / "static/owl_builders/assets/golden-owl.glb").exists()
     assert not (ROOT / "static/owl_builders/owl-builders-scene.js").exists()

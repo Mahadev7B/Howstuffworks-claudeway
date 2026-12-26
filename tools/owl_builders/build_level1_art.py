@@ -12,6 +12,7 @@ The completed plate keeps the target house. Intermediate plates reuse the
 target base, steps, and glass, and only rebuild surfaces the pavilion hid.
 """
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -1976,6 +1977,157 @@ def save(image, name):
     print(name, sharp.size)
 
 
+def _sky_fill_mask(image, mask):
+    """Paint masked pixels with same-row sky, keeping the faint background grid."""
+    arr = np.array(image.convert("RGB"))
+    out = arr.copy()
+    height, width = mask.shape
+    for y in range(height):
+        xs = np.where(mask[y])[0]
+        if xs.size == 0:
+            continue
+        known = np.where(~mask[y] & (arr[y].sum(axis=1) < 150))[0]
+        if known.size == 0:
+            continue
+        for x in xs:
+            src = known[np.argmin(np.abs(known - x))]
+            out[y, x] = arr[y, src]
+    return Image.fromarray(out)
+
+
+def _curve(points, x):
+    if x <= points[0][0]:
+        return float(points[0][1])
+    if x >= points[-1][0]:
+        return float(points[-1][1])
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        if x0 <= x <= x1:
+            t = (x - x0) / float(x1 - x0)
+            return y0 + (y1 - y0) * t
+    return float(points[-1][1])
+
+
+def build_foundation_plate(base, empty):
+    """Remove the front stairs and rebuild the foundation face they covered."""
+    base_arr = np.array(base.convert("RGB"))
+    empty_arr = np.array(empty.convert("RGB"))
+    height, width = base_arr.shape[:2]
+    lum = base_arr.astype(np.int16).sum(axis=2)
+    # Lip and bottom rim meet the intact front face just right of the stairs.
+    lip_pts = [(600, 1212), (760, 1220), (900, 1232), (1000, 1242)]
+    bot_pts = [(600, 1310), (800, 1322), (1000, 1338)]
+    stair_poly = [
+        (530, 1210), (640, 1214), (820, 1226), (980, 1238),
+        (990, 1380), (930, 1478), (680, 1496), (500, 1446),
+        (456, 1328), (470, 1230),
+    ]
+    mask_img = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(mask_img).polygon(stair_poly, fill=255)
+    mask_img = mask_img.filter(ImageFilter.MaxFilter(7))
+    mask = np.array(mask_img) > 0
+    mask[:, :520] = False
+    mask[:, 996:] = False
+    for x in range(520, 996):
+        mask[: int(round(_curve(lip_pts, x))) + 1, x] = False
+
+    found = base_arr.copy()
+    found[mask] = empty_arr[mask]
+
+    # The top tread sits on the lip. Put the deck glass back, then rebuild the face.
+    for x in range(600, 996):
+        y_lip = int(round(_curve(lip_pts, x)))
+        band = base_arr[y_lip - 48 : y_lip - 22, max(0, x - 2) : x + 3]
+        band_lum = band.astype(np.int16).sum(axis=2)
+        good = band[band_lum > 220]
+        deck = np.median(good.astype(np.float32), axis=0) if len(good) >= 4 else base_arr[max(0, y_lip - 30), x].astype(np.float32)
+        deck_lum = float(deck.sum())
+        for y in range(y_lip - 24, y_lip):
+            if found[y, x].astype(np.int16).sum() > deck_lum + 36 or lum[y, x] > deck_lum + 50:
+                grain = base_arr[max(0, y_lip - 30), x].astype(np.float32) - deck
+                found[y, x] = np.clip(deck + grain * 0.35, 0, 255).astype(np.uint8)
+        found[y_lip, x] = np.array([218, 234, 246], dtype=np.uint8)
+        y_bot = int(round(_curve(bot_pts, x)))
+        for y in range(y_lip + 1, y_bot + 1):
+            u = (y - y_lip) / float(max(1, y_bot - y_lip))
+            src_y = int(round(1258 + u * (1354 - 1258)))
+            found[y, x] = base_arr[min(height - 1, max(0, src_y)), 1040]
+        found[y_bot, x] = np.clip(found[y_bot, x].astype(np.int16) + 26, 0, 255).astype(np.uint8)
+
+    lum_found = found.astype(np.int16).sum(axis=2)
+    for x in range(520, 996):
+        y_bot = int(round(_curve(bot_pts, min(max(x, 600), 1000))))
+        for y in range(y_bot + 2, min(height, 1500)):
+            if lum_found[y, x] > 136:
+                found[y, x] = empty_arr[y, x]
+
+    for x in range(972, 1004):
+        t = (x - 972) / 32.0
+        y0 = int(round(_curve(lip_pts, min(x, 1000))))
+        y1 = int(round(_curve(bot_pts, min(x, 1000)))) + 3
+        for y in range(y0, min(height, y1)):
+            if lum[y, x] < 170:
+                continue
+            found[y, x] = np.clip(
+                found[y, x].astype(np.float32) * (1.0 - t) + base_arr[y, x].astype(np.float32) * t,
+                0,
+                255,
+            ).astype(np.uint8)
+    return Image.fromarray(found)
+
+
+def build_roof_panel(wall, roof, count):
+    """Reveal the roof in three panels along the left-to-right roof axis."""
+    wall_arr = np.array(wall.convert("RGB")).astype(np.float32)
+    roof_arr = np.array(roof.convert("RGB")).astype(np.float32)
+    height, width = wall_arr.shape[:2]
+    diff = np.abs(roof_arr - wall_arr).sum(axis=2) > 24
+    rows = np.arange(height)[:, None]
+    roof_mask = diff & (rows < 1000)
+    roof_mask = np.array(
+        Image.fromarray((roof_mask.astype(np.uint8) * 255)).filter(ImageFilter.MaxFilter(15))
+    ) > 0
+    roof_mask &= rows < 1020
+    left = np.array([516.0, 604.0])
+    right = np.array([1852.0, 592.0])
+    axis = right - left
+    axis_len = float(np.dot(axis, axis))
+    yy, xx = np.mgrid[0:height, 0:width]
+    across = ((xx - left[0]) * axis[0] + (yy - left[1]) * axis[1]) / axis_len
+    edge = count / 3.0
+    feather = 0.03
+    alpha = np.clip((edge + feather - across) / (2.0 * feather), 0.0, 1.0).astype(np.float32)
+    alpha = np.where(roof_mask, alpha, 0.0)
+    out = wall_arr * (1.0 - alpha[:, :, None]) + roof_arr * alpha[:, :, None]
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+def build_progress_plates():
+    """Cut empty ground, foundation-only, and smooth roof panels from local plates."""
+    base = Image.open(OUT / "level1-base.png").convert("RGB")
+    wall = Image.open(OUT / "level1-wall-4.png").convert("RGB")
+    roof = Image.open(OUT / "level1-roof.png").convert("RGB")
+    arr = np.array(base).astype(np.int16)
+    lum = arr.sum(axis=2)
+    rows = np.arange(base.size[1])[:, None]
+    platform = (lum > 118) & (rows > 840)
+    glow = np.array(
+        Image.fromarray((platform.astype(np.uint8) * 255)).filter(ImageFilter.MaxFilter(21))
+    ) > 0
+    empty = _sky_fill_mask(base, glow & (rows > 820))
+    foundation = build_foundation_plate(base, empty)
+    roof_1 = build_roof_panel(wall, roof, 1)
+    roof_2 = build_roof_panel(wall, roof, 2)
+
+    empty.save(OUT / "level1-empty.png", optimize=True)
+    foundation.save(OUT / "level1-foundation.png", optimize=True)
+    roof_1.save(OUT / "level1-roof-1.png", optimize=True)
+    roof_2.save(OUT / "level1-roof-2.png", optimize=True)
+    print("level1-empty.png", empty.size)
+    print("level1-foundation.png", foundation.size)
+    print("level1-roof-1.png", roof_1.size)
+    print("level1-roof-2.png", roof_2.size)
+
+
 def main():
     complete = remove_title(Image.open(target_path()).convert("RGB"))
     base = empty_base(complete)
@@ -2024,7 +2176,11 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     owl.save(OUT / "level1-golden-owl.png", optimize=True)
     print("level1-golden-owl.png", owl.size)
+    build_progress_plates()
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == "--progress-plates":
+        build_progress_plates()
+    else:
+        main()
