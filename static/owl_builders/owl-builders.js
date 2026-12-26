@@ -775,6 +775,7 @@
     var name = artForState();
     var next = "/static/owl_builders/art/" + name;
     if (level1Art.getAttribute("src") !== next) level1Art.setAttribute("src", next);
+    level1Art.dataset.plate = name === "level1-empty.png" ? "empty" : "built";
     level1Art.hidden = false;
     if (canvas) canvas.style.opacity = "0";
     frameLevel1Art();
@@ -798,17 +799,20 @@
     var height = stage.clientHeight || 1;
     var artW = 1152;
     var artH = 864;
-    var phone = width <= 420;
-    var maxW = phone ? width - 4 : Math.min(width - 24, 1240);
-    var maxH = phone ? height - 80 : height - 8;
-    var scale = Math.min(maxW / artW, maxH / artH);
+    var content = { x: 148, y: 208, w: 860, h: 530 };
+    var phone = (window.innerWidth || width) <= 480;
+    var targetW = phone ? width : Math.min(width - 160, 1120);
+    var targetH = phone ? Math.min(height - 88, targetW * content.h / content.w) : Math.min(height - 16, 652);
+    var scale = phone ? targetW / content.w : Math.min(targetW / content.w, targetH / content.h);
     var drawW = artW * scale;
     var drawH = artH * scale;
+    var left = (width - content.w * scale) / 2 - content.x * scale;
+    var top = (height - content.h * scale) / 2 - content.y * scale;
     return {
       width: width,
       height: height,
-      left: (width - drawW) / 2,
-      top: Math.max(4, (height - drawH) / 2),
+      left: left,
+      top: top,
       scale: scale,
       drawW: drawW,
       drawH: drawH
@@ -830,12 +834,21 @@
     var finished = level1Owl.dataset.finished === "1";
     var spots = currentSpots();
     var slot = spots[0] || { x: 576, y: 560 };
-    var footX = finished ? 700 : slot.x + 150;
-    var footY = finished ? 300 : slot.y - 20;
-    var owlW = (finished ? 188 : 168) * box.scale;
+    var owlW = finished ? 168 : 132;
     var owlH = owlW * (696 / 1116);
-    var owlLeft = box.left + footX * box.scale - owlW / 2;
-    var owlTop = box.top + footY * box.scale - owlH * 0.92;
+    var center = nestCenter();
+    var owlLeft;
+    var owlTop;
+    if (finished) {
+      owlLeft = box.left + 760 * box.scale - owlW / 2;
+      owlTop = box.top + 300 * box.scale - owlH * 0.7;
+    } else if (lifted) {
+      owlLeft = Math.min(box.width - owlW - 16, center.x + 118);
+      owlTop = Math.max(12, center.y + 36);
+    } else {
+      owlLeft = box.left + (slot.x + 168) * box.scale - owlW / 2;
+      owlTop = box.top + (slot.y - 8) * box.scale - owlH * 0.92;
+    }
     level1Owl.style.width = owlW + "px";
     level1Owl.style.height = owlH + "px";
     level1Owl.style.left = owlLeft + "px";
@@ -858,8 +871,8 @@
   function nestCenter() {
     var box = stageBox();
     return {
-      x: box.left + box.drawW / 2,
-      y: box.top + box.drawH / 2
+      x: box.width / 2,
+      y: box.height / 2
     };
   }
 

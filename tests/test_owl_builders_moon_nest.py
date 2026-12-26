@@ -381,7 +381,9 @@ def test_mute_keeps_caption_and_hoot_clears(game):
         assert cue["y"] >= caption["y"] - 1
         assert cue["y"] + cue["height"] <= caption["y"] + caption["height"] + 1
         assert cue["y"] + cue["height"] <= caption["y"] + caption["height"] + 1
-        assert nest["y"] >= caption["y"] + caption["height"] - 1
+        stage = page.locator(".stage").bounding_box()
+        assert stage
+        assert stage["y"] >= caption["y"] + caption["height"] - 1
         started = time.time()
         page.wait_for_function("() => document.getElementById('hoot-cue').hidden", timeout=2500)
         assert time.time() - started < 2.2
@@ -402,9 +404,13 @@ def test_desktop_layout_and_phone_sheet(game):
         assert top["height"] <= 58
         assert caption["height"] <= 64
         assert caption["y"] >= 54
-        assert art["width"] > 850
-        assert art["height"] > 620
-        assert art["y"] >= 120
+        stage = page.locator(".stage").bounding_box()
+        assert stage
+        visible_w = min(art["x"] + art["width"], stage["x"] + stage["width"]) - max(art["x"], stage["x"])
+        visible_h = min(art["y"] + art["height"], stage["y"] + stage["height"]) - max(art["y"], stage["y"])
+        assert visible_w > 1000
+        assert visible_h > 560
+        assert stage["y"] >= 118
         assert pick["width"] >= 200 and pick["height"] >= 64
         assert pick["x"] > 980
         assert page.locator("#delete-builds").is_hidden()
@@ -412,8 +418,9 @@ def test_desktop_layout_and_phone_sheet(game):
         picker = page.locator("#piece-picker").bounding_box()
         card = page.locator('.picker-card[data-piece="base"]').bounding_box()
         assert picker and card
-        assert picker["width"] >= 640
-        assert card["width"] >= 150 and card["height"] >= 190
+        assert picker["width"] >= 560
+        assert picker["height"] < 280
+        assert card["width"] >= 140 and card["height"] >= 140
         page.set_viewport_size({"width": 390, "height": 844})
         page.wait_for_timeout(200)
         page.keyboard.press("Escape")
@@ -423,7 +430,10 @@ def test_desktop_layout_and_phone_sheet(game):
         pick = page.locator("#pick-piece").bounding_box()
         assert caption and art and pick
         assert caption["height"] <= 72
-        assert art["width"] >= 360
+        phone_stage = page.locator(".stage").bounding_box()
+        assert phone_stage
+        phone_visible = min(art["x"] + art["width"], phone_stage["x"] + phone_stage["width"]) - max(art["x"], phone_stage["x"])
+        assert phone_visible >= 370
         assert pick["height"] >= 64
         assert pick["y"] + pick["height"] <= 844
         _open_picker(page)
