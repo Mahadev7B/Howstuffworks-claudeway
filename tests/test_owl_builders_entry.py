@@ -165,8 +165,16 @@ def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
     assert "level1-complete.png" in js
     assert "level1-empty.png" in js
     assert "level1-foundation.png" in js
-    assert "level1CaptionsOnly" in js
+    assert "speechSynthesis" in js
+    assert "level1UsesSpeech" in js
     assert 'data-level") === "1"' in js
+    assert "Pick a piece" in html
+    assert "Left roof" in html
+    assert "Middle roof" in html
+    assert "Right roof" in html
+    assert "Lower" not in html
+    assert 'id="rotate-piece"' not in html
+    assert 'id="place-piece"' not in html
     forget = js.split("function forgetPlayer", 1)[1].split("deleteBtn.addEventListener", 1)[0]
     assert "stopVoice()" in forget
     art = ROOT / "static/owl_builders/art"

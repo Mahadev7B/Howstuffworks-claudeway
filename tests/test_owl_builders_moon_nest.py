@@ -1,17 +1,24 @@
-"""Playwright coverage for the Level 1 Moon Nest character build."""
+"""Playwright coverage for the Level 1 Moon Nest pick-and-drag build."""
 
 import os
-import secrets
 import threading
+import time
 
 import psycopg
 import pytest
 
-from lesson_platform import owl_builders as rules
 from lesson_platform import owl_builders_store as store
 from lesson_platform import ratelimit
 
 DSN = os.getenv("TEST_DATABASE_URL", "postgresql:///owl_builders_test")
+
+BASE_LINE = "Okay, now you have chosen the base first. So drag and drop it on the base."
+STEP_LINE = "Okay, now you chose the step. So drag and drop it on the step."
+WALL_LINE = "Okay, now you chose the wall. Now drag and drop it on any of the walls."
+ROOF_LINE = "Okay, now you chose a roof piece. So drag and drop it on the roof."
+MISS_LINE = "Almost. Drag it onto its spot on the nest."
+DONE_LINE = "You did it! The nest is cozy, and a tiny egg is resting here."
+ROUND_LINE = "The round piece wiggles, giggling."
 
 
 @pytest.fixture
@@ -33,7 +40,7 @@ def game(monkeypatch):
     ratelimit.reset()
 
 
-def _page(game):
+def _page(game, viewport=None, has_touch=False):
     playwright = pytest.importorskip("playwright.sync_api")
     from werkzeug.serving import make_server
 
@@ -47,11 +54,16 @@ def _page(game):
         pw.stop()
         server.shutdown()
         pytest.skip("Chromium is not available: " + type(exc).__name__)
-    page = browser.new_page(viewport={"width": 1280, "height": 720})
-    return server, pw, browser, page, "http://127.0.0.1:%s/play/owl-builders" % server.server_port
+    context = browser.new_context(
+        viewport=viewport or {"width": 1280, "height": 800},
+        has_touch=has_touch,
+    )
+    page = context.new_page()
+    return server, pw, browser, context, page, "http://127.0.0.1:%s/play/owl-builders" % server.server_port
 
 
-def _close(server, pw, browser):
+def _close(server, pw, browser, context):
+    context.close()
     browser.close()
     pw.stop()
     server.shutdown()
@@ -71,188 +83,354 @@ def _plan(page):
     page.wait_for_function("() => document.getElementById('level1-owl').dataset.mood === 'owl-tilt'")
     for name in ("base", "step", "wall"):
         page.locator('[data-plan="%s"]' % name).click()
-    page.wait_for_function(
-        "() => document.getElementById('step-label').textContent === 'Foundation base'"
-    )
+    page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
 
 
-def _box_ok(page, selector):
-    box = page.locator(selector).bounding_box()
+def _open_picker(page):
+    page.locator("#pick-piece").click()
+    page.wait_for_function("() => !document.getElementById('piece-picker').hidden")
+
+
+def _lift(page, selector):
+    _open_picker(page)
+    page.locator(selector).click()
+    page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
+
+
+def _spot(page):
+    box = page.locator("#drop-spot").bounding_box()
     assert box is not None
-    assert box["width"] >= 60 and box["height"] >= 60
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
-def test_planning_archive_controls_and_level_clear(game):
-    server, pw, browser, page, url = _page(game)
+def _drag_mouse(page, x, y):
+    piece = page.locator("#lifted-piece").bounding_box()
+    assert piece is not None
+    page.mouse.move(piece["x"] + piece["width"] / 2, piece["y"] + piece["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(x, y, steps=8)
+    page.mouse.up()
+
+
+def _drag_touch(page, x, y):
+    piece = page.locator("#lifted-piece").bounding_box()
+    assert piece is not None
+    start_x = piece["x"] + piece["width"] / 2
+    start_y = piece["y"] + piece["height"] / 2
+    session = page.context.new_cdp_session(page)
+    session.send("Input.dispatchTouchEvent", {
+        "type": "touchStart",
+        "touchPoints": [{"x": start_x, "y": start_y}],
+    })
+    session.send("Input.dispatchTouchEvent", {
+        "type": "touchMove",
+        "touchPoints": [{"x": x, "y": y}],
+    })
+    session.send("Input.dispatchTouchEvent", {
+        "type": "touchEnd",
+        "touchPoints": [],
+    })
+
+
+def _place_mouse(page, selector):
+    _lift(page, selector)
+    x, y = _spot(page)
+    _drag_mouse(page, x, y)
+
+
+def test_planning_picker_drag_and_level_clear(game):
+    server, pw, browser, context, page, url = _page(game)
     try:
         stale_audio = []
         page.on("request", lambda request: stale_audio.append(request.url) if request.url.endswith((".opus", ".mp3")) else None)
+        page.goto(url, wait_until="networkidle")
+        assert page.locator("#delete-builds").is_visible()
         _start_build(page, url)
         assert "level1-empty.png" in (page.locator("#level1-art").get_attribute("src") or "")
         assert page.locator("#plan-icons .plan-icon").count() == 3
         assert page.locator("#level1-owl").is_visible()
-        assert page.locator("#carry-piece").is_hidden()
+        assert page.locator("#lifted-piece").is_hidden()
         assert "order we build" in page.locator("#plan-prompt").inner_text()
-        assert page.locator("#delete-builds").is_visible()
-        header = page.locator(".topbar").bounding_box()
-        delete = page.locator("#delete-builds").bounding_box()
-        assert header and delete and delete["y"] > header["y"] + header["height"]
         _plan(page)
+        assert page.locator("#delete-builds").is_hidden()
 
+        assert page.locator("#pick-piece").is_visible()
+        assert page.locator("#piece-picker").is_hidden()
+        assert page.locator("#place-piece").count() == 0
+        assert page.locator("#rotate-piece").count() == 0
+        assert page.locator("#slot-glow").count() == 0
+        body = page.inner_text("body")
+        assert "Lower" not in body
+        assert "Turn" not in body
+
+        _open_picker(page)
+        assert page.locator("#picker-title").inner_text() == "Pick a piece"
+        assert page.locator('.picker-card[data-piece="base"] .piece-name').inner_text() == "Base"
+        assert page.locator('.picker-card[data-piece="step"] .piece-name').inner_text() == "Step"
+        assert page.locator('.picker-card[data-piece="notched_wall"] .piece-name').inner_text() == "Wall"
         page.locator('[data-piece="round"]').click()
         page.wait_for_function(
-            "() => document.getElementById('caption').textContent.indexOf('rolls away') !== -1"
+            "() => document.getElementById('caption').textContent.indexOf('wiggles, giggling') !== -1"
         )
-        assert page.locator('[data-piece="base"]').is_visible()
-        assert page.locator('[data-piece="step"]').is_visible()
-        assert page.locator('[data-piece="notched_wall"]').is_visible()
-        wall_html = page.locator('[data-piece="notched_wall"] .shape-wall').inner_html()
-        assert "notch" in wall_html
-        assert "triangle" not in wall_html and "wedge" not in wall_html
-
-        for selector in ("#move-left", "#move-right", "#place-piece"):
-            _box_ok(page, selector)
-        slot = page.locator("#slot-glow")
-        house = page.locator("#level1-art").bounding_box()
-        for selector in ("#piece-archive", "#touch-pad"):
-            dock = page.locator(selector).bounding_box()
-            assert dock and house
-            assert dock["y"] >= house["y"] + house["height"] * 0.72
-
-        page.locator('[data-piece="base"]').click()
-        page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
-        page.locator("#place-piece").click()
-        page.wait_for_function(
-            "() => document.getElementById('slot-glow').dataset.glow === 'pale'"
-            " && document.getElementById('level1-owl').dataset.mood === 'owl-shake'"
-            " && document.getElementById('step-label').textContent === 'Foundation base'"
-        )
-        page.keyboard.press("ArrowRight")
-        page.wait_for_function("() => document.getElementById('slot-glow').dataset.glow === 'amber'")
-        page.keyboard.press("ArrowUp")
-        page.wait_for_function(
-            "() => document.getElementById('step-label').textContent === 'The steps'"
-            " && document.getElementById('level1-art').getAttribute('src').indexOf('level1-foundation.png') !== -1"
-        )
-
+        assert page.locator('[data-piece="round"]').is_visible()
         page.locator('[data-piece="step"]').click()
-        page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
-        page.keyboard.press("d")
-        page.keyboard.press(" ")
         page.wait_for_function(
-            "() => document.getElementById('step-label').textContent === 'Glass wall'"
-            " && document.getElementById('level1-art').getAttribute('src').indexOf('level1-base.png') !== -1"
+            "() => document.getElementById('caption').textContent.indexOf('tilts its head') !== -1"
         )
+        page.locator('[data-piece="base"]').click()
+        page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
+        assert page.locator("#piece-picker").is_hidden()
+        assert page.locator("#caption").inner_text() == BASE_LINE
+        lifted = page.locator("#lifted-piece").bounding_box()
+        art = page.locator("#level1-art").bounding_box()
+        assert lifted and art
+        assert abs((lifted["x"] + lifted["width"] / 2) - (art["x"] + art["width"] / 2)) < 40
+        assert max(lifted["width"], lifted["height"]) >= 140
 
-        _box_ok(page, "#rotate-piece")
+        miss_x = art["x"] + 24
+        miss_y = art["y"] + 24
+        _drag_mouse(page, miss_x, miss_y)
+        page.wait_for_function(
+            "() => document.getElementById('caption').textContent.indexOf('Almost. Drag it onto its spot') !== -1"
+            " && !document.getElementById('lifted-piece').hidden"
+        )
+        page.wait_for_function(
+            """() => {
+              const piece = document.getElementById('lifted-piece').getBoundingClientRect();
+              const art = document.getElementById('level1-art').getBoundingClientRect();
+              const dx = (piece.x + piece.width / 2) - (art.x + art.width / 2);
+              const dy = (piece.y + piece.height / 2) - (art.y + art.height / 2);
+              return Math.sqrt(dx * dx + dy * dy) < 50;
+            }"""
+        )
+        returned = page.locator("#lifted-piece").bounding_box()
+        assert returned
+        assert abs((returned["x"] + returned["width"] / 2) - (art["x"] + art["width"] / 2)) < 50
+
+        x, y = _spot(page)
+        _drag_mouse(page, x, y)
+        page.wait_for_function(
+            "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-foundation.png') !== -1"
+        )
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+        page.wait_for_function("() => document.getElementById('hoot-cue').hidden", timeout=2500)
+
+        _lift(page, '[data-piece="step"]')
+        assert page.locator("#caption").inner_text() == STEP_LINE
+        x, y = _spot(page)
+        _drag_mouse(page, x, y)
+        page.wait_for_function(
+            "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-base.png') !== -1"
+        )
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+
+        _open_picker(page)
         page.locator('[data-piece="notched_wall"]').click()
-        page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
-        assert page.locator("#carry-piece").get_attribute("data-kind") == "notched_wall"
-        assert page.locator("#carry-piece .carry-notch").is_visible()
-        page.keyboard.press("ArrowRight")
-        page.keyboard.press("ArrowRight")
-        page.keyboard.press("ArrowUp")
+        page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
+        assert page.locator("#caption").inner_text() == WALL_LINE
+        assert page.locator("#lifted-piece").get_attribute("data-kind") == "notched_wall"
+        assert page.locator("#lifted-piece .lift-notch").is_visible()
+        wall = page.locator("#lifted-piece").bounding_box()
+        notch = page.locator("#lifted-piece .lift-notch").bounding_box()
+        assert wall and notch
+        assert notch["x"] > wall["x"] + wall["width"] * 0.45
+        x, y = _spot(page)
+        _drag_mouse(page, x, y)
         page.wait_for_function(
-            "() => document.getElementById('slot-glow').dataset.glow === 'pale'"
-            " && document.getElementById('step-label').textContent === 'Glass wall'"
+            "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-wall-4.png') !== -1"
         )
-        page.keyboard.press("r")
-        page.keyboard.press("r")
-        page.keyboard.press("r")
-        page.wait_for_function("() => document.getElementById('slot-glow').dataset.glow === 'amber'")
-        page.locator("#place-piece").click()
-        page.wait_for_function(
-            "() => document.getElementById('step-label').textContent === 'Roof piece one'"
-        )
-        assert page.locator(".roof-piece").count() == 3
-        assert page.locator('[data-piece="round"]').is_hidden()
-        page.keyboard.press("w")
-        page.wait_for_function("() => document.getElementById('level1-owl').dataset.mood === 'owl-forward'")
-        page.keyboard.press("s")
-        page.wait_for_function("() => document.getElementById('level1-owl').dataset.mood === 'owl-back'")
-        page.keyboard.press("a")
-        page.wait_for_function("() => document.getElementById('level1-owl').dataset.mood === 'owl-left'")
-        page.keyboard.press("d")
-        page.wait_for_function("() => document.getElementById('level1-owl').dataset.mood === 'owl-right'")
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
 
+        _open_picker(page)
+        assert page.locator('.roof-piece[data-roof="1"] .piece-name').inner_text() == "Left roof"
+        assert page.locator('.roof-piece[data-roof="2"] .piece-name').inner_text() == "Middle roof"
+        assert page.locator('.roof-piece[data-roof="3"] .piece-name').inner_text() == "Right roof"
         page.locator('.roof-piece[data-roof="1"]').click()
-        page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
-        page.locator("#place-piece").click()
+        page.wait_for_function("() => document.getElementById('caption').textContent.indexOf('roof piece') !== -1")
+        assert page.locator("#caption").inner_text() == ROOF_LINE
+        x, y = _spot(page)
+        _drag_mouse(page, x, y)
         page.wait_for_function(
-            "() => document.getElementById('step-label').textContent === 'Roof piece two'"
-            " && document.getElementById('level1-art').getAttribute('src').indexOf('level1-roof-1.png') !== -1"
+            "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-roof-1.png') !== -1"
         )
-        page.locator('.roof-piece[data-roof="2"]').click()
-        page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
-        page.locator("#move-right").click()
-        page.locator("#place-piece").click()
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+
+        _place_mouse(page, '.roof-piece[data-roof="2"]')
         page.wait_for_function(
-            "() => document.getElementById('step-label').textContent === 'Roof piece three'"
-            " && document.getElementById('level1-art').getAttribute('src').indexOf('level1-roof-2.png') !== -1"
+            "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-roof-2.png') !== -1"
         )
-        page.locator('.roof-piece[data-roof="3"]').click()
-        page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
-        page.locator("#move-right").click()
-        page.locator("#move-right").click()
-        page.locator("#place-piece").click()
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+        _place_mouse(page, '.roof-piece[data-roof="3"]')
         page.wait_for_function(
-            "() => document.getElementById('step-label').textContent === 'Your home'"
+            "() => document.getElementById('caption').textContent.indexOf('tiny egg') !== -1"
         )
+        assert page.locator("#caption").inner_text() == DONE_LINE
         assert page.locator(".leaf-bed").is_visible()
         assert page.locator(".twig-table").is_visible()
         assert page.locator(".firefly-lantern").is_visible()
         assert page.locator("#tiny-egg").is_visible()
         assert page.locator("#complete-badge").is_visible()
         assert page.locator("#moon-dust").is_visible()
+        assert page.locator("#delete-builds").is_visible()
         body = page.inner_text("body").lower()
         assert "score" not in body
         assert "timer" not in body
         page.locator("#mute").click()
         assert page.locator("#mute").get_attribute("aria-pressed") == "true"
+        assert page.locator("#stop-voice").is_visible()
         page.locator("#stop-voice").click()
-        assert page.locator("#hoot-cue").is_hidden()
-        assert page.evaluate("() => typeof (window.AudioContext || window.webkitAudioContext) === 'function'")
-        badge = page.locator("#complete-badge").bounding_box()
-        owl = page.locator("#level1-owl").bounding_box()
-        stage = page.locator(".stage").bounding_box()
-        bed = page.locator(".leaf-bed").bounding_box()
-        egg = page.locator("#tiny-egg").bounding_box()
-        assert badge and owl and stage and bed and egg
-        assert owl["y"] >= stage["y"] + stage["height"] * 0.15
-        assert badge["x"] > owl["x"] + owl["width"] or badge["y"] + badge["height"] < owl["y"]
-        assert bed["y"] > stage["y"] + stage["height"] * 0.35
-        assert egg["y"] > stage["y"] + stage["height"] * 0.35
-        assert page.locator(".dust-bit").count() >= 8
+        assert page.locator("#caption").inner_text() == DONE_LINE
         assert stale_audio == []
         assert page.evaluate("() => Array.from(document.querySelectorAll('audio')).every((node) => node.paused)")
     finally:
-        _close(server, pw, browser)
+        _close(server, pw, browser, context)
 
 
-def test_mobile_touch_targets_stay_large(game):
-    server, pw, browser, page, url = _page(game)
+def test_touch_drag_snaps_the_base(game):
+    server, pw, browser, context, page, url = _page(game, has_touch=True)
     try:
-        page.set_viewport_size({"width": 390, "height": 844})
         _start_build(page, url)
         _plan(page)
-        for selector in ("#move-left", "#move-right", "#place-piece"):
-            _box_ok(page, selector)
-        page.locator('[data-piece="base"]').click()
-        page.wait_for_function("() => !document.getElementById('slot-glow').hidden")
-        slot = page.locator("#slot-glow").bounding_box()
-        stage = page.locator(".stage").bounding_box()
-        assert slot and stage
-        assert slot["width"] > 20 and slot["height"] > 10
-        assert slot["x"] >= stage["x"]
-        assert slot["y"] >= stage["y"]
-        assert slot["x"] + slot["width"] <= stage["x"] + stage["width"]
-        assert slot["y"] + slot["height"] <= stage["y"] + stage["height"]
-        owl = page.locator("#level1-owl").bounding_box()
-        assert owl and owl["width"] > 40
-        cue = page.locator("#hoot-cue")
-        if cue.is_visible():
-            cue_box = cue.bounding_box()
-            assert cue_box["x"] >= stage["x"]
-            assert cue_box["x"] + cue_box["width"] <= stage["x"] + stage["width"] + 1
+        _lift(page, '[data-piece="base"]')
+        x, y = _spot(page)
+        _drag_touch(page, x, y)
+        page.wait_for_function(
+            "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-foundation.png') !== -1"
+        )
     finally:
-        _close(server, pw, browser)
+        _close(server, pw, browser, context)
+
+
+def test_keyboard_can_finish_the_level(game):
+    server, pw, browser, context, page, url = _page(game)
+    try:
+        _start_build(page, url)
+        _plan(page)
+        page.locator("#pick-piece").focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function("() => !document.getElementById('piece-picker').hidden")
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowLeft")
+        page.locator('.picker-card[data-piece="base"]').focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
+
+        def key_drop():
+            spot = page.locator("#drop-spot").bounding_box()
+            piece = page.locator("#lifted-piece").bounding_box()
+            assert spot and piece
+            target_x = spot["x"] + spot["width"] / 2
+            target_y = spot["y"] + spot["height"] / 2
+            cx = piece["x"] + piece["width"] / 2
+            cy = piece["y"] + piece["height"] / 2
+            while abs(target_x - cx) > 20:
+                page.keyboard.press("ArrowRight" if target_x > cx else "ArrowLeft")
+                piece = page.locator("#lifted-piece").bounding_box()
+                cx = piece["x"] + piece["width"] / 2
+            while abs(target_y - cy) > 20:
+                page.keyboard.press("ArrowDown" if target_y > cy else "ArrowUp")
+                piece = page.locator("#lifted-piece").bounding_box()
+                cy = piece["y"] + piece["height"] / 2
+            page.keyboard.press("Enter")
+
+        key_drop()
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+        for selector in (
+            '[data-piece="step"]',
+            '[data-piece="notched_wall"]',
+            '.roof-piece[data-roof="1"]',
+            '.roof-piece[data-roof="2"]',
+            '.roof-piece[data-roof="3"]',
+        ):
+            page.locator("#pick-piece").focus()
+            page.keyboard.press("Enter")
+            page.wait_for_function("() => !document.getElementById('piece-picker').hidden")
+            page.locator(selector).focus()
+            page.keyboard.press("Enter")
+            page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
+            key_drop()
+            page.wait_for_function(
+                "() => !document.getElementById('pick-piece').hidden || !document.getElementById('complete-badge').hidden"
+            )
+        page.wait_for_function("() => !document.getElementById('complete-badge').hidden")
+        assert page.locator("#caption").inner_text() == DONE_LINE
+    finally:
+        _close(server, pw, browser, context)
+
+
+def test_mute_keeps_caption_and_hoot_clears(game):
+    server, pw, browser, context, page, url = _page(game)
+    try:
+        _start_build(page, url)
+        _plan(page)
+        assert page.locator("#stop-voice").is_visible()
+        _lift(page, '[data-piece="base"]')
+        assert page.locator("#caption").inner_text() == BASE_LINE
+        page.locator("#mute").click()
+        assert page.locator("#mute").get_attribute("aria-pressed") == "true"
+        assert page.locator("#caption").inner_text() == BASE_LINE
+        page.locator("#stop-voice").click()
+        assert page.locator("#caption").inner_text() == BASE_LINE
+        x, y = _spot(page)
+        _drag_mouse(page, x, y)
+        page.wait_for_function("() => !document.getElementById('hoot-cue').hidden")
+        cue = page.locator("#hoot-cue").bounding_box()
+        caption = page.locator(".caption-bar").bounding_box()
+        nest = page.locator("#level1-art").bounding_box()
+        assert cue and caption and nest
+        assert cue["y"] >= caption["y"] - 1
+        assert cue["y"] + cue["height"] <= caption["y"] + caption["height"] + 1
+        assert cue["y"] + cue["height"] <= caption["y"] + caption["height"] + 1
+        assert nest["y"] >= caption["y"] + caption["height"] - 1
+        started = time.time()
+        page.wait_for_function("() => document.getElementById('hoot-cue').hidden", timeout=2500)
+        assert time.time() - started < 2.2
+    finally:
+        _close(server, pw, browser, context)
+
+
+def test_desktop_layout_and_phone_sheet(game):
+    server, pw, browser, context, page, url = _page(game)
+    try:
+        _start_build(page, url)
+        _plan(page)
+        top = page.locator(".topbar").bounding_box()
+        caption = page.locator(".caption-bar").bounding_box()
+        art = page.locator("#level1-art").bounding_box()
+        pick = page.locator("#pick-piece").bounding_box()
+        assert top and caption and art and pick
+        assert top["height"] <= 58
+        assert caption["height"] <= 64
+        assert caption["y"] >= 54
+        assert art["width"] > 850
+        assert art["height"] > 620
+        assert art["y"] >= 120
+        assert pick["width"] >= 200 and pick["height"] >= 64
+        assert pick["x"] > 980
+        assert page.locator("#delete-builds").is_hidden()
+        _open_picker(page)
+        picker = page.locator("#piece-picker").bounding_box()
+        card = page.locator('.picker-card[data-piece="base"]').bounding_box()
+        assert picker and card
+        assert picker["width"] >= 640
+        assert card["width"] >= 150 and card["height"] >= 190
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(200)
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => document.getElementById('piece-picker').hidden")
+        caption = page.locator(".caption-bar").bounding_box()
+        art = page.locator("#level1-art").bounding_box()
+        pick = page.locator("#pick-piece").bounding_box()
+        assert caption and art and pick
+        assert caption["height"] <= 72
+        assert art["width"] >= 360
+        assert pick["height"] >= 64
+        assert pick["y"] + pick["height"] <= 844
+        _open_picker(page)
+        sheet = page.locator("#piece-picker").bounding_box()
+        card = page.locator('.picker-card[data-piece="base"]').bounding_box()
+        assert sheet and card
+        assert sheet["y"] > 400
+        assert card["width"] >= 88 and card["height"] >= 104
+    finally:
+        _close(server, pw, browser, context)

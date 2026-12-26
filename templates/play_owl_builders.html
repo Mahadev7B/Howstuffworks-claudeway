@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <title>Owl Builders — Your first home</title>
+  <title>Owl Builders — Moon Nest</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fonts.css') }}">
   <link rel="stylesheet" href="{{ game_css }}">
@@ -12,14 +12,13 @@
 <body data-audio-base="{{ audio_base }}">
   <div class="game" data-level="1">
     <header class="topbar">
-      <img class="owl" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="" width="72" height="74">
+      <img class="owl" src="{{ url_for('static', filename='brand/owl-cutout.png') }}" alt="" width="40" height="42">
       <div class="titles">
-        <p class="game-title">Owl Builders</p>
-        <h1 id="home-title">Your first home</h1>
+        <h1 id="home-title">Moon Nest</h1>
       </div>
       <div class="controls">
         <button type="button" id="replay" hidden>Hear it again</button>
-        <button type="button" id="stop-voice" hidden>Stop voice</button>
+        <button type="button" id="stop-voice" hidden aria-label="Stop voice">Stop voice</button>
         <button type="button" id="mute" aria-pressed="false" aria-label="Mute" hidden>
           <svg class="sound-on" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/>
@@ -34,16 +33,25 @@
       </div>
     </header>
 
+    <div class="caption-bar" role="status" aria-live="polite">
+      <p id="caption"></p>
+      <div id="hoot-cue" class="hoot-cue" hidden>hoo-hoo</div>
+    </div>
+
     <main class="stage">
-      <p id="step-label" class="step-label"></p>
-      <p id="piece-label" class="piece-label"></p>
+      <p id="step-label" class="step-label" hidden></p>
+      <p id="piece-label" class="piece-label" hidden></p>
       <img id="level1-art" alt="" hidden>
-      <canvas id="scene" aria-label="A glowing glass home on a dark night grid"></canvas>
+      <canvas id="scene" aria-label="A glowing glass nest on a dark night"></canvas>
       <div id="nest-floor" class="nest-floor" hidden></div>
-      <div id="slot-glow" class="slot-glow" hidden aria-hidden="true"></div>
-      <div id="carry-piece" class="carry-piece" hidden aria-hidden="true"><span class="carry-notch"></span></div>
+      <div id="drop-spot" class="drop-spot" hidden aria-hidden="true"></div>
+      <button type="button" id="lifted-piece" class="lifted-piece" hidden aria-label="Lifted nest piece">
+        <span class="lift-shape lift-base"></span>
+        <span class="lift-shape lift-step"></span>
+        <span class="lift-shape lift-wall"><span class="lift-notch"></span></span>
+        <span class="lift-shape lift-roof"></span>
+      </button>
       <img id="level1-owl" alt="" hidden>
-      <div id="hoot-cue" class="hoot-cue" hidden aria-hidden="true">hoo-hoo</div>
       <div id="nest-aura" class="nest-aura" hidden aria-hidden="true"></div>
       <div id="furniture" class="furniture" hidden>
         <div class="leaf-bed" title="Leaf bed">
@@ -79,8 +87,56 @@
       </div>
       <div id="moon-dust" class="moon-dust" hidden aria-hidden="true"></div>
       <p id="plan-prompt" class="plan-prompt" hidden>Tap the three pieces in the order we build.</p>
+      <div id="plan-icons" class="plan-icons" hidden>
+        <button type="button" class="plan-icon" data-plan="base" aria-label="Base">
+          <span class="plan-shape plan-base"></span>
+          <span class="piece-name">Base</span>
+        </button>
+        <button type="button" class="plan-icon" data-plan="step" aria-label="Step">
+          <span class="plan-shape plan-step"></span>
+          <span class="piece-name">Step</span>
+        </button>
+        <button type="button" class="plan-icon" data-plan="wall" aria-label="Wall">
+          <span class="plan-shape plan-wall"><span class="notch"></span></span>
+          <span class="piece-name">Wall</span>
+        </button>
+      </div>
       <div id="complete-badge" class="complete-badge" hidden>Moon Nest ready</div>
-      <p id="webgl-fallback" class="fallback" hidden>The picture needs WebGL. The words still work, and Lower still builds.</p>
+      <p id="webgl-fallback" class="fallback" hidden>The picture needs WebGL. The words still work, and you can still pick and drag each piece.</p>
+      <button type="button" id="pick-piece" class="pick-piece primary" hidden>Pick a piece</button>
+      <section id="piece-picker" class="piece-picker" hidden aria-labelledby="picker-title">
+        <h2 id="picker-title">Pick a piece</h2>
+        <div class="picker-cards">
+          <button type="button" class="picker-card" data-piece="base" aria-label="Base">
+            <span class="shape shape-base"></span>
+            <span class="piece-name">Base</span>
+          </button>
+          <button type="button" class="picker-card" data-piece="step" aria-label="Step">
+            <span class="shape shape-step"></span>
+            <span class="piece-name">Step</span>
+          </button>
+          <button type="button" class="picker-card" data-piece="notched_wall" aria-label="Wall">
+            <span class="shape shape-wall"><span class="notch"></span></span>
+            <span class="piece-name">Wall</span>
+          </button>
+          <button type="button" class="picker-card" data-piece="round" aria-label="Round piece">
+            <span class="shape shape-round"></span>
+            <span class="piece-name">Round</span>
+          </button>
+          <button type="button" class="picker-card roof-piece" data-piece="roof" data-roof="1" aria-label="Left roof">
+            <span class="shape shape-roof roof-left"></span>
+            <span class="piece-name">Left roof</span>
+          </button>
+          <button type="button" class="picker-card roof-piece" data-piece="roof" data-roof="2" aria-label="Middle roof">
+            <span class="shape shape-roof roof-middle"></span>
+            <span class="piece-name">Middle roof</span>
+          </button>
+          <button type="button" class="picker-card roof-piece" data-piece="roof" data-roof="3" aria-label="Right roof">
+            <span class="shape shape-roof roof-right"></span>
+            <span class="piece-name">Right roof</span>
+          </button>
+        </div>
+      </section>
       <section id="start-screen" class="start-card" aria-labelledby="start-heading">
         <h2 id="start-heading">Build a home</h2>
         <p id="start-note">The owl will help you.</p>
@@ -109,71 +165,14 @@
         <button type="button" id="delete-yes" class="primary">Yes, delete them</button>
         <button type="button" id="delete-no">Keep my homes</button>
       </section>
-    </main>
-
-    <div id="control-dock" class="control-dock">
-      <div id="plan-icons" class="plan-icons" hidden>
-        <button type="button" class="plan-icon" data-plan="base" aria-label="Foundation base">
-          <span class="plan-shape plan-base"></span>
-          <span class="piece-name">Base</span>
-        </button>
-        <button type="button" class="plan-icon" data-plan="step" aria-label="Steps">
-          <span class="plan-shape plan-step"></span>
-          <span class="piece-name">Step</span>
-        </button>
-        <button type="button" class="plan-icon" data-plan="wall" aria-label="Walls">
-          <span class="plan-shape plan-wall"><span class="notch"></span></span>
-          <span class="piece-name">Wall</span>
-        </button>
-      </div>
-      <div id="piece-archive" class="piece-archive" hidden>
-        <button type="button" class="archive-piece" data-piece="base" aria-label="Wide flat base">
-          <span class="shape shape-base"></span>
-          <span class="piece-name">Base</span>
-        </button>
-        <button type="button" class="archive-piece" data-piece="step" aria-label="Stepped stair plank">
-          <span class="shape shape-step"></span>
-          <span class="piece-name">Step</span>
-        </button>
-        <button type="button" class="archive-piece" data-piece="notched_wall" aria-label="Chunky block with a notch">
-          <span class="shape shape-wall"><span class="notch"></span></span>
-          <span class="piece-name">Wall</span>
-        </button>
-        <button type="button" class="archive-piece" data-piece="round" aria-label="Round piece">
-          <span class="shape shape-round"></span>
-          <span class="piece-name">Round</span>
-        </button>
-        <button type="button" class="archive-piece roof-piece" data-piece="roof" data-roof="1" aria-label="Roof piece">
-          <span class="shape shape-roof"></span>
-          <span class="piece-name">Roof</span>
-        </button>
-        <button type="button" class="archive-piece roof-piece" data-piece="roof" data-roof="2" aria-label="Roof piece">
-          <span class="shape shape-roof"></span>
-          <span class="piece-name">Roof</span>
-        </button>
-        <button type="button" class="archive-piece roof-piece" data-piece="roof" data-roof="3" aria-label="Roof piece">
-          <span class="shape shape-roof"></span>
-          <span class="piece-name">Roof</span>
-        </button>
-      </div>
-      <div id="touch-pad" class="touch-pad" hidden>
-        <button type="button" id="move-left" class="touch-btn" aria-label="Move left">Left</button>
-        <button type="button" id="move-right" class="touch-btn" aria-label="Move right">Right</button>
-        <button type="button" id="rotate-piece" class="touch-btn" aria-label="Rotate">Turn</button>
-        <button type="button" id="place-piece" class="touch-btn primary" aria-label="Lower and place">Lower ↑</button>
-      </div>
-    </div>
-
-    <div class="caption-bar" role="status" aria-live="polite">
-      <p id="caption"></p>
+      <button type="button" id="delete-builds" class="quiet footer-delete">Delete my builds</button>
       <div class="actions">
         <button type="button" id="begin" class="primary" hidden>Let's build</button>
-        <button type="button" id="place" class="primary" hidden>Lower ↑</button>
+        <button type="button" id="place" class="primary" hidden>Place</button>
         <button type="button" id="own" hidden>Build on your own</button>
         <button type="button" id="again" hidden>Build with Owl again</button>
       </div>
-      <button type="button" id="delete-builds" class="quiet footer-delete">Delete my builds</button>
-    </div>
+    </main>
   </div>
   <noscript>
     <p class="noscript">The words for this game show on the page. Turn on JavaScript to play.</p>
