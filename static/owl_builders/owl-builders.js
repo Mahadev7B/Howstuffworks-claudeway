@@ -924,6 +924,7 @@
       else if (kind === "round") btn.hidden = false;
       else btn.hidden = roof;
     });
+    picker.classList.toggle("is-roofing", roofing);
     picker.classList.toggle("is-settling", !!settling);
   }
 
@@ -951,7 +952,7 @@
       frameAura();
       return;
     }
-    pickBtn.hidden = !!lifted;
+    pickBtn.hidden = !!lifted || pickerOpen;
     if (pickerOpen) {
       picker.hidden = false;
       syncPickerCards();

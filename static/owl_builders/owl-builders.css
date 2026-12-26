@@ -773,7 +773,7 @@ img.owl {
 
 @media (max-width: 480px) {
   .game {
-    grid-template-rows: 56px minmax(48px, 72px) minmax(0, 1fr);
+    grid-template-rows: 56px auto minmax(0, 1fr);
   }
   .topbar {
     height: 56px;
@@ -791,11 +791,25 @@ img.owl {
   }
   .caption-bar {
     height: auto;
-    max-height: 72px;
+    max-height: none;
     min-height: 48px;
-    flex-wrap: nowrap;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 6px 12px 8px;
   }
-  #caption { white-space: normal; }
+  #caption {
+    display: block;
+    white-space: normal;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+    flex: 1 1 auto;
+    width: 100%;
+    line-height: 1.2;
+  }
+  .hoot-cue {
+    align-self: flex-end;
+  }
   h1 { font-size: 26px; }
   #caption { font-size: 24px; }
   .hoot-cue { font-size: 24px; }
@@ -829,6 +843,43 @@ img.owl {
     height: 104px;
   }
   .picker-cards { gap: 8px; flex-wrap: wrap; }
+  .piece-picker.is-roofing .picker-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .piece-picker.is-roofing .picker-card {
+    width: auto;
+    min-width: 0;
+    height: auto;
+    min-height: 112px;
+    padding: 8px 4px 8px;
+  }
+  .piece-picker.is-roofing .piece-name {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.15;
+  }
+  .actions {
+    left: 12px;
+    right: 12px;
+    bottom: 80px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .actions button {
+    width: 100%;
+    min-height: 56px;
+  }
+  .footer-delete {
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+    width: auto;
+    min-height: 44px;
+    text-align: center;
+  }
   #level1-art {
     -webkit-mask-image:
       linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%),

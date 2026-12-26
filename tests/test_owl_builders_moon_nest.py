@@ -496,18 +496,20 @@ def test_desktop_layout_and_phone_sheet(game):
         page.wait_for_timeout(200)
         page.keyboard.press("Escape")
         page.wait_for_function("() => document.getElementById('piece-picker').hidden")
+        page.wait_for_function("() => document.getElementById('hoot-cue').hidden", timeout=2500)
         caption = page.locator(".caption-bar").bounding_box()
         art = page.locator("#level1-art").bounding_box()
         pick = page.locator("#pick-piece").bounding_box()
         assert caption and art and pick
-        assert caption["height"] <= 72
+        assert caption["height"] >= 48
+        _caption_unclipped(page, page.locator("#caption").inner_text())
         phone_stage = page.locator(".stage").bounding_box()
         assert phone_stage
         phone_visible = min(art["x"] + art["width"], phone_stage["x"] + phone_stage["width"]) - max(art["x"], phone_stage["x"])
         phone_visible_h = min(art["y"] + art["height"], phone_stage["y"] + phone_stage["height"]) - max(art["y"], phone_stage["y"])
         assert phone_visible >= 370
         assert phone_visible_h >= 360
-        assert phone_stage["height"] >= 680
+        assert phone_stage["height"] >= 640
         assert pick["height"] >= 64
         assert pick["y"] + pick["height"] <= 844
         _open_picker(page)
@@ -516,5 +518,163 @@ def test_desktop_layout_and_phone_sheet(game):
         assert sheet and card
         assert sheet["y"] > 400
         assert card["width"] >= 88 and card["height"] >= 104
+        assert page.locator("#pick-piece").is_hidden()
+    finally:
+        _close(server, pw, browser, context)
+
+
+def _overlap(a, b):
+    return not (
+        a["x"] + a["width"] <= b["x"] + 1
+        or b["x"] + b["width"] <= a["x"] + 1
+        or a["y"] + a["height"] <= b["y"] + 1
+        or b["y"] + b["height"] <= a["y"] + 1
+    )
+
+
+def _caption_unclipped(page, expected):
+    assert page.locator("#caption").inner_text() == expected
+    clipped = page.evaluate(
+        """() => {
+          const el = document.getElementById('caption');
+          const bar = document.querySelector('.caption-bar').getBoundingClientRect();
+          const style = getComputedStyle(el);
+          if (style.webkitLineClamp && style.webkitLineClamp !== 'none') return true;
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const rects = Array.from(range.getClientRects());
+          if (!rects.length) return true;
+          return rects.some((rect) => (
+            rect.bottom > bar.bottom + 1
+            || rect.top < bar.top - 1
+            || rect.right > bar.right + 1
+            || rect.left < bar.left - 1
+          ));
+        }"""
+    )
+    assert not clipped
+    assert "..." not in page.locator("#caption").inner_text()
+
+
+def _finish_level_mouse(page):
+    for selector, plate in (
+        ('[data-piece="base"]', "level1-foundation.png"),
+        ('[data-piece="step"]', "level1-base.png"),
+        ('[data-piece="notched_wall"]', "level1-wall-4.png"),
+        ('.roof-piece[data-roof="1"]', "level1-roof-1.png"),
+        ('.roof-piece[data-roof="2"]', "level1-roof-2.png"),
+        ('.roof-piece[data-roof="3"]', None),
+    ):
+        _place_mouse(page, selector)
+        if plate:
+            page.wait_for_function(
+                "() => document.getElementById('level1-art').getAttribute('src').indexOf('%s') !== -1" % plate
+            )
+            page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+        else:
+            page.wait_for_function(
+                "() => document.getElementById('caption').textContent.indexOf('tiny egg') !== -1"
+            )
+
+
+def test_phone_finished_controls_stay_separate(game):
+    for width, height in ((390, 844), (360, 800)):
+        server, pw, browser, context, page, url = _page(
+            game, viewport={"width": width, "height": height}
+        )
+        try:
+            page.goto(url, wait_until="networkidle")
+            start_delete = page.locator("#delete-builds").bounding_box()
+            start_play = page.locator("#start-play").bounding_box()
+            assert start_delete and start_play
+            assert start_delete["height"] >= 44
+            assert not _overlap(start_delete, start_play)
+            _start_build(page, url)
+            _plan(page)
+            _finish_level_mouse(page)
+            delete = page.locator("#delete-builds").bounding_box()
+            own = page.locator("#own").bounding_box()
+            again = page.locator("#again").bounding_box()
+            assert delete and own and again
+            assert page.locator("#delete-builds").is_visible()
+            assert page.locator("#own").is_visible()
+            assert page.locator("#again").is_visible()
+            assert delete["height"] >= 44
+            assert own["height"] >= 44
+            assert again["height"] >= 44
+            assert not _overlap(delete, own)
+            assert not _overlap(delete, again)
+            assert not _overlap(own, again)
+            assert delete["y"] + delete["height"] <= height + 1
+            assert own["x"] >= 0 and again["x"] + again["width"] <= width + 1
+            _caption_unclipped(page, DONE_LINE)
+        finally:
+            _close(server, pw, browser, context)
+
+
+def test_phone_coaching_captions_show_the_full_line(game):
+    server, pw, browser, context, page, url = _page(
+        game, viewport={"width": 390, "height": 844}
+    )
+    try:
+        _start_build(page, url)
+        _plan(page)
+        _lift(page, '[data-piece="base"]')
+        _caption_unclipped(page, BASE_LINE)
+        x, y = _spot(page)
+        _drag_mouse(page, x, y)
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+        _lift(page, '[data-piece="step"]')
+        _caption_unclipped(page, STEP_LINE)
+        x, y = _spot(page)
+        _drag_mouse(page, x, y)
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+        _lift(page, '[data-piece="notched_wall"]')
+        _caption_unclipped(page, WALL_LINE)
+        x, y = _spot(page)
+        _drag_mouse(page, x, y)
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+        _lift(page, '.roof-piece[data-roof="3"]')
+        _caption_unclipped(page, ROOF_LINE)
+        caption = page.locator(".caption-bar").bounding_box()
+        assert caption
+        assert caption["height"] >= 48
+    finally:
+        _close(server, pw, browser, context)
+
+
+def test_phone_roof_picker_labels_stay_separate(game):
+    server, pw, browser, context, page, url = _page(
+        game, viewport={"width": 390, "height": 844}
+    )
+    try:
+        _start_build(page, url)
+        _plan(page)
+        _place_mouse(page, '[data-piece="base"]')
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+        _place_mouse(page, '[data-piece="step"]')
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+        _place_mouse(page, '[data-piece="notched_wall"]')
+        page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+        _open_picker(page)
+        assert page.locator("#pick-piece").is_hidden()
+        labels = []
+        for roof, name in (("1", "Left roof"), ("2", "Middle roof"), ("3", "Right roof")):
+            card = page.locator('.roof-piece[data-roof="%s"]' % roof)
+            label = card.locator(".piece-name")
+            assert label.inner_text() == name
+            box = label.bounding_box()
+            card_box = card.bounding_box()
+            assert box and card_box
+            assert box["x"] >= card_box["x"] - 1
+            assert box["x"] + box["width"] <= card_box["x"] + card_box["width"] + 1
+            labels.append(box)
+        assert not _overlap(labels[0], labels[1])
+        assert not _overlap(labels[1], labels[2])
+        assert not _overlap(labels[0], labels[2])
+        page.locator('.roof-piece[data-roof="2"]').click()
+        page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
+        assert page.locator("#caption").inner_text() == ROOF_LINE
+        assert page.locator("#lifted-piece").get_attribute("data-kind") == "roof"
     finally:
         _close(server, pw, browser, context)
