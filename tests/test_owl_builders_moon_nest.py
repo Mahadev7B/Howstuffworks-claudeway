@@ -616,6 +616,12 @@ def test_phone_finished_controls_stay_separate(game):
             assert not _overlap(title_text, mute)
             assert stop["width"] >= 64 and stop["height"] >= 64
             assert mute["width"] >= 64 and mute["height"] >= 64
+            assert mute["x"] + mute["width"] <= width + 1
+            top = page.locator(".topbar").bounding_box()
+            assert top
+            assert top["height"] <= 56
+            assert abs(title["y"] - stop["y"]) < 24
+            assert abs(stop["y"] - mute["y"]) < 8
             assert page.locator("#delete-builds").is_visible()
             assert page.locator("#own").is_visible()
             assert page.locator("#again").is_visible()

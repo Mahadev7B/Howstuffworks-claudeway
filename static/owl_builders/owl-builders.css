@@ -773,16 +773,14 @@ img.owl {
 
 @media (max-width: 480px) {
   .game {
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: 56px auto minmax(0, 1fr);
   }
   .topbar {
-    height: auto;
-    min-height: 64px;
-    padding: 4px 8px;
-    gap: 8px;
-    flex-wrap: wrap;
-    overflow: visible;
-    align-items: center;
+    height: 56px;
+    padding: 0 6px;
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow: hidden;
   }
   img.owl { width: 32px; height: 34px; }
   .titles {
@@ -795,12 +793,12 @@ img.owl {
   }
   .controls {
     flex: 0 0 auto;
-    margin-left: auto;
+    gap: 6px;
   }
   #stop-voice {
     white-space: nowrap;
     font-size: 24px;
-    padding: 0 8px;
+    padding: 0 6px;
     min-width: 64px;
     min-height: 64px;
   }
@@ -912,6 +910,19 @@ img.owl {
     mask-composite: intersect;
   }
   .complete-badge { font-size: 24px; }
+}
+
+@media (max-width: 370px) {
+  .topbar {
+    padding: 0 4px;
+    gap: 4px;
+  }
+  .controls { gap: 4px; }
+  h1 { font-size: 24px; }
+  #stop-voice {
+    font-size: 24px;
+    padding: 0 4px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
