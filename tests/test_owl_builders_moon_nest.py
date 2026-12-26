@@ -595,7 +595,27 @@ def test_phone_finished_controls_stay_separate(game):
             delete = page.locator("#delete-builds").bounding_box()
             own = page.locator("#own").bounding_box()
             again = page.locator("#again").bounding_box()
-            assert delete and own and again
+            title = page.locator("#home-title").bounding_box()
+            stop = page.locator("#stop-voice").bounding_box()
+            mute = page.locator("#mute").bounding_box()
+            assert delete and own and again and title and stop and mute
+            assert page.locator("#home-title").inner_text() == "Moon Nest"
+            title_text = page.evaluate(
+                """() => {
+                  const el = document.getElementById('home-title');
+                  const range = document.createRange();
+                  range.selectNodeContents(el);
+                  const rect = range.getBoundingClientRect();
+                  return {x: rect.x, y: rect.y, width: rect.width, height: rect.height, scroll: el.scrollWidth, client: el.clientWidth};
+                }"""
+            )
+            assert title_text["scroll"] <= title_text["client"] + 1
+            assert title_text["x"] >= 0
+            assert title_text["x"] + title_text["width"] <= width + 1
+            assert not _overlap(title_text, stop)
+            assert not _overlap(title_text, mute)
+            assert stop["width"] >= 64 and stop["height"] >= 64
+            assert mute["width"] >= 64 and mute["height"] >= 64
             assert page.locator("#delete-builds").is_visible()
             assert page.locator("#own").is_visible()
             assert page.locator("#again").is_visible()

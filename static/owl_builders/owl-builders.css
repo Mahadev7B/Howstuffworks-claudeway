@@ -773,21 +773,42 @@ img.owl {
 
 @media (max-width: 480px) {
   .game {
-    grid-template-rows: 56px auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
   .topbar {
-    height: 56px;
-    padding: 0 8px;
+    height: auto;
+    min-height: 64px;
+    padding: 4px 8px;
     gap: 8px;
-    flex-wrap: nowrap;
-    overflow: hidden;
+    flex-wrap: wrap;
+    overflow: visible;
+    align-items: center;
   }
   img.owl { width: 32px; height: 34px; }
-  h1 { white-space: nowrap; }
+  .titles {
+    flex: 1 1 auto;
+    min-width: max-content;
+  }
+  h1 {
+    white-space: nowrap;
+    overflow: visible;
+  }
+  .controls {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
   #stop-voice {
     white-space: nowrap;
     font-size: 24px;
     padding: 0 8px;
+    min-width: 64px;
+    min-height: 64px;
+  }
+  #mute {
+    width: 64px;
+    height: 64px;
+    min-width: 64px;
+    min-height: 64px;
   }
   .caption-bar {
     height: auto;
