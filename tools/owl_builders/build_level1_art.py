@@ -2101,6 +2101,96 @@ def build_roof_panel(wall, roof, count):
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
 
+def _platform_top_front(x):
+    """Front edge of the moonlit platform top, in the 2304-wide plate."""
+    if x <= 1280:
+        t = float(np.clip((x - 560.0) / (1280 - 560.0), 0, 1))
+        return 1224 + (1304 - 1224) * t
+    t = float(np.clip((x - 1280.0) / (1800 - 1280.0), 0, 1))
+    return 1304 + (1240 - 1304) * t
+
+
+def build_empty_plate(foundation):
+    """Keep the foundation plate's moonlit platform. Remove the slab and stairs.
+
+    The raised foundation and the front steps are the only pieces missing, so
+    the pre-base stage is the same perspective nest site the base will sit on.
+    """
+    found = np.array(foundation.convert("RGB"))
+    height, width = found.shape[:2]
+    lum = found.astype(np.int16).sum(axis=2)
+    slab = [
+        (1092, 886),
+        (1288, 934),
+        (1540, 1004),
+        (1768, 1094),
+        (1708, 1188),
+        (1560, 1248),
+        (1320, 1276),
+        (1120, 1264),
+        (900, 1224),
+        (700, 1160),
+        (640, 1088),
+        (760, 1000),
+        (900, 940),
+    ]
+    mask_img = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(mask_img).polygon(slab, fill=255)
+    mask = np.array(mask_img.filter(ImageFilter.MaxFilter(11))) > 0
+    for x in range(width):
+        mask[int(_platform_top_front(x)) - 4 :, x] = False
+
+    silhouette = lum > 150
+    inner = np.array(
+        Image.fromarray((silhouette.astype(np.uint8) * 255)).filter(ImageFilter.MinFilter(15))
+    ) > 0
+    mask &= inner
+    # Corner blocks stay. They belong to the platform, not the foundation slab.
+    mask[980:1112, 470:655] = False
+    mask[955:1112, 1768:1975] = False
+
+    leftover = inner & (lum > 330) & ~mask
+    leftover[:, :670] = False
+    leftover[:, 1750:] = False
+    leftover[:910, :] = False
+    for x in range(width):
+        leftover[int(_platform_top_front(x)) - 6 :, x] = False
+    leftover[980:1112, 470:655] = False
+    leftover[955:1112, 1768:1975] = False
+    mask |= leftover
+
+    ring = np.array(Image.fromarray((mask.astype(np.uint8) * 255)).filter(ImageFilter.MaxFilter(29))) > 0
+    ring &= ~mask & inner & (lum > 200) & (lum < 310)
+    glass = np.median(found[ring], axis=0).astype(np.float32)
+    rng = np.random.default_rng(23)
+    noise = rng.normal(0.0, 1.6, size=(height, width, 1)).astype(np.float32)
+    rows = np.arange(height)[:, None].astype(np.float32)
+    lift = 1.0 + 0.05 * np.clip((rows - 980) / 280.0, 0, 1)
+    filled = np.clip(glass * lift[:, :, None] + noise, 0, 255)
+    soft = np.array(
+        Image.fromarray((mask.astype(np.uint8) * 255)).filter(ImageFilter.GaussianBlur(1.5))
+    ).astype(np.float32) / 255.0
+    out = found.astype(np.float32) * (1.0 - soft[:, :, None]) + filled * soft[:, :, None]
+
+    # Match the cleared top to the platform wings, and pull faint slab ghosts back.
+    wing = found[1080:1160, 400:540].astype(np.float32)
+    wing_glass = np.median(wing.reshape(-1, 3), axis=0)
+    top = inner.copy()
+    top[:980, :] = False
+    top[1288:, :] = False
+    top[:, :680] = False
+    top[:, 1740:] = False
+    top[980:1112, 470:655] = False
+    top[955:1112, 1768:1975] = False
+    cleared = top & (out.sum(axis=2) < 280)
+    if cleared.any():
+        delta = wing_glass - np.median(out[cleared], axis=0)
+        out[cleared] = np.clip(out[cleared] + delta * 0.85, 0, 255)
+    ghost = top & (out.sum(axis=2) > float(wing_glass.sum()) + 36)
+    out[ghost] = wing_glass
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
 def build_progress_plates():
     """Cut empty ground, foundation-only, and smooth roof panels from local plates."""
     base = Image.open(OUT / "level1-base.png").convert("RGB")
@@ -2113,8 +2203,10 @@ def build_progress_plates():
     glow = np.array(
         Image.fromarray((platform.astype(np.uint8) * 255)).filter(ImageFilter.MaxFilter(21))
     ) > 0
-    empty = _sky_fill_mask(base, glow & (rows > 820))
-    foundation = build_foundation_plate(base, empty)
+    # Sky-filled donor only. The displayed empty plate keeps the moonlit platform.
+    bare = _sky_fill_mask(base, glow & (rows > 820))
+    foundation = build_foundation_plate(base, bare)
+    empty = build_empty_plate(foundation)
     roof_1 = build_roof_panel(wall, roof, 1)
     roof_2 = build_roof_panel(wall, roof, 2)
 

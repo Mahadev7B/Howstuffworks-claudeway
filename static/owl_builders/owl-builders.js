@@ -801,13 +801,15 @@
     var artH = 864;
     var content = { x: 148, y: 208, w: 860, h: 530 };
     var phone = (window.innerWidth || width) <= 480;
+    var pickReserve = phone ? 88 : 0;
+    var usableH = Math.max(1, height - pickReserve);
     var targetW = phone ? width : Math.min(width - 160, 1120);
-    var targetH = phone ? Math.min(height - 88, targetW * content.h / content.w) : Math.min(height - 16, 652);
-    var scale = phone ? targetW / content.w : Math.min(targetW / content.w, targetH / content.h);
+    var targetH = phone ? usableH : Math.min(height - 16, 652);
+    var scale = Math.min(targetW / content.w, targetH / content.h);
     var drawW = artW * scale;
     var drawH = artH * scale;
     var left = (width - content.w * scale) / 2 - content.x * scale;
-    var top = (height - content.h * scale) / 2 - content.y * scale;
+    var top = (phone ? usableH : height) / 2 - (content.y + content.h / 2) * scale;
     return {
       width: width,
       height: height,
@@ -1093,10 +1095,12 @@
     frameLifted();
     setOwlMood("owl-tilt");
     speakLine(MISS_LINE);
+    // The piece is already back on the nest, so the next drag can start
+    // while the short return motion finishes.
+    settling = false;
+    if (picker) picker.classList.remove("is-settling");
     window.setTimeout(function () {
-      settling = false;
       if (liftedPiece) liftedPiece.classList.remove("is-returning");
-      if (picker) picker.classList.remove("is-settling");
     }, reducedMotion() ? 0 : 450);
   }
 

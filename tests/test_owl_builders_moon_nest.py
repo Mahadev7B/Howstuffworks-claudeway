@@ -433,7 +433,10 @@ def test_desktop_layout_and_phone_sheet(game):
         phone_stage = page.locator(".stage").bounding_box()
         assert phone_stage
         phone_visible = min(art["x"] + art["width"], phone_stage["x"] + phone_stage["width"]) - max(art["x"], phone_stage["x"])
+        phone_visible_h = min(art["y"] + art["height"], phone_stage["y"] + phone_stage["height"]) - max(art["y"], phone_stage["y"])
         assert phone_visible >= 370
+        assert phone_visible_h >= 360
+        assert phone_stage["height"] >= 680
         assert pick["height"] >= 64
         assert pick["y"] + pick["height"] <= 844
         _open_picker(page)

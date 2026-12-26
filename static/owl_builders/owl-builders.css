@@ -257,10 +257,6 @@ img.owl {
   mask-image: linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%);
 }
 
-#level1-art[data-plate="empty"] {
-  filter: brightness(2.15) contrast(1.28) saturate(1.08);
-}
-
 #level1-art[hidden] { display: none; }
 
 #scene {
@@ -276,6 +272,10 @@ img.owl {
 .game[data-level="1"] #scene {
   z-index: 0;
   background: transparent;
+}
+
+.game[data-level="1"] .stage {
+  background: #0b1a2e;
 }
 
 #level1-owl {
@@ -829,6 +829,16 @@ img.owl {
     height: 104px;
   }
   .picker-cards { gap: 8px; flex-wrap: wrap; }
+  #level1-art {
+    -webkit-mask-image:
+      linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%),
+      linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image:
+      linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%),
+      linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
+    mask-composite: intersect;
+  }
   .complete-badge { font-size: 24px; }
 }
 
