@@ -37,7 +37,6 @@
     roof_2: "roof",
     roof_3: "roof"
   };
-  var ROOF_FOR_STEP = { roof_1: "1", roof_2: "2", roof_3: "3" };
   var COACH = {
     base: "Okay, now you have chosen the base first. So drag and drop it on the base.",
     step: "Okay, now you chose the step. So drag and drop it on the step.",
@@ -805,7 +804,9 @@
     var usableH = Math.max(1, height - pickReserve);
     var targetW = phone ? width : Math.min(width - 160, 1120);
     var targetH = phone ? usableH : Math.min(height - 16, 652);
-    var scale = Math.min(targetW / content.w, targetH / content.h);
+    var emptyDesktop = !phone && level1Art && (level1Art.getAttribute("src") || "").indexOf("level1-empty.png") !== -1;
+    // The empty platform can use the desktop width. Later plates keep the current fit.
+    var scale = emptyDesktop ? targetW / content.w : Math.min(targetW / content.w, targetH / content.h);
     var drawW = artW * scale;
     var drawH = artH * scale;
     var left = (width - content.w * scale) / 2 - content.x * scale;
@@ -1166,7 +1167,8 @@
     }
     var needed = PIECE_FOR_STEP[state.step];
     var roof = button.getAttribute("data-roof") || "";
-    if (kind !== needed || (needed === "roof" && roof !== ROOF_FOR_STEP[state.step])) {
+    // Any roof card is the next roof piece. The child still drags it onto the next roof spot.
+    if (kind !== needed) {
       setOwlMood("owl-tilt");
       speakLine(WRONG_LINE);
       return;

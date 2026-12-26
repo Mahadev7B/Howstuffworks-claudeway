@@ -358,6 +358,65 @@ def test_keyboard_can_finish_the_level(game):
         _close(server, pw, browser, context)
 
 
+def _build_to_roof(page, url):
+    _start_build(page, url)
+    _plan(page)
+    _place_mouse(page, '[data-piece="base"]')
+    page.wait_for_function(
+        "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-foundation.png') !== -1"
+    )
+    page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+    _place_mouse(page, '[data-piece="step"]')
+    page.wait_for_function(
+        "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-base.png') !== -1"
+    )
+    page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+    _place_mouse(page, '[data-piece="notched_wall"]')
+    page.wait_for_function(
+        "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-wall-4.png') !== -1"
+    )
+    page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+
+
+def test_any_roof_card_fills_the_next_roof_slot(game):
+    server, pw, browser, context, page, url = _page(game)
+    try:
+        _build_to_roof(page, url)
+        choices = (
+            ('.roof-piece[data-roof="3"]', "level1-roof-1.png"),
+            ('.roof-piece[data-roof="1"]', "level1-roof-2.png"),
+            ('.roof-piece[data-roof="2"]', None),
+        )
+        for selector, plate in choices:
+            _open_picker(page)
+            assert page.locator('.roof-piece[data-roof="1"] .piece-name').inner_text() == "Left roof"
+            assert page.locator('.roof-piece[data-roof="2"] .piece-name').inner_text() == "Middle roof"
+            assert page.locator('.roof-piece[data-roof="3"] .piece-name').inner_text() == "Right roof"
+            page.locator(selector).click()
+            page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
+            assert page.locator("#piece-picker").is_hidden()
+            assert page.locator("#lifted-piece").get_attribute("data-kind") == "roof"
+            assert page.locator("#caption").inner_text() == ROOF_LINE
+            assert "tilts its head" not in page.locator("#caption").inner_text()
+            x, y = _spot(page)
+            _drag_mouse(page, x, y)
+            if plate:
+                page.wait_for_function(
+                    "() => document.getElementById('level1-art').getAttribute('src').indexOf('%s') !== -1" % plate
+                )
+                page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+            else:
+                page.wait_for_function(
+                    "() => document.getElementById('caption').textContent.indexOf('tiny egg') !== -1"
+                )
+        assert page.locator("#caption").inner_text() == DONE_LINE
+        assert page.locator("#complete-badge").is_visible()
+        assert page.locator("#tiny-egg").is_visible()
+        assert page.locator(".leaf-bed").is_visible()
+    finally:
+        _close(server, pw, browser, context)
+
+
 def test_mute_keeps_caption_and_hoot_clears(game):
     server, pw, browser, context, page, url = _page(game)
     try:
@@ -411,6 +470,18 @@ def test_desktop_layout_and_phone_sheet(game):
         assert visible_w > 1000
         assert visible_h > 560
         assert stage["y"] >= 118
+        assert caption["height"] <= 64
+        empty_shot = page.locator(".stage").screenshot()
+        from io import BytesIO
+        from PIL import Image
+        import numpy as np
+        stage_img = np.array(Image.open(BytesIO(empty_shot)).convert("RGB")).astype(np.int16)
+        glass = (stage_img[:, :, 2] > stage_img[:, :, 0] + 20) & (stage_img.sum(axis=2) > 180)
+        glass[-90:, -280:] = False
+        assert glass.any()
+        cols = np.where(glass.any(axis=0))[0]
+        assert cols.min() > 8
+        assert cols.max() < stage_img.shape[1] - 8
         assert pick["width"] >= 200 and pick["height"] >= 64
         assert pick["x"] > 980
         assert page.locator("#delete-builds").is_hidden()
