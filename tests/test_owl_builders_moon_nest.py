@@ -848,6 +848,39 @@ def test_completion_plate_draws_the_tiny_egg():
     assert doorway < 2000
 
 
+def test_phone_lifted_wall_stays_put_after_it_appears(game):
+    for width, height in ((390, 844), (360, 800)):
+        server, pw, browser, context, page, url = _page(
+            game, viewport={"width": width, "height": height}
+        )
+        try:
+            _start_build(page, url)
+            _plan(page)
+            _place_mouse(page, '[data-piece="base"]')
+            page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+            _place_mouse(page, '[data-piece="step"]')
+            page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+            _lift(page, '[data-piece="notched_wall"]')
+            appeared = page.locator("#lifted-piece").bounding_box()
+            page.wait_for_timeout(500)
+            settled = page.locator("#lifted-piece").bounding_box()
+            owl = page.locator("#level1-owl").bounding_box()
+            dest = _dest_box(page)
+            assert appeared and settled and owl and dest
+            assert abs(settled["x"] - appeared["x"]) < 1
+            assert abs(settled["y"] - appeared["y"]) < 1
+            assert settled["x"] >= 0
+            assert settled["y"] >= 0
+            assert settled["x"] + settled["width"] <= width
+            assert settled["y"] + settled["height"] <= height
+            assert not _overlap(settled, dest)
+            assert _gap(settled, dest) >= 60
+            assert not _overlap(owl, settled)
+            assert owl["x"] >= settled["x"] + settled["width"] - 1
+        finally:
+            _close(server, pw, browser, context)
+
+
 def test_phone_owl_stays_beside_the_lifted_wall(game):
     for width, height in ((390, 844), (360, 800)):
         server, pw, browser, context, page, url = _page(

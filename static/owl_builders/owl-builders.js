@@ -27,6 +27,7 @@
   var pickerOpen = false;
   var lifted = null;
   var drag = null;
+  var parkTimer = null;
   var PIECE_FOR_STEP = {
     base: "base",
     step: "step",
@@ -882,7 +883,8 @@
         owlLeft = 8;
         owlTop = 8;
         // Keep the owl beside the lifted wall so the top-left corner and notch stay visible.
-        if (lifted.kind === "notched_wall" && liftedPiece && liftedPiece.offsetWidth) {
+        // Wait until the wall has its parked spot, so the owl is not placed from the pre-park origin.
+        if (lifted.kind === "notched_wall" && lifted.parkX != null && liftedPiece && liftedPiece.offsetWidth) {
           var stage = level1Owl.parentElement;
           var stageW = stage ? stage.clientWidth : box.width;
           var pieceLeft = liftedPiece.offsetLeft;
@@ -1294,10 +1296,16 @@
       var clearY = point.y + h / 2 <= dest.top - need || point.y - h / 2 >= dest.bottom + need;
       return clearX || clearY;
     }
+    var phoneWall = phone && lifted && lifted.kind === "notched_wall";
     function clearOfOwl(point) {
-      if (!owlBox) return true;
+      // The phone wall parks first. The owl then moves to the wall's right.
+      if (!owlBox || phoneWall) return true;
       return point.x + w / 2 <= owlBox.left - 8 || point.x - w / 2 >= owlBox.right + 8
         || point.y + h / 2 <= owlBox.top - 8 || point.y - h / 2 >= owlBox.bottom + 8;
+    }
+    function roomForOwl(point) {
+      if (!phoneWall) return true;
+      return point.x + w / 2 + 8 + 72 <= stageW - 8;
     }
     var nestTop = artToStage(148, 248);
     var nestBottom = artToStage(1000, 730);
@@ -1311,7 +1319,9 @@
     var sideY = Math.max(topY, Math.min(stageH - h / 2 - 10, nestTop.y + h / 2));
     var besideOwl = owlBox ? owlBox.right + 12 + w / 2 : w / 2 + 8;
     var xs = phone
-      ? [stageW - w / 2 - edge, besideOwl, stageW / 2, w / 2 + edge]
+      ? (phoneWall
+          ? [w / 2 + edge, stageW / 2, besideOwl, stageW - w / 2 - edge]
+          : [stageW - w / 2 - edge, besideOwl, stageW / 2, w / 2 + edge])
       : [
           nestBottom.x + need + w / 2,
           stageW - w / 2 - edge,
@@ -1331,7 +1341,7 @@
     var fallback = null;
     for (var i = 0; i < candidates.length; i += 1) {
       var point = candidates[i];
-      if (!onStage(point) || !clearOfDest(point)) continue;
+      if (!onStage(point) || !clearOfDest(point) || !roomForOwl(point)) continue;
       // On a narrow phone the nest fills the width, so a piece parked
       // beside it can still sit 60 px off the dashed outline.
       if (!phone && !clearOfNest(point)) continue;
@@ -1344,17 +1354,17 @@
       x: Math.min(stageW - w / 2 - edge, besideOwl),
       y: topY
     };
-    if (onStage(clearOwl) && clearOfDest(clearOwl) && clearOfOwl(clearOwl)) return clearOwl;
+    if (onStage(clearOwl) && clearOfDest(clearOwl) && clearOfOwl(clearOwl) && roomForOwl(clearOwl)) return clearOwl;
     var underOwl = {
       x: Math.min(stageW - w / 2 - edge, Math.max(w / 2 + edge, besideOwl)),
       y: owlBox ? Math.min(stageH - h / 2 - 8, owlBox.bottom + 12 + h / 2) : topY
     };
-    if (onStage(underOwl) && clearOfDest(underOwl) && clearOfOwl(underOwl)) return underOwl;
+    if (onStage(underOwl) && clearOfDest(underOwl) && clearOfOwl(underOwl) && roomForOwl(underOwl)) return underOwl;
     var belowOwlLeft = {
       x: w / 2 + 8,
       y: owlBox ? Math.min(stageH - h / 2 - 8, owlBox.bottom + 16 + h / 2) : topY
     };
-    if (onStage(belowOwlLeft) && clearOfDest(belowOwlLeft) && clearOfOwl(belowOwlLeft)) return belowOwlLeft;
+    if (onStage(belowOwlLeft) && clearOfDest(belowOwlLeft) && clearOfOwl(belowOwlLeft) && roomForOwl(belowOwlLeft)) return belowOwlLeft;
     if (fallback) return fallback;
     var sides = [
       { x: Math.min(stageW - w / 2 - edge, nestBottom.x + need + w / 2), y: topY },
@@ -1364,16 +1374,31 @@
     ];
     for (var j = 0; j < sides.length; j += 1) {
       var side = sides[j];
-      if (onStage(side) && clearOfDest(side) && clearOfNest(side) && clearOfOwl(side)) return side;
+      if (onStage(side) && clearOfDest(side) && clearOfNest(side) && clearOfOwl(side) && roomForOwl(side)) return side;
     }
     return { x: Math.min(stageW - w / 2 - edge, w / 2 + edge), y: topY };
   }
 
+  function cancelParkTimer() {
+    if (!parkTimer) return;
+    window.clearTimeout(parkTimer);
+    parkTimer = null;
+  }
+
   function liftToCenter(kind, roof) {
+    cancelParkTimer();
     lifted = { kind: kind, roof: roof || "", x: 0, y: 0 };
     pickerOpen = false;
     settling = false;
+    // Settle the caption, stage, and owl before the first park so the piece
+    // appears on the spot it will keep.
+    var coach = kind === "roof" ? COACH.roof : COACH[kind];
+    speakLine(coach);
     syncPlayChrome();
+    frameLevel1Art();
+    frameDropSpot();
+    frameDestOutline();
+    frameLevel1Owl();
     var parked = parkPoint();
     lifted.x = parked.x;
     lifted.y = parked.y;
@@ -1381,7 +1406,8 @@
     lifted.parkY = parked.y;
     frameLifted();
     frameLevel1Owl();
-    window.setTimeout(function () {
+    parkTimer = window.setTimeout(function () {
+      parkTimer = null;
       if (!lifted || drag) return;
       if (lifted.x !== lifted.parkX || lifted.y !== lifted.parkY) return;
       var again = parkPoint();
@@ -1392,8 +1418,6 @@
       frameLifted();
       frameLevel1Owl();
     }, 280);
-    var coach = kind === "roof" ? COACH.roof : COACH[kind];
-    speakLine(coach);
     if (liftedPiece) liftedPiece.focus();
   }
 
@@ -1504,6 +1528,7 @@
     liftedPiece.addEventListener("pointerdown", function (event) {
       if (!lifted || settling || busy) return;
       event.preventDefault();
+      cancelParkTimer();
       liftedPiece.setPointerCapture(event.pointerId);
       var point = pointerPoint(event);
       drag = { id: event.pointerId, dx: lifted.x - point.x, dy: lifted.y - point.y };
@@ -1553,10 +1578,10 @@
       return;
     }
     if (lifted) {
-      if (key === "ArrowLeft") { event.preventDefault(); moveLifted(-KEY_STEP, 0); }
-      else if (key === "ArrowRight") { event.preventDefault(); moveLifted(KEY_STEP, 0); }
-      else if (key === "ArrowUp") { event.preventDefault(); moveLifted(0, -KEY_STEP); }
-      else if (key === "ArrowDown") { event.preventDefault(); moveLifted(0, KEY_STEP); }
+      if (key === "ArrowLeft") { event.preventDefault(); cancelParkTimer(); moveLifted(-KEY_STEP, 0); }
+      else if (key === "ArrowRight") { event.preventDefault(); cancelParkTimer(); moveLifted(KEY_STEP, 0); }
+      else if (key === "ArrowUp") { event.preventDefault(); cancelParkTimer(); moveLifted(0, -KEY_STEP); }
+      else if (key === "ArrowDown") { event.preventDefault(); cancelParkTimer(); moveLifted(0, KEY_STEP); }
       else if (key === "Enter" || key === " ") { event.preventDefault(); tryDrop(); }
       return;
     }
