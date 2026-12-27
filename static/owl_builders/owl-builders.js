@@ -996,11 +996,12 @@
       // on the wall tops. The short lip is the piece thickness and stays
       // at the roof edge.
       if (state.step === "roof_1") {
-        // Triangle on the roof plane. The front edge stays on the wall tops.
-        // The short lip at the left tip is the piece thickness.
+        // Left roof panel on the drawn wall-top slab. The wall plate has no
+        // overhang yet, so the outline stays inside that top and does not
+        // run into the background or down the front wall.
         return [[
-          { x: 310, y: 362 }, { x: 503.3, y: 280.1 }, { x: 503.3, y: 412 },
-          { x: 332, y: 366 }, { x: 310, y: 368 }
+          { x: 372, y: 359.2 }, { x: 498, y: 306.2 }, { x: 498, y: 408.5 },
+          { x: 372, y: 374.7 }
         ]];
       }
       if (state.step === "roof_2") {
@@ -1248,6 +1249,13 @@
     var stage = liftedPiece && liftedPiece.parentElement;
     var stageW = stage ? stage.clientWidth : 320;
     var stageH = stage ? stage.clientHeight : 480;
+    // Keep the parked piece inside the visible screen, even if the stage is wider.
+    var viewW = window.innerWidth || stageW;
+    if (stage) {
+      var stageRect = stage.getBoundingClientRect();
+      viewW = Math.min(stageW, Math.max(0, viewW - stageRect.left));
+    }
+    stageW = Math.min(stageW, viewW);
     var w = (liftedPiece && liftedPiece.offsetWidth) || 160;
     var h = (liftedPiece && liftedPiece.offsetHeight) || 72;
     var dest = destStageBounds();
@@ -1262,8 +1270,9 @@
         bottom: level1Owl.offsetTop + level1Owl.offsetHeight
       };
     }
+    var edge = phone ? 12 : 8;
     function onStage(point) {
-      return point.x - w / 2 >= 4 && point.x + w / 2 <= stageW - 4
+      return point.x - w / 2 >= edge && point.x + w / 2 <= stageW - edge
         && point.y - h / 2 >= 4 && point.y + h / 2 <= stageH - 4;
     }
     function clearOfDest(point) {
@@ -1288,14 +1297,14 @@
     var sideY = Math.max(topY, Math.min(stageH - h / 2 - 10, nestTop.y + h / 2));
     var besideOwl = owlBox ? owlBox.right + 12 + w / 2 : w / 2 + 8;
     var xs = phone
-      ? [stageW - w / 2 - 8, besideOwl, stageW / 2, w / 2 + 8]
+      ? [stageW - w / 2 - edge, besideOwl, stageW / 2, w / 2 + edge]
       : [
           nestBottom.x + need + w / 2,
-          stageW - w / 2 - 8,
+          stageW - w / 2 - edge,
           besideOwl,
           stageW / 2,
           nestTop.x - need - w / 2,
-          w / 2 + 8
+          w / 2 + edge
         ];
     var ys = phone
       ? [topY, aboveNest, Math.max(topY, dest.top - need - h / 2), topY + 28]
@@ -1318,12 +1327,12 @@
     }
     if (fallback && clearOfOwl(fallback)) return fallback;
     var clearOwl = {
-      x: Math.min(stageW - w / 2 - 8, besideOwl),
+      x: Math.min(stageW - w / 2 - edge, besideOwl),
       y: topY
     };
     if (onStage(clearOwl) && clearOfDest(clearOwl) && clearOfOwl(clearOwl)) return clearOwl;
     var underOwl = {
-      x: Math.min(stageW - w / 2 - 8, Math.max(w / 2 + 8, besideOwl)),
+      x: Math.min(stageW - w / 2 - edge, Math.max(w / 2 + edge, besideOwl)),
       y: owlBox ? Math.min(stageH - h / 2 - 8, owlBox.bottom + 12 + h / 2) : topY
     };
     if (onStage(underOwl) && clearOfDest(underOwl) && clearOfOwl(underOwl)) return underOwl;
@@ -1334,16 +1343,16 @@
     if (onStage(belowOwlLeft) && clearOfDest(belowOwlLeft) && clearOfOwl(belowOwlLeft)) return belowOwlLeft;
     if (fallback) return fallback;
     var sides = [
-      { x: Math.min(stageW - w / 2 - 8, nestBottom.x + need + w / 2), y: topY },
-      { x: Math.max(w / 2 + 8, nestTop.x - need - w / 2), y: topY },
-      { x: stageW - w / 2 - 8, y: topY },
-      { x: w / 2 + 8, y: topY }
+      { x: Math.min(stageW - w / 2 - edge, nestBottom.x + need + w / 2), y: topY },
+      { x: Math.max(w / 2 + edge, nestTop.x - need - w / 2), y: topY },
+      { x: stageW - w / 2 - edge, y: topY },
+      { x: w / 2 + edge, y: topY }
     ];
     for (var j = 0; j < sides.length; j += 1) {
       var side = sides[j];
       if (onStage(side) && clearOfDest(side) && clearOfNest(side) && clearOfOwl(side)) return side;
     }
-    return { x: Math.min(stageW - w / 2 - 8, w / 2 + 8), y: topY };
+    return { x: Math.min(stageW - w / 2 - edge, w / 2 + edge), y: topY };
   }
 
   function liftToCenter(kind, roof) {

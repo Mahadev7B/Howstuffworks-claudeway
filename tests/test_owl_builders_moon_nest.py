@@ -831,3 +831,33 @@ def test_phone_roof_picker_labels_stay_separate(game):
         assert page.locator("#lifted-piece").get_attribute("data-kind") == "roof"
     finally:
         _close(server, pw, browser, context)
+
+
+def test_phone_lifted_roof_stays_inside_the_screen(game):
+    for width, height in ((390, 844), (360, 800)):
+        server, pw, browser, context, page, url = _page(
+            game, viewport={"width": width, "height": height}
+        )
+        try:
+            _start_build(page, url)
+            _plan(page)
+            _place_mouse(page, '[data-piece="base"]')
+            page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+            _place_mouse(page, '[data-piece="step"]')
+            page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+            _place_mouse(page, '[data-piece="notched_wall"]')
+            page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+            _lift(page, '.roof-piece[data-roof="1"]')
+            page.wait_for_timeout(360)
+            lifted = page.locator("#lifted-piece").bounding_box()
+            roof = page.locator("#lifted-piece .lift-roof").bounding_box()
+            dest = _dest_box(page)
+            assert lifted and roof and dest
+            assert lifted["x"] >= 8
+            assert lifted["x"] + lifted["width"] <= width - 8
+            assert roof["x"] >= 8
+            assert roof["x"] + roof["width"] <= width - 8
+            assert not _overlap(lifted, dest)
+            assert _gap(lifted, dest) >= 60
+        finally:
+            _close(server, pw, browser, context)
