@@ -26,13 +26,13 @@ NIGHT = np.array([11, 26, 46], dtype=np.float32)
 PAPER = np.array([239, 234, 222], dtype=np.float32)
 PAPER_IN = np.array([214, 208, 196], dtype=np.float32)
 
-GRAPHITE = (46, 43, 40, 230)
-GRAPHITE_DARK = (32, 30, 28, 245)
-GRAPHITE_MID = (78, 73, 66, 150)
-GRAPHITE_LIGHT = (118, 112, 102, 95)
-HATCH = (62, 58, 52, 118)
-HATCH_SOFT = (78, 73, 66, 78)
-HATCH_DENSE = (48, 45, 41, 145)
+GRAPHITE = (42, 39, 36, 235)
+GRAPHITE_DARK = (24, 22, 20, 250)
+GRAPHITE_MID = (70, 66, 60, 140)
+GRAPHITE_LIGHT = (132, 126, 116, 70)
+HATCH = (58, 54, 48, 125)
+HATCH_SOFT = (86, 80, 72, 70)
+HATCH_DENSE = (40, 37, 34, 155)
 
 
 def S(points):
@@ -156,39 +156,56 @@ def contour_poly(draw, pts, rng, width=2):
     pencil_stroke(draw, ring, rng, width=1, color=GRAPHITE_MID, wobble=0.55)
 
 
-def face_angle(pts):
-    """Hatch along the longest edge so strokes follow the plane."""
-    best = 0.0
-    angle = 28.0
-    ring = list(pts) + [pts[0]]
-    for a, b in zip(ring, ring[1:]):
-        dist = math.hypot(b[0] - a[0], b[1] - a[1])
-        if dist > best:
-            best = dist
-            angle = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
-    return angle
+# Each plane gets its own stroke direction so the drawing does not read
+# as one sheet of lined paper.
+PLANE_HATCH = {
+    "roof": -42,
+    "platform": 36,
+    "deck": -24,
+    "front": 90,
+    "right": 58,
+    "left": 118,
+    "side": 90,
+    "riser": 90,
+    "tread": 32,
+    "interior": 96,
+}
 
 
-def sketch_face(canvas, pts, rng, shade="light", tone=PAPER, cross=False, outline=True, construct=True):
+def sketch_face(
+    canvas,
+    pts,
+    rng,
+    shade="light",
+    tone=PAPER,
+    plane="platform",
+    outline=True,
+    construct=True,
+):
     mask = paper_fill(canvas, pts, rng, tone=tone)
-    angle = face_angle(pts)
-    if shade == "light":
-        hatch(canvas, mask, angle, 15, HATCH_SOFT, rng, length=24, gap=0.34)
-    elif shade == "mid":
-        hatch(canvas, mask, angle, 7, HATCH, rng, length=18, gap=0.14)
-        if cross:
-            hatch(canvas, mask, angle + 64, 10, HATCH_SOFT, rng, length=14, gap=0.26)
+    angle = PLANE_HATCH.get(plane, 18)
+    if plane in {"roof", "platform", "deck", "tread"}:
+        # Tops stay mostly paper, with strokes that follow the plane.
+        hatch(canvas, mask, angle, 14 if shade == "light" else 10, HATCH_SOFT, rng, length=14, gap=0.28)
+        if shade != "light":
+            hatch(canvas, mask, angle + 58, 18, HATCH_SOFT, rng, length=16, gap=0.45)
+    elif plane in {"front", "tread"}:
+        hatch(canvas, mask, angle, 9, HATCH, rng, length=18, gap=0.2)
+    elif plane == "interior":
+        hatch(canvas, mask, angle, 6, HATCH_DENSE, rng, length=14, gap=0.12)
+        hatch(canvas, mask, 18, 9, HATCH, rng, length=12, gap=0.22)
     else:
-        hatch(canvas, mask, angle, 5, HATCH_DENSE, rng, length=16, gap=0.1)
-        hatch(canvas, mask, angle + 70, 7, HATCH, rng, length=13, gap=0.16)
+        # Side walls, cheeks, and shadowed thickness.
+        hatch(canvas, mask, angle, 6, HATCH_DENSE, rng, length=16, gap=0.12)
+        hatch(canvas, mask, angle + 68, 8, HATCH, rng, length=12, gap=0.2)
     draw = ImageDraw.Draw(canvas, "RGBA")
     if construct:
-        construction_poly(draw, pts, rng, amount=10)
+        construction_poly(draw, pts, rng, amount=12)
     if outline:
         contour_poly(draw, pts, rng, width=2)
 
 
-def prism(canvas, top, thick, rng, top_shade="light", side_shade="mid", left_shade="dark"):
+def prism(canvas, top, thick, rng, top_plane="platform", side_plane="side", front_plane="front"):
     bot = [(x, y + thick) for x, y in top]
     faces = []
     for i in range(len(top)):
@@ -196,10 +213,11 @@ def prism(canvas, top, thick, rng, top_shade="light", side_shade="mid", left_sha
         faces.append(([a, b, bot[(i + 1) % len(top)], bot[i]], (a[1] + b[1]) / 2.0, i))
     faces.sort(key=lambda item: item[1])
     for poly, _y, index in faces:
-        # Nearer / left faces take more shadow so the volume reads.
-        shade = left_shade if index in (0, 3) else side_shade
-        sketch_face(canvas, poly, rng, shade=shade, cross=(shade != "light"))
-    sketch_face(canvas, top, rng, shade=top_shade, cross=False)
+        # Near faces are the front thickness; the others turn away.
+        plane = front_plane if index in (1, 2) else side_plane
+        shade = "mid" if index in (1, 2) else "dark"
+        sketch_face(canvas, poly, rng, shade=shade, plane=plane)
+    sketch_face(canvas, top, rng, shade="light", plane=top_plane)
 
 
 def drop_shadow(canvas, pts):
@@ -233,8 +251,9 @@ RIGHT = [WALL_F, WALL_R, DECK[2], DECK[3]]
 LEFT = [WALL_B, WALL_L, DECK[0], DECK[1]]
 BACK = [WALL_B, WALL_R, DECK[2], DECK[1]]
 
-# Door on the front wall, left of the wall centre, matching the glass nest.
-DOOR = [(378, 404), (492, 430), (486, 616), (372, 590)]
+# Door opening on the front wall, lined up with the stair landing.
+DOOR = [(404, 408), (500, 430), (496, 608), (400, 586)]
+DOOR_IN = [(416, 422), (488, 440), (484, 596), (412, 578)]
 
 ROOF = [
     (WALL_L[0] - 22, WALL_L[1] - 8),
@@ -244,20 +263,27 @@ ROOF = [
 ]
 ROOF_THICK = 14
 
-# Five separate steps. Each tread is a wide isometric slab; the flight
-# walks forward and down from the deck, left of the door.
-def _stair_tread(index):
-    back_y = 616 + index * 22
-    left = 404 - index * 18
+# Landing sits on the deck in front of the doorway. Five separate steps
+# climb from the front of the platform up to that landing.
+# Five chunky steps. index 0 is the bottom, nearest the platform front.
+# Each higher step moves back toward the doorway.
+STAIR_RISE = 15
+LANDING = [(416, 578), (510, 592), (522, 606), (428, 592)]
+
+
+def _stair_step(index):
+    """Tread corners. 0 is the bottom step."""
+    left = 404 + index * 5
+    front = 628 - index * 12
     return [
-        (left, back_y),
-        (left + 128, back_y + 16),
-        (left + 142, back_y + 34),
-        (left + 14, back_y + 18),
+        (left + 8, front - 18),
+        (left + 106, front - 8),
+        (left + 118, front + 8),
+        (left + 18, front - 2),
     ]
 
 
-STAIR_TREADS = [_stair_tread(i) for i in range(5)]
+STAIR_TREADS = [_stair_step(i) for i in range(5)]
 
 
 def draw_platform(canvas, rng):
@@ -267,12 +293,12 @@ def draw_platform(canvas, rng):
         S(PLAT),
         PLAT_THICK * SCALE,
         rng,
-        top_shade="light",
-        side_shade="mid",
-        left_shade="dark",
+        top_plane="platform",
+        side_plane="side",
+        front_plane="front",
     )
-    prism(canvas, S(LEFT_BLOCK), BLOCK_THICK * SCALE, rng, top_shade="light", side_shade="mid")
-    prism(canvas, S(RIGHT_BLOCK), BLOCK_THICK * SCALE, rng, top_shade="light", side_shade="mid")
+    prism(canvas, S(LEFT_BLOCK), BLOCK_THICK * SCALE, rng, top_plane="platform")
+    prism(canvas, S(RIGHT_BLOCK), BLOCK_THICK * SCALE, rng, top_plane="platform")
 
 
 def draw_deck(canvas, rng):
@@ -281,88 +307,56 @@ def draw_deck(canvas, rng):
         S(DECK),
         DECK_THICK * SCALE,
         rng,
-        top_shade="light",
-        side_shade="mid",
-        left_shade="dark",
+        top_plane="deck",
+        side_plane="side",
+        front_plane="front",
     )
 
 
 def draw_stairs(canvas, rng):
-    """A connected flight of separate steps, top tread first."""
-    landing = S([(418, 604), (546, 620), (560, 636), (430, 620)])
-    sketch_face(canvas, landing, rng, shade="light", construct=False)
-    # Draw the top step first so each lower tread sits in front of it.
-    for index, tread in enumerate(STAIR_TREADS):
-        top = S(tread)
-        thick = 12 * SCALE
-        bot = [(x, y + thick) for x, y in top]
-        # Right cheek, then the front riser, then the tread.
-        sketch_face(canvas, [top[1], top[2], bot[2], bot[1]], rng, shade="dark", cross=True, construct=False)
-        sketch_face(canvas, [top[3], top[2], bot[2], bot[3]], rng, shade="mid", cross=True, construct=False)
-        sketch_face(canvas, [top[0], top[3], bot[3], bot[0]], rng, shade="dark", cross=True, construct=False)
-        sketch_face(canvas, top, rng, shade="light", construct=False)
+    """Separate steps with visible risers, climbing to the doorway."""
+    rise = STAIR_RISE * SCALE
+    sketch_face(canvas, S(LANDING), rng, shade="light", plane="deck", construct=False)
+    # Draw from the top step down so nearer steps overlap the ones behind.
+    for index in range(len(STAIR_TREADS) - 1, -1, -1):
+        face = S(STAIR_TREADS[index])
+        low = [(x, y + rise) for x, y in face]
+        sketch_face(canvas, [face[1], face[2], low[2], low[1]], rng, shade="dark", plane="side", construct=False)
+        sketch_face(canvas, [face[0], face[3], low[3], low[0]], rng, shade="dark", plane="left", construct=False)
+        sketch_face(
+            canvas,
+            [face[3], face[2], low[2], low[3]],
+            rng,
+            shade="mid",
+            plane="riser",
+            construct=False,
+        )
+        sketch_face(canvas, face, rng, shade="light", plane="tread", construct=False)
 
 
-def draw_wall(canvas, pts, rng, shade, door=False):
-    sketch_face(canvas, S(pts), rng, shade=shade, cross=(shade != "light"))
-    if not door:
-        return
-    hole = S(DOOR)
-    # Interior paper, darker only by hatching, so the opening reads as a room.
-    paper_fill(canvas, hole, rng, tone=PAPER_IN)
-    mask = poly_mask(canvas.size, hole)
-    hatch(canvas, mask, 96, 7, HATCH, rng, length=14, gap=0.18)
-    hatch(canvas, mask, 18, 10, HATCH_SOFT, rng, length=12, gap=0.28)
+def draw_wall(canvas, pts, rng, plane, door=False):
+    sketch_face(canvas, S(pts), rng, shade="light" if plane == "front" else "dark", plane=plane)
+    if door:
+        draw_doorway(canvas, rng)
+
+
+def draw_doorway(canvas, rng):
+    """An opening cut through the front wall, with jambs and a dark room."""
+    outer = S(DOOR)
+    inner = S(DOOR_IN)
+    sketch_face(canvas, inner, rng, shade="dark", tone=PAPER_IN, plane="interior", construct=False)
+    # A floor receding into the opening, so the door reads as a room.
+    floor = S([(418, 552), (478, 564), (484, 594), (412, 578)])
+    sketch_face(canvas, floor, rng, shade="mid", tone=PAPER_IN, plane="deck", construct=False)
+    # Jambs show the wall thickness so the hole reads as an opening.
+    sketch_face(canvas, [outer[0], inner[0], inner[3], outer[3]], rng, shade="dark", plane="left", construct=False)
+    sketch_face(canvas, [inner[1], outer[1], outer[2], inner[2]], rng, shade="mid", plane="right", construct=False)
+    sketch_face(canvas, [outer[0], outer[1], inner[1], inner[0]], rng, shade="mid", plane="front", construct=False)
+    sketch_face(canvas, [inner[3], inner[2], outer[2], outer[3]], rng, shade="light", plane="tread", construct=False)
     draw = ImageDraw.Draw(canvas, "RGBA")
-    construction_poly(draw, hole, rng, amount=6)
-    contour_poly(draw, hole, rng, width=2)
-    inset = [
-        (hole[0][0] + 8, hole[0][1] + 10),
-        (hole[1][0] - 8, hole[1][1] + 10),
-        (hole[2][0] - 8, hole[2][1] - 8),
-        (hole[3][0] + 8, hole[3][1] - 8),
-    ]
-    pencil_stroke(draw, inset + [inset[0]], rng, width=1, color=GRAPHITE_MID, wobble=0.3)
-    # A centre stile so the opening reads as a double door, left ajar.
-    mid_top = ((inset[0][0] + inset[1][0]) / 2, (inset[0][1] + inset[1][1]) / 2)
-    mid_bot = ((inset[3][0] + inset[2][0]) / 2, (inset[3][1] + inset[2][1]) / 2)
-    pencil_stroke(draw, [mid_top, mid_bot], rng, width=1, color=GRAPHITE, wobble=0.28)
-
-
-def draw_room(canvas, rng):
-    """Furniture seated inside the doorway, drawn in the same pencil."""
-    draw = ImageDraw.Draw(canvas, "RGBA")
-    floor = S([(386, 548), (478, 568), (472, 608), (380, 588)])
-    sketch_face(canvas, floor, rng, shade="mid", tone=PAPER_IN, outline=True, construct=False)
-    # Leaf bed / sofa, sitting on the interior floor.
-    bed = S([(392, 528), (448, 540), (442, 566), (386, 554)])
-    sketch_face(canvas, bed, rng, shade="mid", cross=True, construct=False)
-    back = S([(392, 528), (448, 540), (446, 522), (390, 510)])
-    sketch_face(canvas, back, rng, shade="light", construct=False)
-    box = [404 * SCALE, 532 * SCALE, 428 * SCALE, 558 * SCALE]
-    draw.ellipse(box, fill=(236, 230, 218, 255))
-    pencil_stroke(
-        draw,
-        [
-            ((box[0] + box[2]) / 2, box[1]),
-            (box[2], (box[1] + box[3]) / 2),
-            ((box[0] + box[2]) / 2, box[3]),
-            (box[0], (box[1] + box[3]) / 2),
-            ((box[0] + box[2]) / 2, box[1]),
-        ],
-        rng,
-        width=1,
-        color=GRAPHITE,
-    )
-    # Twig table in front of the bed.
-    table = S([(448, 548), (476, 554), (472, 572), (444, 566)])
-    sketch_face(canvas, table, rng, shade="light", construct=False)
-    pencil_stroke(draw, S([(452, 566), (453, 590)]), rng, width=1, color=GRAPHITE)
-    pencil_stroke(draw, S([(470, 570), (471, 594)]), rng, width=1, color=GRAPHITE)
-    # Lantern on the inner wall beside the door.
-    lamp = S([(456, 456), (478, 462), (476, 498), (454, 492)])
-    sketch_face(canvas, lamp, rng, shade="light", construct=False)
-    pencil_stroke(draw, S([(462, 456), (468, 444), (476, 458)]), rng, width=1, color=GRAPHITE)
+    construction_poly(draw, outer, rng, amount=8)
+    contour_poly(draw, outer, rng, width=2)
+    contour_poly(draw, inner, rng, width=2)
 
 
 def draw_roof(canvas, rng):
@@ -375,9 +369,9 @@ def draw_roof(canvas, rng):
         faces.append(([a, b, bot[(i + 1) % len(top)], bot[i]], (a[1] + b[1]) / 2.0, i))
     faces.sort(key=lambda item: item[1])
     for poly, _y, index in faces:
-        shade = "dark" if index in (0, 3) else "mid"
-        sketch_face(canvas, poly, rng, shade=shade, cross=True)
-    sketch_face(canvas, top, rng, shade="light")
+        plane = "front" if index in (1, 2) else "side"
+        sketch_face(canvas, poly, rng, shade="dark", plane=plane)
+    sketch_face(canvas, top, rng, shade="light", plane="roof")
     # Soft shadow under the overhang, hatched onto the wall tops.
     draw = ImageDraw.Draw(canvas, "RGBA")
     contour_poly(draw, top, rng, width=2)
@@ -393,12 +387,11 @@ def render_complete(seed=20):
     canvas, rng = night_paper(seed)
     draw_platform(canvas, rng)
     draw_deck(canvas, rng)
+    draw_wall(canvas, BACK, rng, "right")
+    draw_wall(canvas, LEFT, rng, "left")
+    draw_wall(canvas, RIGHT, rng, "right")
+    draw_wall(canvas, FRONT, rng, "front", door=True)
     draw_stairs(canvas, rng)
-    draw_wall(canvas, BACK, rng, "mid")
-    draw_wall(canvas, LEFT, rng, "dark")
-    draw_wall(canvas, RIGHT, rng, "mid")
-    draw_wall(canvas, FRONT, rng, "light", door=True)
-    draw_room(canvas, rng)
     draw_roof(canvas, rng)
     return canvas.convert("RGB")
 
