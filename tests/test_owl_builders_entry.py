@@ -165,8 +165,16 @@ def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
     assert "level1-complete.png" in js
     assert "level1-empty.png" in js
     assert "level1-foundation.png" in js
-    assert "level1CaptionsOnly" in js
+    assert "speechSynthesis" in js
+    assert "level1UsesSpeech" in js
     assert 'data-level") === "1"' in js
+    assert "Pick a piece" in html
+    assert "Left roof" in html
+    assert "Middle roof" in html
+    assert "Right roof" in html
+    assert "Lower" not in html
+    assert 'id="rotate-piece"' not in html
+    assert 'id="place-piece"' not in html
     forget = js.split("function forgetPlayer", 1)[1].split("deleteBtn.addEventListener", 1)[0]
     assert "stopVoice()" in forget
     art = ROOT / "static/owl_builders/art"
@@ -198,9 +206,11 @@ def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
     roof_1 = np.array(Image.open(art / "level1-roof-1.png").convert("RGB")).astype(np.int16)
     roof_2 = np.array(Image.open(art / "level1-roof-2.png").convert("RGB")).astype(np.int16)
     wall = np.array(Image.open(art / "level1-wall-4.png").convert("RGB")).astype(np.int16)
-    # Bare ground has no foundation slab. The stair landing is bright only after steps.
-    assert empty[1280:1460, 560:960].sum(axis=2).mean() < 140
+    # Empty plot is the moonlit platform. The slab and stairs are not there yet.
+    assert empty[1040:1180, 800:1500].sum(axis=2).mean() > 180
+    assert empty[1480:1600, 700:1600].sum(axis=2).mean() < 140
     assert foundation[980:1180, 640:980].sum(axis=2).mean() > empty[980:1180, 640:980].sum(axis=2).mean() + 40
+    assert empty[1360:1460, 620:900].sum(axis=2).mean() < base[1360:1460, 620:900].sum(axis=2).mean() - 20
     assert foundation[1360:1460, 620:900].sum(axis=2).mean() < base[1360:1460, 620:900].sum(axis=2).mean() - 30
     # Roof panels fill left to right, without a single diagonal wedge.
     left_1 = np.abs(roof_1[620:860, 620:900] - wall[620:860, 620:900]).sum()

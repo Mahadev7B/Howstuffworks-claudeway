@@ -1,4 +1,4 @@
-/* Owl Builders Level 1. The golden owl carries every Moon Nest piece. */
+/* Owl Builders Level 1. Pick a glass nest piece, then drag it onto the nest. */
 (function () {
   "use strict";
 
@@ -10,7 +10,7 @@
   var state = null;
   var csrf = "";
   var busy = false;
-  var animating = false;
+  var settling = false;
   var playToken = 0;
   var currentAudio = null;
   var resumeClip = null;
@@ -23,28 +23,12 @@
   var opusOk = null;
   var audioCtx = null;
   var hootNodes = [];
+  var hootTimer = null;
   var planIndex = 0;
-  var owlSlot = 0;
-  var owlDepth = 1;
-  var wallTurn = 90;
-  var carrying = null;
+  var pickerOpen = false;
+  var lifted = null;
+  var drag = null;
   var PLAN_ORDER = ["base", "step", "wall"];
-  var SLOT_FOR_STEP = {
-    base: 1,
-    step: 1,
-    notched_wall: 2,
-    roof_1: 0,
-    roof_2: 1,
-    roof_3: 2
-  };
-  var SLOT_ART = {
-    base: { x: 576, y: 590 },
-    step: { x: 500, y: 668 },
-    notched_wall: { x: 640, y: 500 },
-    roof_1: { x: 500, y: 338 },
-    roof_2: { x: 576, y: 318 },
-    roof_3: { x: 660, y: 338 }
-  };
   var PIECE_FOR_STEP = {
     base: "base",
     step: "step",
@@ -53,8 +37,34 @@
     roof_2: "roof",
     roof_3: "roof"
   };
+  var COACH = {
+    base: "Okay, now you have chosen the base first. So drag and drop it on the base.",
+    step: "Okay, now you chose the step. So drag and drop it on the step.",
+    notched_wall: "Okay, now you chose the wall. Now drag and drop it on any of the walls.",
+    roof: "Okay, now you chose a roof piece. So drag and drop it on the roof."
+  };
+  var MISS_LINE = "Almost. Drag it onto its spot on the nest.";
+  var WRONG_LINE = "The owl tilts its head, curious.";
+  var ROUND_LINE = "The round piece wiggles, giggling.";
+  var DONE_LINE = "You did it! The nest is cozy, and a tiny egg is resting here.";
+  var SLOT_ART = {
+    base: [{ x: 575, y: 566 }],
+    step: [{ x: 532, y: 673 }],
+    notched_wall: [
+      { x: 468, y: 461 },
+      { x: 860, y: 500 },
+      { x: 250, y: 500 },
+      { x: 576, y: 380 }
+    ],
+    roof_1: [{ x: 360, y: 329 }],
+    roof_2: [{ x: 570, y: 314 }],
+    roof_3: [{ x: 803, y: 330 }]
+  };
+  var SNAP_PX = 80;
+  var KEY_STEP = 28;
 
   var caption = document.getElementById("caption");
+  var captionBar = document.querySelector(".caption-bar");
   var stepLabel = document.getElementById("step-label");
   var pieceLabel = document.getElementById("piece-label");
   var homeTitle = document.getElementById("home-title");
@@ -123,10 +133,10 @@
   var freshYes = document.getElementById("fresh-yes");
   var freshNo = document.getElementById("fresh-no");
   var planIcons = document.getElementById("plan-icons");
-  var archive = document.getElementById("piece-archive");
-  var touchPad = document.getElementById("touch-pad");
-  var slotGlow = document.getElementById("slot-glow");
-  var carryPiece = document.getElementById("carry-piece");
+  var picker = document.getElementById("piece-picker");
+  var pickBtn = document.getElementById("pick-piece");
+  var liftedPiece = document.getElementById("lifted-piece");
+  var dropSpot = document.getElementById("drop-spot");
   var hootCue = document.getElementById("hoot-cue");
   var furniture = document.getElementById("furniture");
   var tinyEgg = document.getElementById("tiny-egg");
@@ -134,10 +144,10 @@
   var completeBadge = document.getElementById("complete-badge");
   var planPrompt = document.getElementById("plan-prompt");
   var nestAura = document.getElementById("nest-aura");
-  var moveLeft = document.getElementById("move-left");
-  var moveRight = document.getElementById("move-right");
-  var rotateBtn = document.getElementById("rotate-piece");
-  var placePieceBtn = document.getElementById("place-piece");
+
+  function reducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
 
   function readManifest() {
     try {
@@ -184,6 +194,7 @@
     if (label) label.textContent = value ? "Unmute" : "Mute";
     if (value) {
       stopHoot();
+      cancelSpeech();
       if (captionTimer && captionClip) {
         resumeClip = captionClip;
         captionClip = null;
@@ -192,22 +203,11 @@
       if (currentAudio) {
         try { currentAudio.pause(); } catch (err) { /* already stopped */ }
       }
-      return;
-    }
-    if (currentAudio && currentAudio.paused && !currentAudio.ended) {
-      var again = currentAudio.play();
-      if (again && again.catch) again.catch(function () {});
-      return;
-    }
-    if (resumeClip) {
-      var clip = resumeClip;
-      resumeClip = null;
-      playOne(clip.id, clip.done);
     }
   }
 
   function showAudioControls(on) {
-    replayBtn.hidden = !on;
+    replayBtn.hidden = true;
     muteBtn.hidden = !on;
     if (stopBtn) stopBtn.hidden = !on;
   }
@@ -245,7 +245,7 @@
   }
 
   function preload(id) {
-    if (!id || level1CaptionsOnly()) return;
+    if (!id || level1UsesSpeech()) return;
     try {
       var warm = new Audio(audioUrl(id, canOpus() ? "opus" : "mp3"));
       warm.preload = "auto";
@@ -269,7 +269,7 @@
     hootNodes = [];
   }
 
-  function level1CaptionsOnly() {
+  function level1UsesSpeech() {
     return !gameRoot || gameRoot.getAttribute("data-level") === "1";
   }
 
@@ -280,6 +280,33 @@
     }
   }
 
+  function cancelSpeech() {
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (err) { /* captions still show */ }
+  }
+
+  function speakLine(text) {
+    if (!text) return;
+    caption.textContent = text;
+    if (muted() || !level1UsesSpeech()) return;
+    try {
+      if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") return;
+      cancelSpeech();
+      var line = new window.SpeechSynthesisUtterance(text);
+      line.rate = 0.95;
+      window.speechSynthesis.speak(line);
+    } catch (err) { /* captions still show */ }
+  }
+
+  function clearHootCue() {
+    if (hootTimer) {
+      clearTimeout(hootTimer);
+      hootTimer = null;
+    }
+    if (hootCue) hootCue.hidden = true;
+  }
+
   function stopVoice() {
     playToken += 1;
     resumeClip = null;
@@ -287,7 +314,8 @@
     clearCaptionTimer();
     haltAudio();
     stopHoot();
-    if (hootCue) hootCue.hidden = true;
+    cancelSpeech();
+    clearHootCue();
   }
 
   function unlockAudio() {
@@ -303,10 +331,11 @@
     unlockAudio();
     if (hootCue) {
       hootCue.hidden = false;
-      hootCue.textContent = kind === "victory" ? "hoo-hoo!" : "hoo-hoo";
+      hootCue.textContent = "hoo-hoo";
     }
     setOwlMood("owl-hoot");
-    if (kind === "victory") caption.textContent = "Hoo-hoo! Moon dust dances.";
+    if (hootTimer) clearTimeout(hootTimer);
+    hootTimer = setTimeout(clearHootCue, 1500);
     if (muted() || !audioCtx) return;
     try {
       stopHoot();
@@ -347,7 +376,7 @@
   function playOne(id, done) {
     var token = playToken;
     var text = clipText(id);
-    if (text) caption.textContent = text;
+    if (text && !lifted) speakLine(safeCaption(text));
     if (!id) {
       if (done) done();
       return;
@@ -356,7 +385,7 @@
       if (token === playToken) resumeClip = { id: id, done: done };
       return;
     }
-    if (level1CaptionsOnly()) {
+    if (level1UsesSpeech()) {
       var hold = Math.min(3600, Math.max(1200, (text || "").length * 42));
       clearCaptionTimer();
       captionClip = { id: id, done: done };
@@ -427,21 +456,21 @@
     }
   }
 
-  function offerWords(offer) {
-    if (!offer) return "";
-    if (offer.type === "base") return "Wide flat base";
-    if (offer.type === "step") return "Long flat plank";
-    if (offer.type === "notched_wall") return "Notched glass wall";
-    if (offer.type === "roof") return "Roof piece";
-    return "";
+  function safeCaption(text) {
+    var value = String(text || "");
+    if (/lower|slide me|glow|turn it/i.test(value)) {
+      if (state && state.step === "celebrate") return DONE_LINE;
+      return "Pick a piece";
+    }
+    return value;
   }
 
   function hidePlayChrome() {
     if (planIcons) planIcons.hidden = true;
-    if (archive) archive.hidden = true;
-    if (touchPad) touchPad.hidden = true;
-    if (slotGlow) slotGlow.hidden = true;
-    if (carryPiece) carryPiece.hidden = true;
+    if (picker) picker.hidden = true;
+    if (pickBtn) pickBtn.hidden = true;
+    if (liftedPiece) liftedPiece.hidden = true;
+    if (dropSpot) dropSpot.hidden = true;
     if (furniture) furniture.hidden = true;
     if (tinyEgg) tinyEgg.hidden = true;
     if (moonDust) moonDust.hidden = true;
@@ -451,15 +480,20 @@
     if (gameRoot) gameRoot.classList.remove("is-clear");
   }
 
+  function showDelete(on) {
+    if (deleteBtn) deleteBtn.hidden = !on;
+  }
+
   function show(data) {
     state = data;
     csrf = data.csrf_token || csrf;
     mode = data.camera === "inside" ? "inside" : "guided";
     if (data.free_camera === true) mode = "guided";
-    homeTitle.textContent = data.home_title || "Your first home";
-    stepLabel.textContent = STEP_LABEL[data.step] || "Your home";
-    pieceLabel.textContent = offerWords(data.offer);
-    if (data.caption) caption.textContent = data.caption;
+    homeTitle.textContent = "Moon Nest";
+    if (stepLabel) stepLabel.textContent = STEP_LABEL[data.step] || "Your home";
+    if (pieceLabel) pieceLabel.textContent = "";
+    if (data.step === "celebrate") speakLine(DONE_LINE);
+    else if (data.caption) speakLine(safeCaption(data.caption));
     beginBtn.hidden = true;
     placeBtn.hidden = true;
     ownBtn.hidden = data.build_on_your_own !== true;
@@ -468,9 +502,10 @@
     startScreen.hidden = true;
     freshPanel.hidden = true;
     showAudioControls(true);
-    carrying = null;
-    wallTurn = data.step === "notched_wall" ? 90 : 0;
-    owlSlot = 0;
+    lifted = null;
+    drag = null;
+    settling = false;
+    pickerOpen = false;
     syncHouse();
     syncPlayChrome();
     syncOverlay();
@@ -502,13 +537,14 @@
     placeBtn.hidden = true;
     ownBtn.hidden = true;
     againBtn.hidden = true;
-    stepLabel.textContent = "";
-    pieceLabel.textContent = "";
+    if (stepLabel) stepLabel.textContent = "";
+    if (pieceLabel) pieceLabel.textContent = "";
     hidePlayChrome();
+    showDelete(true);
+    homeTitle.textContent = "Moon Nest";
     if (modeName === "saved") {
       startHeading.textContent = "Your home";
       startNote.textContent = title || "You have a home saved here.";
-      if (title) homeTitle.textContent = title;
       caption.textContent = "You have a home saved here.";
       startPlay.hidden = true;
       startResume.hidden = false;
@@ -530,7 +566,6 @@
     } else {
       startHeading.textContent = "Build a home";
       startNote.textContent = "The owl will help you.";
-      homeTitle.textContent = "Your first home";
       caption.textContent = "The owl will help you build a home.";
       startPlay.hidden = false;
       startResume.hidden = true;
@@ -553,6 +588,7 @@
     beginBtn.hidden = true;
     placeBtn.hidden = true;
     showAudioControls(false);
+    showDelete(true);
     syncOverlay();
   }
 
@@ -628,34 +664,28 @@
   }
 
   async function send(body) {
-    if (busy || animating || !state) return;
+    if (busy || !state) return false;
     busy = true;
-    setControlsDisabled(true);
     try {
       body.session_id = state.session_id;
       var result = await post("/api/owl-builders/step", body);
       var data = result.data || {};
-      if (data.caption) caption.textContent = data.caption;
-      if (data.step) show(data);
       if (data.ok === false) {
-        setOwlMood("owl-shake");
-        caption.textContent = data.caption || "Almost. Slide me over the glow, then tap Lower.";
-      } else if (body.action === "place") {
-        playHoot("happy");
+        setOwlMood("owl-tilt");
+        speakLine(MISS_LINE);
+        return false;
       }
-      playList(data.playlist || []);
+      if (data.step) show(data);
+      if (body.action === "place") playHoot("happy");
+      if (data.step === "celebrate") speakLine(DONE_LINE);
+      else playList(data.playlist || []);
+      return data.ok === true;
     } catch (err) {
-      caption.textContent = "The owl blinked. Try Place again.";
+      speakLine("The owl blinked. Try Place again.");
+      return false;
     } finally {
       busy = false;
-      setControlsDisabled(false);
     }
-  }
-
-  function setControlsDisabled(on) {
-    [placeBtn, beginBtn, moveLeft, moveRight, rotateBtn, placePieceBtn].forEach(function (btn) {
-      if (btn) btn.disabled = !!on;
-    });
   }
 
   function setupScene() {
@@ -685,8 +715,10 @@
   }
 
   function resize() {
+    frameLevel1Art();
     frameLevel1Owl();
-    frameSlot();
+    frameLifted();
+    frameDropSpot();
     if (!renderer || !camera) return;
     var parent = renderer.domElement.parentElement;
     var width = parent.clientWidth || window.innerWidth;
@@ -742,8 +774,10 @@
     var name = artForState();
     var next = "/static/owl_builders/art/" + name;
     if (level1Art.getAttribute("src") !== next) level1Art.setAttribute("src", next);
+    level1Art.dataset.plate = name === "level1-empty.png" ? "empty" : "built";
     level1Art.hidden = false;
     if (canvas) canvas.style.opacity = "0";
+    frameLevel1Art();
   }
 
   function placeLevel1Owl() {
@@ -764,78 +798,103 @@
     var height = stage.clientHeight || 1;
     var artW = 1152;
     var artH = 864;
-    var scale = Math.min(width / artW, height / artH);
+    var content = { x: 148, y: 208, w: 860, h: 530 };
+    var phone = (window.innerWidth || width) <= 480;
+    var pickReserve = phone ? 88 : 0;
+    var usableH = Math.max(1, height - pickReserve);
+    var targetW = phone ? width : Math.min(width - 160, 1120);
+    var targetH = phone ? usableH : Math.min(height - 16, 652);
+    var emptyDesktop = !phone && level1Art && (level1Art.getAttribute("src") || "").indexOf("level1-empty.png") !== -1;
+    // The empty platform can use the desktop width. Later plates keep the current fit.
+    var scale = emptyDesktop ? targetW / content.w : Math.min(targetW / content.w, targetH / content.h);
     var drawW = artW * scale;
     var drawH = artH * scale;
+    var left = (width - content.w * scale) / 2 - content.x * scale;
+    var top = (phone ? usableH : height) / 2 - (content.y + content.h / 2) * scale;
     return {
       width: width,
       height: height,
-      left: (width - drawW) / 2,
-      top: (height - drawH) * 0.42,
+      left: left,
+      top: top,
       scale: scale,
       drawW: drawW,
       drawH: drawH
     };
   }
 
+  function frameLevel1Art() {
+    if (!level1Art || level1Art.hidden) return;
+    var box = stageBox();
+    level1Art.style.left = box.left + "px";
+    level1Art.style.top = box.top + "px";
+    level1Art.style.width = box.drawW + "px";
+    level1Art.style.height = box.drawH + "px";
+  }
+
   function frameLevel1Owl() {
     if (!level1Owl || level1Owl.hidden) return;
     var box = stageBox();
     var finished = level1Owl.dataset.finished === "1";
-    var roofing = state && String(state.step || "").indexOf("roof_") === 0;
-    var slot = SLOT_ART[state && state.step] || { x: 576, y: 560 };
-    var footX = finished ? 700 : (slot.x + (owlSlot - legalSlot()) * 54);
-    var footY = finished ? 300 : (slot.y - 28 - owlDepth * 10);
-    var owlW = (finished ? 188 : 168) * box.scale;
+    var spots = currentSpots();
+    var slot = spots[0] || { x: 576, y: 560 };
+    var owlW = finished ? 168 : 132;
     var owlH = owlW * (696 / 1116);
-    var owlLeft = box.left + footX * box.scale - owlW / 2;
-    var owlTop = box.top + footY * box.scale - owlH * 0.92;
-    if (carrying) owlTop -= owlH * 0.34;
+    var center = nestCenter();
+    var owlLeft;
+    var owlTop;
+    if (finished) {
+      owlLeft = box.left + 760 * box.scale - owlW / 2;
+      owlTop = box.top + 300 * box.scale - owlH * 0.7;
+    } else if (lifted) {
+      owlLeft = Math.min(box.width - owlW - 16, center.x + 118);
+      owlTop = Math.max(12, center.y + 36);
+    } else {
+      owlLeft = box.left + (slot.x + 168) * box.scale - owlW / 2;
+      owlTop = box.top + (slot.y - 8) * box.scale - owlH * 0.92;
+    }
     level1Owl.style.width = owlW + "px";
     level1Owl.style.height = owlH + "px";
     level1Owl.style.left = owlLeft + "px";
     level1Owl.style.top = owlTop + "px";
-    if (carryPiece && !carryPiece.hidden) {
-      carryPiece.style.left = (owlLeft + owlW * 0.36) + "px";
-      carryPiece.style.top = (owlTop + owlH * 0.78) + "px";
-      carryPiece.style.transform = "rotate(" + (carrying === "notched_wall" ? wallTurn : 0) + "deg)";
-    }
-    if (hootCue && !hootCue.hidden) {
-      var cueLeft = owlLeft + owlW + 18;
-      var cueTop = Math.max(8, owlTop - 18);
-      var maxLeft = box.width - 150;
-      if (cueLeft > maxLeft) cueLeft = Math.max(8, owlLeft - 150);
-      hootCue.style.left = cueLeft + "px";
-      hootCue.style.top = cueTop + "px";
-    }
   }
 
-  function legalSlot() {
-    if (!state) return 1;
-    return SLOT_FOR_STEP[state.step] == null ? 1 : SLOT_FOR_STEP[state.step];
+  function currentSpots() {
+    if (!state) return [];
+    return SLOT_ART[state.step] || [];
   }
 
-  function aligned() {
-    if (!state || !carrying) return false;
-    if (owlSlot !== legalSlot()) return false;
-    if (state.step === "notched_wall" && wallTurn % 360 !== 0) return false;
-    return true;
-  }
-
-  function frameSlot() {
-    if (!slotGlow || slotGlow.hidden || !state) return;
+  function artToStage(artX, artY) {
     var box = stageBox();
-    var art = SLOT_ART[state.step] || { x: 576, y: 590 };
-    var w = 92;
-    var h = 28;
-    var left = box.left + art.x * box.scale - w / 2;
-    var top = box.top + art.y * box.scale - h / 2;
-    left = Math.max(8, Math.min(left, box.width - w - 8));
-    top = Math.max(8, Math.min(top, box.height - h - 8));
-    slotGlow.style.left = left + "px";
-    slotGlow.style.top = top + "px";
-    slotGlow.classList.toggle("is-amber", aligned());
-    slotGlow.dataset.glow = aligned() ? "amber" : "pale";
+    return {
+      x: box.left + artX * box.scale,
+      y: box.top + artY * box.scale
+    };
+  }
+
+  function nestCenter() {
+    var box = stageBox();
+    return {
+      x: box.width / 2,
+      y: box.height / 2
+    };
+  }
+
+  function frameDropSpot() {
+    if (!dropSpot || dropSpot.hidden || !state) return;
+    var spots = currentSpots();
+    if (!spots.length) return;
+    var point = artToStage(spots[0].x, spots[0].y);
+    dropSpot.style.left = point.x + "px";
+    dropSpot.style.top = point.y + "px";
+    dropSpot.dataset.step = state.step;
+  }
+
+  function frameLifted() {
+    if (!liftedPiece || liftedPiece.hidden || !lifted) return;
+    var w = liftedPiece.offsetWidth || 160;
+    var h = liftedPiece.offsetHeight || 72;
+    liftedPiece.style.left = (lifted.x - w / 2) + "px";
+    liftedPiece.style.top = (lifted.y - h / 2) + "px";
   }
 
   function setOwlMood(name) {
@@ -848,14 +907,37 @@
     }, 750);
   }
 
+  function visibleCards() {
+    if (!picker) return [];
+    return Array.prototype.filter.call(picker.querySelectorAll(".picker-card"), function (btn) {
+      return !btn.hidden;
+    });
+  }
+
+  function syncPickerCards() {
+    if (!picker || !state) return;
+    var roofing = String(state.step || "").indexOf("roof_") === 0;
+    Array.prototype.forEach.call(picker.querySelectorAll(".picker-card"), function (btn) {
+      var kind = btn.getAttribute("data-piece");
+      var roof = btn.classList.contains("roof-piece");
+      if (roofing) btn.hidden = !roof;
+      else if (kind === "round") btn.hidden = false;
+      else btn.hidden = roof;
+    });
+    picker.classList.toggle("is-roofing", roofing);
+    picker.classList.toggle("is-settling", !!settling);
+  }
+
   function syncPlayChrome() {
     hidePlayChrome();
-    if (!state || (startScreen && !startScreen.hidden)) return;
+    if (!state || (startScreen && !startScreen.hidden)) {
+      showDelete(true);
+      return;
+    }
+    showDelete(state.step === "celebrate");
     if (state.step === "intro") {
       planIcons.hidden = false;
       if (planPrompt) planPrompt.hidden = false;
-      carryPiece.hidden = true;
-      level1Owl.classList.remove("owl-carry");
       Array.prototype.forEach.call(planIcons.querySelectorAll(".plan-icon"), function (btn, index) {
         btn.classList.toggle("is-done", index < planIndex);
       });
@@ -870,27 +952,18 @@
       frameAura();
       return;
     }
-    archive.hidden = false;
-    touchPad.hidden = false;
-    rotateBtn.hidden = state.step !== "notched_wall";
-    Array.prototype.forEach.call(archive.querySelectorAll(".archive-piece"), function (btn) {
-      var kind = btn.getAttribute("data-piece");
-      var roof = btn.classList.contains("roof-piece");
-      if (state.step.indexOf("roof_") === 0) {
-        btn.hidden = !roof;
-      } else if (kind === "round") {
-        btn.hidden = false;
-      } else {
-        btn.hidden = roof;
-      }
-    });
-    slotGlow.hidden = false;
-    if (carrying) {
-      carryPiece.hidden = false;
-      carryPiece.dataset.kind = carrying;
-      level1Owl.classList.add("owl-carry");
+    pickBtn.hidden = !!lifted || pickerOpen;
+    if (pickerOpen) {
+      picker.hidden = false;
+      syncPickerCards();
     }
-    frameSlot();
+    if (lifted) {
+      liftedPiece.hidden = false;
+      liftedPiece.dataset.kind = lifted.kind;
+      dropSpot.hidden = false;
+      frameLifted();
+      frameDropSpot();
+    }
     frameLevel1Owl();
   }
 
@@ -953,6 +1026,7 @@
     frameAura();
     spawnMoonDust();
     playHoot("victory");
+    speakLine(DONE_LINE);
   }
 
   function syncHouse() {
@@ -962,8 +1036,10 @@
 
   function frameCamera() {
     if (level1Art && !level1Art.hidden) {
+      frameLevel1Art();
       frameLevel1Owl();
-      frameSlot();
+      frameLifted();
+      frameDropSpot();
       frameFurniture();
       frameAura();
     }
@@ -975,22 +1051,6 @@
     requestAnimationFrame(tick);
   }
 
-  function moveOwl(dx, dy, mood) {
-    if (!state || state.step === "intro" || state.step === "celebrate" || busy || animating) return;
-    owlSlot = Math.max(0, Math.min(2, owlSlot + dx));
-    owlDepth = Math.max(0, Math.min(2, owlDepth + dy));
-    setOwlMood(mood);
-    frameLevel1Owl();
-    frameSlot();
-  }
-
-  function rotateWall() {
-    if (!state || state.step !== "notched_wall" || busy || animating) return;
-    wallTurn = (wallTurn + 90) % 360;
-    frameLevel1Owl();
-    frameSlot();
-  }
-
   function currentOfferPiece() {
     var offer = state && state.offer;
     if (!offer) return null;
@@ -999,36 +1059,88 @@
       size_ft: offer.size_ft,
       x: offer.x,
       y: offer.y,
-      rotation: state.step === "notched_wall" ? wallTurn : offer.rotation
+      rotation: offer.rotation
     };
   }
 
-  function tryPlace() {
-    if (!state || busy || animating) return;
-    if (!carrying) {
-      caption.textContent = "Pick the nest piece, then I can carry it.";
-      return;
+  function nearSpot() {
+    if (!lifted || !state) return false;
+    var spots = currentSpots();
+    for (var i = 0; i < spots.length; i += 1) {
+      var point = artToStage(spots[i].x, spots[i].y);
+      var dx = lifted.x - point.x;
+      var dy = lifted.y - point.y;
+      if (Math.sqrt(dx * dx + dy * dy) <= SNAP_PX) return true;
     }
-    if (!aligned()) {
-      setOwlMood("owl-shake");
-      if (slotGlow) {
-        slotGlow.classList.remove("is-amber");
-        slotGlow.dataset.glow = "pale";
-      }
-      caption.textContent = "Almost. Slide me over the glow, then tap Lower.";
+    return false;
+  }
+
+  function liftToCenter(kind, roof) {
+    var center = nestCenter();
+    lifted = { kind: kind, roof: roof || "", x: center.x, y: center.y };
+    pickerOpen = false;
+    settling = false;
+    syncPlayChrome();
+    var coach = kind === "roof" ? COACH.roof : COACH[kind];
+    speakLine(coach);
+    if (liftedPiece) liftedPiece.focus();
+  }
+
+  function returnToCenter() {
+    if (!lifted) return;
+    var center = nestCenter();
+    settling = true;
+    if (picker) picker.classList.add("is-settling");
+    if (!reducedMotion() && liftedPiece) liftedPiece.classList.add("is-returning");
+    lifted.x = center.x;
+    lifted.y = center.y;
+    frameLifted();
+    setOwlMood("owl-tilt");
+    speakLine(MISS_LINE);
+    // The piece is already back on the nest, so the next drag can start
+    // while the short return motion finishes.
+    settling = false;
+    if (picker) picker.classList.remove("is-settling");
+    window.setTimeout(function () {
+      if (liftedPiece) liftedPiece.classList.remove("is-returning");
+    }, reducedMotion() ? 0 : 450);
+  }
+
+  async function tryDrop() {
+    if (!state || !lifted || busy || settling) return;
+    if (!nearSpot()) {
+      returnToCenter();
       return;
     }
     var piece = currentOfferPiece();
     if (!piece) return;
-    send({ action: "place", piece: piece });
+    settling = true;
+    if (picker) picker.classList.add("is-settling");
+    var spots = currentSpots();
+    var target = artToStage(spots[0].x, spots[0].y);
+    lifted.x = target.x;
+    lifted.y = target.y;
+    frameLifted();
+    var ok = await send({ action: "place", piece: piece });
+    settling = false;
+    if (!ok && lifted) returnToCenter();
+  }
+
+  function openPicker() {
+    if (!state || state.step === "intro" || state.step === "celebrate" || busy || settling || lifted) return;
+    unlockAudio();
+    pickerOpen = true;
+    syncPlayChrome();
+    var cards = visibleCards();
+    if (cards[0]) cards[0].focus();
   }
 
   function choosePlan(kind) {
-    if (!state || state.step !== "intro" || busy || animating) return;
+    if (!state || state.step !== "intro" || busy || settling) return;
     unlockAudio();
     if (PLAN_ORDER[planIndex] !== kind) {
       setOwlMood("owl-tilt");
-      caption.textContent = "The owl tilts its head, curious.";
+      speakLine(WRONG_LINE);
       return;
     }
     planIndex += 1;
@@ -1039,52 +1151,59 @@
     }
   }
 
-  function grabPiece(kind, button) {
-    if (!state || busy || animating) return;
+  function chooseCard(button) {
+    if (!state || !pickerOpen || settling || busy) return;
     unlockAudio();
+    var kind = button.getAttribute("data-piece");
     if (kind === "round") {
-      if (button) {
-        button.classList.remove("is-rolling");
-        void button.offsetWidth;
-        button.classList.add("is-rolling");
-        window.setTimeout(function () {
-          button.hidden = true;
-          button.classList.remove("is-rolling");
-        }, 800);
-      }
-      caption.textContent = "The round piece rolls away, giggling.";
+      button.classList.remove("is-wiggling");
+      void button.offsetWidth;
+      button.classList.add("is-wiggling");
+      speakLine(ROUND_LINE);
       setOwlMood("owl-tilt");
+      window.setTimeout(function () {
+        button.classList.remove("is-wiggling");
+      }, 600);
       return;
     }
     var needed = PIECE_FOR_STEP[state.step];
+    var roof = button.getAttribute("data-roof") || "";
+    // Any roof card is the next roof piece. The child still drags it onto the next roof spot.
     if (kind !== needed) {
       setOwlMood("owl-tilt");
-      caption.textContent = "The owl tilts its head, curious.";
+      speakLine(WRONG_LINE);
       return;
     }
-    animating = true;
-    setOwlMood("owl-forward");
-    window.setTimeout(function () {
-      carrying = kind;
-      animating = false;
-      owlSlot = 0;
-      syncPlayChrome();
-      caption.textContent = "Slide me over the glow, then tap Lower.";
-    }, 280);
+    liftToCenter(kind, roof);
   }
 
-  beginBtn.addEventListener("click", function () {
-    send({ action: "continue" });
-  });
+  function moveLifted(dx, dy) {
+    if (!lifted || settling || busy) return;
+    var stage = liftedPiece.parentElement;
+    var w = stage.clientWidth;
+    var h = stage.clientHeight;
+    lifted.x = Math.max(24, Math.min(w - 24, lifted.x + dx));
+    lifted.y = Math.max(24, Math.min(h - 24, lifted.y + dy));
+    frameLifted();
+  }
 
-  placeBtn.addEventListener("click", function () {
-    tryPlace();
-  });
+  function pointerPoint(event) {
+    var stage = liftedPiece.parentElement.getBoundingClientRect();
+    return { x: event.clientX - stage.left, y: event.clientY - stage.top };
+  }
 
-  if (placePieceBtn) placePieceBtn.addEventListener("click", tryPlace);
-  if (moveLeft) moveLeft.addEventListener("click", function () { moveOwl(-1, 0, "owl-left"); });
-  if (moveRight) moveRight.addEventListener("click", function () { moveOwl(1, 0, "owl-right"); });
-  if (rotateBtn) rotateBtn.addEventListener("click", rotateWall);
+  if (pickBtn) {
+    pickBtn.addEventListener("click", function () {
+      openPicker();
+    });
+  }
+
+  if (picker) {
+    picker.addEventListener("click", function (event) {
+      var btn = event.target.closest("[data-piece]");
+      if (btn) chooseCard(btn);
+    });
+  }
 
   if (planIcons) {
     planIcons.addEventListener("click", function (event) {
@@ -1093,40 +1212,79 @@
     });
   }
 
-  if (archive) {
-    archive.addEventListener("click", function (event) {
-      var btn = event.target.closest("[data-piece]");
-      if (btn) grabPiece(btn.getAttribute("data-piece"), btn);
+  if (liftedPiece) {
+    liftedPiece.addEventListener("pointerdown", function (event) {
+      if (!lifted || settling || busy) return;
+      event.preventDefault();
+      liftedPiece.setPointerCapture(event.pointerId);
+      var point = pointerPoint(event);
+      drag = { id: event.pointerId, dx: lifted.x - point.x, dy: lifted.y - point.y };
+      liftedPiece.classList.add("is-dragging");
+      liftedPiece.focus();
     });
+    liftedPiece.addEventListener("pointermove", function (event) {
+      if (!drag || drag.id !== event.pointerId || !lifted) return;
+      var point = pointerPoint(event);
+      lifted.x = point.x + drag.dx;
+      lifted.y = point.y + drag.dy;
+      frameLifted();
+    });
+    function endDrag(event) {
+      if (!drag || (event && drag.id !== event.pointerId)) return;
+      drag = null;
+      liftedPiece.classList.remove("is-dragging");
+      tryDrop();
+    }
+    liftedPiece.addEventListener("pointerup", endDrag);
+    liftedPiece.addEventListener("pointercancel", endDrag);
   }
 
   window.addEventListener("keydown", function (event) {
     if (!state || (startScreen && !startScreen.hidden)) return;
     unlockAudio();
     var key = event.key;
-    if (key === "ArrowLeft" || key === "a" || key === "A") {
+    if (pickerOpen) {
+      var cards = visibleCards();
+      var index = cards.indexOf(document.activeElement);
+      if (key === "ArrowRight" || key === "ArrowDown") {
+        event.preventDefault();
+        if (cards.length) cards[(Math.max(index, 0) + 1) % cards.length].focus();
+      } else if (key === "ArrowLeft" || key === "ArrowUp") {
+        event.preventDefault();
+        if (cards.length) cards[(Math.max(index, 0) - 1 + cards.length) % cards.length].focus();
+      } else if (key === "Enter" || key === " ") {
+        if (document.activeElement && document.activeElement.classList.contains("picker-card")) {
+          event.preventDefault();
+          chooseCard(document.activeElement);
+        }
+      } else if (key === "Escape") {
+        pickerOpen = false;
+        syncPlayChrome();
+        if (pickBtn) pickBtn.focus();
+      }
+      return;
+    }
+    if (lifted) {
+      if (key === "ArrowLeft") { event.preventDefault(); moveLifted(-KEY_STEP, 0); }
+      else if (key === "ArrowRight") { event.preventDefault(); moveLifted(KEY_STEP, 0); }
+      else if (key === "ArrowUp") { event.preventDefault(); moveLifted(0, -KEY_STEP); }
+      else if (key === "ArrowDown") { event.preventDefault(); moveLifted(0, KEY_STEP); }
+      else if (key === "Enter" || key === " ") { event.preventDefault(); tryDrop(); }
+      return;
+    }
+    if ((key === "Enter" || key === " ") && document.activeElement === pickBtn) {
       event.preventDefault();
-      moveOwl(-1, 0, "owl-left");
-    } else if (key === "ArrowRight" || key === "d" || key === "D") {
-      event.preventDefault();
-      moveOwl(1, 0, "owl-right");
-    } else if (key === "ArrowUp" || key === " " || key === "Enter") {
-      event.preventDefault();
-      if (state.step === "intro") return;
-      tryPlace();
-    } else if (key === "ArrowDown" || key === "r" || key === "R") {
-      event.preventDefault();
-      rotateWall();
-    } else if (key === "w" || key === "W") {
-      event.preventDefault();
-      moveOwl(0, -1, "owl-forward");
-    } else if (key === "s" || key === "S") {
-      event.preventDefault();
-      moveOwl(0, 1, "owl-back");
+      openPicker();
     }
   });
 
   window.addEventListener("pointerdown", unlockAudio, { once: false });
+
+  if (captionBar) {
+    captionBar.addEventListener("click", function () {
+      clearHootCue();
+    });
+  }
 
   replayBtn.addEventListener("click", function () {
     if (!state) {
@@ -1225,15 +1383,16 @@
     try { localStorage.removeItem(TOKEN_KEY); } catch (err) { /* already gone */ }
     state = null;
     csrf = "";
+    lifted = null;
     hideLevel1Art();
     hidePlayChrome();
     beginBtn.hidden = true;
     placeBtn.hidden = true;
     ownBtn.hidden = true;
     againBtn.hidden = true;
-    homeTitle.textContent = "Your first home";
-    stepLabel.textContent = "Let's begin";
-    pieceLabel.textContent = "";
+    homeTitle.textContent = "Moon Nest";
+    if (stepLabel) stepLabel.textContent = "Let's begin";
+    if (pieceLabel) pieceLabel.textContent = "";
     paintStart("new");
   }
 
@@ -1292,7 +1451,7 @@
   readManifest();
   preloadLevel1Art();
   setMuted(muted());
-  window.addEventListener("resize", frameLevel1Owl);
+  window.addEventListener("resize", resize);
   try {
     setupScene();
   } catch (err) {

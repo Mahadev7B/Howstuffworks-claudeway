@@ -81,7 +81,7 @@ def test_flag_on_page_is_gated_like_way_home_and_stays_out_of_the_sitemap(monkey
     assert '<meta name="robots" content="noindex, nofollow">' in body
     assert "owl_builders/vendor/three.min.js" in body
     assert "unpkg" not in body and "jsdelivr" not in body
-    assert "Let's build" in body and "Lower" in body and "Hear it again" in body
+    assert "Let's build" in body and "Pick a piece" in body and "Stop voice" in body
     assert "Build on your own" in body
     assert "/play" not in client.get("/sitemap.xml").get_data(as_text=True)
     source = (ROOT / "app.py").read_text(encoding="utf-8")
@@ -121,7 +121,7 @@ def test_client_has_no_cookie_no_cdn_and_no_free_camera():
     assert mit.startswith("The MIT License")
     assert "Copyright © 2010-2023 three.js authors" in mit
     assert "OrbitControls" not in js
-    assert "speechSynthesis" not in js
+    assert "speechSynthesis" in js
     assert "onerror" in js
     assert "free_camera === true" in js
     frame = js.split("function frameCamera", 1)[1].split("function tick", 1)[0]

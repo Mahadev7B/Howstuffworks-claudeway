@@ -748,7 +748,7 @@ def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
                 " && document.getElementById('step-label').textContent === 'Plan the nest'"
                 " && !document.getElementById('plan-icons').hidden"
             )
-            assert page.locator("#replay").is_visible()
+            assert page.locator("#stop-voice").is_visible()
             assert page.locator("#mute").is_visible()
             page.wait_for_function(
                 "() => document.getElementById('caption').textContent.indexOf('Moon Nest') !== -1"
@@ -758,13 +758,13 @@ def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
             assert page.evaluate("() => (window.__audios || []).length === 0")
             page.locator("#mute").click()
             assert page.locator("#mute").get_attribute("aria-pressed") == "true"
-            assert page.locator("#mute").inner_text().strip() == "Unmute"
+            assert page.locator("#mute").get_attribute("aria-label") == "Unmute"
             page.locator("#stop-voice").click()
             page.locator("#mute").click()
             assert page.locator("#mute").get_attribute("aria-pressed") == "false"
-            page.locator("#replay").click()
             page.wait_for_function(
                 "() => document.getElementById('caption').textContent.indexOf('Moon Nest') !== -1"
+                " || document.getElementById('caption').textContent.indexOf('order we build') !== -1"
             )
             assert not any(url.endswith((".opus", ".mp3")) for url in seen)
             page.locator('[data-plan="wall"]').click()
@@ -776,57 +776,50 @@ def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
             page.wait_for_function(
                 "() => document.getElementById('step-label').textContent === 'Foundation base'"
             )
+            page.locator("#pick-piece").click()
             page.locator('[data-piece="round"]').click()
             page.wait_for_function(
-                "() => document.getElementById('caption').textContent.indexOf('rolls away') !== -1"
+                "() => document.getElementById('caption').textContent.indexOf('wiggles, giggling') !== -1"
             )
+            assert page.locator('[data-piece="round"]').is_visible()
 
-            def seat(piece, moves, turns=0):
-                page.locator('[data-piece="%s"]' % piece).first.click()
-                page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
-                for _ in range(turns):
-                    page.locator("#rotate-piece").click()
-                for _ in range(moves):
-                    page.locator("#move-right").click()
-                page.locator("#place-piece").click()
+            def seat(selector):
+                if page.locator("#piece-picker").is_hidden():
+                    page.locator("#pick-piece").click()
+                page.locator(selector).click()
+                page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
+                spot = page.locator("#drop-spot").bounding_box()
+                piece = page.locator("#lifted-piece").bounding_box()
+                page.mouse.move(piece["x"] + piece["width"] / 2, piece["y"] + piece["height"] / 2)
+                page.mouse.down()
+                page.mouse.move(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2, steps=8)
+                page.mouse.up()
 
-            seat("base", 1)
+            seat('[data-piece="base"]')
             page.wait_for_function(
-                "() => document.getElementById('step-label').textContent === 'The steps'"
+                "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-foundation.png') !== -1"
             )
-            seat("step", 1)
+            seat('[data-piece="step"]')
             page.wait_for_function(
-                "() => document.getElementById('step-label').textContent === 'Glass wall'"
+                "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-base.png') !== -1"
             )
-            page.locator('[data-piece="notched_wall"]').click()
-            page.wait_for_function("() => !document.getElementById('carry-piece').hidden")
-            page.locator("#move-right").click()
-            page.locator("#move-right").click()
-            page.locator("#place-piece").click()
+            seat('[data-piece="notched_wall"]')
             page.wait_for_function(
-                "() => document.getElementById('slot-glow').dataset.glow === 'pale'"
-                " && document.getElementById('step-label').textContent === 'Glass wall'"
+                "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-wall-4.png') !== -1"
             )
-            page.locator("#rotate-piece").click()
-            page.locator("#rotate-piece").click()
-            page.locator("#rotate-piece").click()
-            page.locator("#place-piece").click()
+            seat('.roof-piece[data-roof="1"]')
             page.wait_for_function(
-                "() => document.getElementById('step-label').textContent === 'Roof piece one'"
+                "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-roof-1.png') !== -1"
             )
-            seat("roof", 0)
+            seat('.roof-piece[data-roof="2"]')
             page.wait_for_function(
-                "() => document.getElementById('step-label').textContent === 'Roof piece two'"
+                "() => document.getElementById('level1-art').getAttribute('src').indexOf('level1-roof-2.png') !== -1"
             )
-            seat("roof", 1)
+            seat('.roof-piece[data-roof="3"]')
             page.wait_for_function(
-                "() => document.getElementById('step-label').textContent === 'Roof piece three'"
+                "() => document.getElementById('caption').textContent.indexOf('tiny egg') !== -1"
             )
-            seat("roof", 2)
-            page.wait_for_function(
-                "() => document.getElementById('step-label').textContent === 'Your home'"
-            )
-            assert page.locator("#place-piece").is_hidden()
+            assert page.locator("#pick-piece").is_hidden()
             assert page.locator("#complete-badge").is_visible()
             assert page.locator("#tiny-egg").is_visible()
             assert page.locator(".leaf-bed").is_visible()
