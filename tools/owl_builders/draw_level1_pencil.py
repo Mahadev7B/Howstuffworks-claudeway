@@ -484,6 +484,62 @@ def render_complete(seed=20):
     return render_stage(seed, deck=True, stairs=True, walls=4, roofs=3)
 
 
+def _egg_outline(cx, cy, width, height, count=56):
+    """Egg outline in plate pixels. The crown is narrower than the base."""
+    points = []
+    for index in range(count):
+        angle = -math.pi / 2 + index / count * math.tau
+        along = math.sin(angle)
+        taper = 0.62 + 0.38 * ((along + 1) / 2) ** 0.85
+        points.append((
+            (cx + math.cos(angle) * (width / 2) * taper) * SCALE,
+            (cy + along * (height / 2)) * SCALE,
+        ))
+    return points
+
+
+def draw_tiny_egg(image):
+    """Pencil egg resting on the deck beside the stairs, left of the doorway."""
+    canvas = image.convert("RGBA")
+    rng = np.random.default_rng(11)
+    cx, cy, width, height = 352, 580, 58, 76
+    points = _egg_outline(cx, cy, width, height)
+    shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    shadow_draw = ImageDraw.Draw(shadow, "RGBA")
+    sx, sy = cx * SCALE, (cy + height * 0.46) * SCALE
+    shadow_draw.ellipse(
+        (
+            sx - width * 0.38 * SCALE,
+            sy - 4 * SCALE,
+            sx + width * 0.40 * SCALE,
+            sy + 6 * SCALE,
+        ),
+        fill=(36, 32, 28, 80),
+    )
+    canvas.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(1.6)))
+    mask = Image.new("L", canvas.size, 0)
+    ImageDraw.Draw(mask).polygon(points, fill=255)
+    paper_fill(canvas, points, rng, tone=np.array([236, 230, 216], dtype=np.float32))
+    hatch(canvas, np.array(mask) > 0, -28, 8, HATCH_SOFT, rng, length=12, gap=0.32)
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    contour_poly(draw, points, rng, width=2)
+    highlight_x = (cx - width * 0.10) * SCALE
+    highlight_y = (cy - height * 0.08) * SCALE
+    draw.arc(
+        (
+            highlight_x - 6 * SCALE,
+            highlight_y - 8 * SCALE,
+            highlight_x + 5 * SCALE,
+            highlight_y + 7 * SCALE,
+        ),
+        200,
+        340,
+        fill=(250, 246, 236, 180),
+        width=2,
+    )
+    return canvas.convert("RGB")
+
+
 def sprite_canvas(width, height):
     return Image.new("RGBA", (width, height), (0, 0, 0, 0))
 
@@ -631,8 +687,8 @@ def main():
     save_plate(render_stage(11, deck=True, stairs=True, walls=4, roofs=1), "level1-roof-1.png")
     save_plate(render_stage(11, deck=True, stairs=True, walls=4, roofs=2), "level1-roof-2.png")
     complete = render_complete(11)
-    save_plate(complete, "level1-complete.png")
     save_plate(complete, "level1-roof.png")
+    save_plate(draw_tiny_egg(complete), "level1-complete.png")
     save_sprite(render_piece_base(), "piece-base.png")
     save_sprite(render_piece_step(), "piece-step.png")
     save_sprite(render_piece_wall(), "piece-wall.png")

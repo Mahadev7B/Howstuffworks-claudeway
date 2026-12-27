@@ -833,6 +833,51 @@ def test_phone_roof_picker_labels_stay_separate(game):
         _close(server, pw, browser, context)
 
 
+def test_completion_plate_draws_the_tiny_egg():
+    from pathlib import Path
+    from PIL import Image
+    import numpy as np
+
+    art = Path(__file__).resolve().parents[1] / "static/owl_builders/art"
+    complete = np.array(Image.open(art / "level1-complete.png").convert("RGB")).astype(np.int16)
+    roof = np.array(Image.open(art / "level1-roof.png").convert("RGB")).astype(np.int16)
+    # The egg sits on the deck left of the stairs. The finished roof plate has no egg.
+    egg = np.abs(complete[1080:1320, 620:780] - roof[1080:1320, 620:780]).sum()
+    doorway = np.abs(complete[860:1100, 840:980] - roof[860:1100, 840:980]).sum()
+    assert egg > 80000
+    assert doorway < 2000
+
+
+def test_phone_owl_stays_beside_the_lifted_wall(game):
+    for width, height in ((390, 844), (360, 800)):
+        server, pw, browser, context, page, url = _page(
+            game, viewport={"width": width, "height": height}
+        )
+        try:
+            _start_build(page, url)
+            _plan(page)
+            _place_mouse(page, '[data-piece="base"]')
+            page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+            _place_mouse(page, '[data-piece="step"]')
+            page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+            _lift(page, '[data-piece="notched_wall"]')
+            page.wait_for_timeout(360)
+            owl = page.locator("#level1-owl").bounding_box()
+            wall = page.locator("#lifted-piece").bounding_box()
+            assert owl and wall
+            assert not _overlap(owl, wall)
+            assert wall["x"] >= 0
+            assert wall["y"] >= 0
+            assert wall["x"] + wall["width"] <= width
+            assert wall["y"] + wall["height"] <= height
+            assert owl["x"] >= 0
+            assert owl["y"] >= 0
+            assert owl["x"] + owl["width"] <= width
+            assert owl["y"] + owl["height"] <= height
+        finally:
+            _close(server, pw, browser, context)
+
+
 def test_phone_lifted_roof_stays_inside_the_screen(game):
     for width, height in ((390, 844), (360, 800)):
         server, pw, browser, context, page, url = _page(

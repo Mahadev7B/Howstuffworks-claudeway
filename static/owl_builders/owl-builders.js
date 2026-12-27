@@ -738,8 +738,8 @@
 
   function resize() {
     frameLevel1Art();
-    frameLevel1Owl();
     frameLifted();
+    frameLevel1Owl();
     frameDropSpot();
     frameDestOutline();
     if (!renderer || !camera) return;
@@ -881,6 +881,20 @@
         owlH = owlW * (696 / 1116);
         owlLeft = 8;
         owlTop = 8;
+        // Keep the owl beside the lifted wall so the top-left corner and notch stay visible.
+        if (lifted.kind === "notched_wall" && liftedPiece && liftedPiece.offsetWidth) {
+          var stage = level1Owl.parentElement;
+          var stageW = stage ? stage.clientWidth : box.width;
+          var pieceLeft = liftedPiece.offsetLeft;
+          var pieceTop = liftedPiece.offsetTop;
+          var pieceRight = pieceLeft + liftedPiece.offsetWidth;
+          var gap = 8;
+          var rightLeft = pieceRight + gap;
+          var leftLeft = pieceLeft - gap - owlW;
+          if (rightLeft + owlW <= stageW - 8) owlLeft = rightLeft;
+          else if (leftLeft >= 8) owlLeft = leftLeft;
+          owlTop = Math.max(8, pieceTop);
+        }
       } else {
         owlLeft = 16;
         owlTop = 12;
@@ -1187,8 +1201,8 @@
   function frameCamera() {
     if (level1Art && !level1Art.hidden) {
       frameLevel1Art();
-      frameLevel1Owl();
       frameLifted();
+      frameLevel1Owl();
       frameDropSpot();
       frameDestOutline();
       frameFurniture();
@@ -1366,6 +1380,7 @@
     lifted.parkX = parked.x;
     lifted.parkY = parked.y;
     frameLifted();
+    frameLevel1Owl();
     window.setTimeout(function () {
       if (!lifted || drag) return;
       if (lifted.x !== lifted.parkX || lifted.y !== lifted.parkY) return;
@@ -1375,6 +1390,7 @@
       lifted.parkX = again.x;
       lifted.parkY = again.y;
       frameLifted();
+      frameLevel1Owl();
     }, 280);
     var coach = kind === "roof" ? COACH.roof : COACH[kind];
     speakLine(coach);
