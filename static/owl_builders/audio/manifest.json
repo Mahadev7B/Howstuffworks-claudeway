@@ -65,7 +65,7 @@
       "step": "notched_wall",
       "role": "success",
       "hint": null,
-      "text": "The glass wall clicked in. The nest has a window of light.",
+      "text": "The nest wall clicked in. The nest has a window of light.",
       "opus": "wall3_02.opus",
       "mp3": "wall3_02.mp3"
     },

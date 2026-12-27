@@ -206,12 +206,23 @@ def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
     roof_1 = np.array(Image.open(art / "level1-roof-1.png").convert("RGB")).astype(np.int16)
     roof_2 = np.array(Image.open(art / "level1-roof-2.png").convert("RGB")).astype(np.int16)
     wall = np.array(Image.open(art / "level1-wall-4.png").convert("RGB")).astype(np.int16)
-    # Empty plot is the moonlit platform. The slab and stairs are not there yet.
-    assert empty[1040:1180, 800:1500].sum(axis=2).mean() > 180
-    assert empty[1480:1600, 700:1600].sum(axis=2).mean() < 140
-    assert foundation[980:1180, 640:980].sum(axis=2).mean() > empty[980:1180, 640:980].sum(axis=2).mean() + 40
-    assert empty[1360:1460, 620:900].sum(axis=2).mean() < base[1360:1460, 620:900].sum(axis=2).mean() - 20
-    assert foundation[1360:1460, 620:900].sum(axis=2).mean() < base[1360:1460, 620:900].sum(axis=2).mean() - 30
+    def pencil_mask(plate):
+        return (
+            (plate.sum(axis=2) > 170)
+            & (np.abs(plate[:, :, 0] - plate[:, :, 2]) < 40)
+            & (np.abs(plate[:, :, 0] - plate[:, :, 1]) < 30)
+        )
+
+    # Empty plot is the pencil platform. The slab and stairs are not there yet.
+    assert pencil_mask(empty)[1040:1180, 800:1500].mean() > 0.08
+    assert empty[1480:1600, 700:1600].sum(axis=2).mean() < 160
+    assert foundation[980:1180, 640:980].sum(axis=2).mean() > empty[980:1180, 640:980].sum(axis=2).mean() + 8
+    assert empty[1360:1460, 620:900].sum(axis=2).mean() < base[1360:1460, 620:900].sum(axis=2).mean() - 8
+    assert foundation[1360:1460, 620:900].sum(axis=2).mean() < base[1360:1460, 620:900].sum(axis=2).mean() - 8
+    # Graphite, not a blue glass recolor.
+    assert pencil_mask(empty).mean() > 0.02
+    glass = (empty[:, :, 2] > empty[:, :, 0] + 28) & (empty.sum(axis=2) > 220)
+    assert glass.mean() < pencil_mask(empty).mean()
     # Roof panels fill left to right, without a single diagonal wedge.
     left_1 = np.abs(roof_1[620:860, 620:900] - wall[620:860, 620:900]).sum()
     right_1 = np.abs(roof_1[620:860, 1400:1680] - wall[620:860, 1400:1680]).sum()
@@ -220,6 +231,17 @@ def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
     assert left_1 > right_1 * 2
     assert left_2 > right_2
     assert right_2 > right_1
+    for name in (
+        "piece-base.png",
+        "piece-step.png",
+        "piece-wall.png",
+        "piece-round.png",
+        "piece-roof-left.png",
+        "piece-roof-middle.png",
+        "piece-roof-right.png",
+    ):
+        sprite = art / name
+        assert sprite.is_file() and sprite.stat().st_size > 1000
     assert not (ROOT / "lesson_platform/owl_builders_levels.py").exists()
     assert not (ROOT / "static/owl_builders/assets/golden-owl.glb").exists()
     assert not (ROOT / "static/owl_builders/owl-builders-scene.js").exists()

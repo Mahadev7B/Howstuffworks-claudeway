@@ -35,7 +35,7 @@ lines:
   - id: wall3_02
     step: notched_wall
     role: success
-    text: "The glass wall clicked in. The nest has a window of light."
+    text: "The nest wall clicked in. The nest has a window of light."
   - id: wall4_01
     step: roof_1
     role: prompt

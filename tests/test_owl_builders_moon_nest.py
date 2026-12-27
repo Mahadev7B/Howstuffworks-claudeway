@@ -74,15 +74,12 @@ def _start_build(page, url):
     page.locator("#start-play").click()
     page.wait_for_function(
         "() => document.getElementById('start-screen').hidden"
-        " && !document.getElementById('plan-icons').hidden"
+        " && !document.getElementById('pick-piece').hidden"
+        " && document.getElementById('plan-icons') === null"
     )
 
 
 def _plan(page):
-    page.locator('[data-plan="wall"]').click()
-    page.wait_for_function("() => document.getElementById('level1-owl').dataset.mood === 'owl-tilt'")
-    for name in ("base", "step", "wall"):
-        page.locator('[data-plan="%s"]' % name).click()
     page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
 
 
@@ -147,10 +144,11 @@ def test_planning_picker_drag_and_level_clear(game):
         assert page.locator("#delete-builds").is_visible()
         _start_build(page, url)
         assert "level1-empty.png" in (page.locator("#level1-art").get_attribute("src") or "")
-        assert page.locator("#plan-icons .plan-icon").count() == 3
+        assert page.locator("#plan-icons").count() == 0
+        assert page.locator("#plan-prompt").count() == 0
+        assert "order we build" not in page.inner_text("body")
         assert page.locator("#level1-owl").is_visible()
         assert page.locator("#lifted-piece").is_hidden()
-        assert "order we build" in page.locator("#plan-prompt").inner_text()
         _plan(page)
         assert page.locator("#delete-builds").is_hidden()
 
@@ -183,9 +181,13 @@ def test_planning_picker_drag_and_level_clear(game):
         assert page.locator("#caption").inner_text() == BASE_LINE
         lifted = page.locator("#lifted-piece").bounding_box()
         art = page.locator("#level1-art").bounding_box()
-        assert lifted and art
+        dest = page.locator("#dest-outline").bounding_box()
+        assert lifted and art and dest
+        assert page.locator("#dest-outline").is_visible()
+        assert page.locator("#dest-outline path").count() >= 1
         assert abs((lifted["x"] + lifted["width"] / 2) - (art["x"] + art["width"] / 2)) < 40
         assert max(lifted["width"], lifted["height"]) >= 140
+        assert page.locator("#lifted-piece .lift-base").evaluate("img => img.naturalWidth") > 0
 
         miss_x = art["x"] + 24
         miss_y = art["y"] + 24
@@ -229,11 +231,13 @@ def test_planning_picker_drag_and_level_clear(game):
         page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
         assert page.locator("#caption").inner_text() == WALL_LINE
         assert page.locator("#lifted-piece").get_attribute("data-kind") == "notched_wall"
-        assert page.locator("#lifted-piece .lift-notch").is_visible()
+        wall_img = page.locator("#lifted-piece .lift-wall img")
+        assert wall_img.evaluate("img => img.naturalWidth") > 0
         wall = page.locator("#lifted-piece").bounding_box()
-        notch = page.locator("#lifted-piece .lift-notch").bounding_box()
-        assert wall and notch
-        assert notch["x"] > wall["x"] + wall["width"] * 0.45
+        assert wall
+        assert max(wall["width"], wall["height"]) >= 140
+        assert page.locator("#dest-outline").is_visible()
+        assert page.locator("#dest-outline path").count() >= 1
         x, y = _spot(page)
         _drag_mouse(page, x, y)
         page.wait_for_function(
@@ -476,12 +480,18 @@ def test_desktop_layout_and_phone_sheet(game):
         from PIL import Image
         import numpy as np
         stage_img = np.array(Image.open(BytesIO(empty_shot)).convert("RGB")).astype(np.int16)
-        glass = (stage_img[:, :, 2] > stage_img[:, :, 0] + 20) & (stage_img.sum(axis=2) > 180)
-        glass[-90:, -280:] = False
-        assert glass.any()
-        cols = np.where(glass.any(axis=0))[0]
+        pencil = (
+            (stage_img.sum(axis=2) > 180)
+            & (np.abs(stage_img[:, :, 0] - stage_img[:, :, 2]) < 36)
+            & (np.abs(stage_img[:, :, 0] - stage_img[:, :, 1]) < 28)
+        )
+        pencil[-90:, -280:] = False
+        assert pencil.any()
+        cols = np.where(pencil.any(axis=0))[0]
         assert cols.min() > 8
         assert cols.max() < stage_img.shape[1] - 8
+        blue_glass = (stage_img[:, :, 2] > stage_img[:, :, 0] + 28) & (stage_img.sum(axis=2) > 220)
+        assert int(blue_glass.sum()) < int(pencil.sum())
         assert pick["width"] >= 200 and pick["height"] >= 64
         assert pick["x"] > 980
         assert page.locator("#delete-builds").is_hidden()
