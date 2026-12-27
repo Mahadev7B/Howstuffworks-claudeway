@@ -108,10 +108,10 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 64px;
-  height: 64px;
-  min-width: 64px;
-  min-height: 64px;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
   padding: 0;
 }
 
@@ -283,6 +283,7 @@ img.owl {
   z-index: 2;
   pointer-events: none;
   transform-origin: 50% 78%;
+  opacity: 1;
 }
 
 #level1-owl[hidden] { display: none; }
@@ -532,6 +533,7 @@ img.owl {
 .furniture {
   inset: 0;
   pointer-events: none;
+  display: none !important;
 }
 
 .furniture .leaf-bed,
@@ -683,14 +685,14 @@ img.owl {
 
 @media (max-width: 480px) {
   .game {
-    grid-template-rows: 56px auto minmax(0, 1fr);
+    grid-template-rows: 68px auto minmax(0, 1fr);
   }
   .topbar {
-    height: 56px;
+    height: 68px;
     padding: 0 6px;
     gap: 6px;
     flex-wrap: nowrap;
-    overflow: hidden;
+    overflow: visible;
   }
   img.owl { width: 32px; height: 34px; }
   .titles {
@@ -782,6 +784,21 @@ img.owl {
     width: 120px;
     height: 160px;
   }
+  .lift-wall {
+    width: 120px;
+    height: 160px;
+  }
+  .lifted-piece[data-kind="step"] {
+    width: 132px;
+    height: 112px;
+  }
+  .lifted-piece[data-kind="roof"] {
+    width: 148px;
+    height: 92px;
+  }
+  .game[data-level="1"] #level1-owl {
+    z-index: 7;
+  }
   .picker-cards { gap: 8px; flex-wrap: wrap; }
   .piece-picker.is-roofing .picker-cards {
     display: grid;
@@ -821,22 +838,35 @@ img.owl {
     text-align: center;
   }
   #level1-art {
-    -webkit-mask-image:
-      linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%),
-      linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
-    -webkit-mask-composite: source-in;
-    mask-image:
-      linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%),
-      linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
-    mask-composite: intersect;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
   .complete-badge { font-size: 24px; }
+}
+
+@media (max-width: 390px) {
+  .lifted-piece[data-kind="step"] {
+    width: 124px;
+    height: 104px;
+  }
+  .lifted-piece[data-kind="roof"] {
+    width: 140px;
+    height: 86px;
+  }
 }
 
 @media (max-width: 370px) {
   .topbar {
     padding: 0 4px;
     gap: 4px;
+  }
+  .lifted-piece[data-kind="step"] {
+    width: 112px;
+    height: 96px;
+  }
+  .lifted-piece[data-kind="roof"] {
+    width: 128px;
+    height: 80px;
   }
   .controls { gap: 4px; }
   h1 { font-size: 24px; }

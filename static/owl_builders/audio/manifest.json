@@ -53,14 +53,6 @@
       "opus": "wall2_02.opus",
       "mp3": "wall2_02.mp3"
     },
-    "wall3_01": {
-      "step": "notched_wall",
-      "role": "prompt",
-      "hint": null,
-      "text": "This chunky glass wall has a notch. Turn it until the notch fits, then lower it.",
-      "opus": "wall3_01.opus",
-      "mp3": "wall3_01.mp3"
-    },
     "wall3_02": {
       "step": "notched_wall",
       "role": "success",
@@ -228,7 +220,7 @@
       "coming_soon": null
     },
     "notched_wall": {
-      "prompt": "wall3_01",
+      "prompt": null,
       "success": "wall3_02",
       "follow": [],
       "coming_soon": null

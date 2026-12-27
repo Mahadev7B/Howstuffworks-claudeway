@@ -263,24 +263,24 @@ ROOF = [
 ]
 ROOF_THICK = 14
 
-# Landing sits on the deck in front of the doorway. Five separate steps
-# climb from the front of the platform up to that landing.
-# Five chunky steps. index 0 is the bottom, nearest the platform front.
-# Each higher step moves back toward the doorway.
-STAIR_RISE = 15
-LANDING = [(416, 578), (510, 592), (522, 606), (428, 592)]
+# Five chunky steps. The top tread's back edge is the doorway sill,
+# so the jambs land on the threshold. Each lower tread starts below the
+# riser above it, so the steps stay on the platform and the risers show.
+STAIR_RISE = 9
+STAIR_FWD = (4.0, 8.0)
 
 
 def _stair_step(index):
-    """Tread corners. 0 is the bottom step."""
-    left = 404 + index * 5
-    front = 628 - index * 12
-    return [
-        (left + 8, front - 18),
-        (left + 106, front - 8),
-        (left + 118, front + 8),
-        (left + 18, front - 2),
-    ]
+    """Tread corners. 0 is the bottom step. The top step meets the door sill."""
+    sill_l = (float(DOOR[3][0]), float(DOOR[3][1]))
+    sill_r = (float(DOOR[2][0]), float(DOOR[2][1]))
+    down = 4 - index
+    drop = STAIR_RISE * down
+    back_l = (sill_l[0] + STAIR_FWD[0] * down, sill_l[1] + STAIR_FWD[1] * down + drop)
+    back_r = (sill_r[0] + STAIR_FWD[0] * down, sill_r[1] + STAIR_FWD[1] * down + drop)
+    front_r = (back_r[0] + STAIR_FWD[0], back_r[1] + STAIR_FWD[1])
+    front_l = (back_l[0] + STAIR_FWD[0], back_l[1] + STAIR_FWD[1])
+    return [back_l, back_r, front_r, front_l]
 
 
 STAIR_TREADS = [_stair_step(i) for i in range(5)]
@@ -316,7 +316,6 @@ def draw_deck(canvas, rng):
 def draw_stairs(canvas, rng):
     """Separate steps with visible risers, climbing to the doorway."""
     rise = STAIR_RISE * SCALE
-    sketch_face(canvas, S(LANDING), rng, shade="light", plane="deck", construct=False)
     # Draw from the top step down so nearer steps overlap the ones behind.
     for index in range(len(STAIR_TREADS) - 1, -1, -1):
         face = S(STAIR_TREADS[index])
@@ -359,6 +358,76 @@ def draw_doorway(canvas, rng):
     contour_poly(draw, inner, rng, width=2)
 
 
+def draw_threshold(canvas, rng):
+    """Seat the jamb feet on the top step and redraw the shared sill."""
+    outer = S(DOOR)
+    inner = S(DOOR_IN)
+    top = S(STAIR_TREADS[-1])
+    # The top tread covers the jamb feet. Put the feet back on that tread.
+    sketch_face(canvas, [outer[0], inner[0], inner[3], outer[3]], rng, shade="dark", plane="left", construct=False)
+    sketch_face(canvas, [inner[1], outer[1], outer[2], inner[2]], rng, shade="mid", plane="right", construct=False)
+    sketch_face(canvas, [inner[3], inner[2], outer[2], outer[3]], rng, shade="light", plane="tread", construct=False)
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    # One sill line, shared by the doorway and the top tread.
+    pencil_stroke(draw, [top[0], top[1]], rng, width=2, color=GRAPHITE_DARK, wobble=0.22)
+    pencil_stroke(draw, [outer[3], inner[3]], rng, width=2, color=GRAPHITE_DARK, wobble=0.22)
+    pencil_stroke(draw, [inner[2], outer[2]], rng, width=2, color=GRAPHITE_DARK, wobble=0.22)
+    pencil_stroke(draw, [outer[0], outer[3]], rng, width=2, color=GRAPHITE_DARK, wobble=0.22)
+    pencil_stroke(draw, [outer[1], outer[2]], rng, width=2, color=GRAPHITE_DARK, wobble=0.22)
+
+
+def _clip_x(poly, x_min, x_max):
+    """Clip a polygon to a vertical band so roof pieces stay on the flat roof."""
+    def clip_edge(points, keep, intersect):
+        if not points:
+            return []
+        out = []
+        prev = points[-1]
+        prev_in = keep(prev)
+        for point in points:
+            inside = keep(point)
+            if inside:
+                if not prev_in:
+                    out.append(intersect(prev, point))
+                out.append(point)
+            elif prev_in:
+                out.append(intersect(prev, point))
+            prev, prev_in = point, inside
+        return out
+
+    def cross(a, b, x):
+        if b[0] == a[0]:
+            return (x, a[1])
+        t = (x - a[0]) / (b[0] - a[0])
+        return (x, a[1] + (b[1] - a[1]) * t)
+
+    clipped = clip_edge(poly, lambda p: p[0] >= x_min - 0.01, lambda a, b: cross(a, b, x_min))
+    return clip_edge(clipped, lambda p: p[0] <= x_max + 0.01, lambda a, b: cross(a, b, x_max))
+
+
+def roof_panel(index):
+    """Left, middle, or right third of the flat roof. index is 0, 1, or 2."""
+    xs = [point[0] for point in ROOF]
+    left, right = min(xs), max(xs)
+    span = (right - left) / 3.0
+    return _clip_x(ROOF, left + span * index, left + span * (index + 1))
+
+
+def draw_roof_panel(canvas, rng, index):
+    top = S(roof_panel(index))
+    thick = ROOF_THICK * SCALE
+    bot = [(x, y + thick) for x, y in top]
+    faces = []
+    for i in range(len(top)):
+        a, b = top[i], top[(i + 1) % len(top)]
+        faces.append(([a, b, bot[(i + 1) % len(top)], bot[i]], (a[1] + b[1]) / 2.0, i))
+    faces.sort(key=lambda item: item[1])
+    for poly, _y, face_index in faces:
+        plane = "front" if face_index in (1, 2) else "side"
+        sketch_face(canvas, poly, rng, shade="dark", plane=plane, construct=False)
+    sketch_face(canvas, top, rng, shade="light", plane="roof")
+
+
 def draw_roof(canvas, rng):
     top = S(ROOF)
     thick = ROOF_THICK * SCALE
@@ -372,9 +441,30 @@ def draw_roof(canvas, rng):
         plane = "front" if index in (1, 2) else "side"
         sketch_face(canvas, poly, rng, shade="dark", plane=plane)
     sketch_face(canvas, top, rng, shade="light", plane="roof")
-    # Soft shadow under the overhang, hatched onto the wall tops.
     draw = ImageDraw.Draw(canvas, "RGBA")
     contour_poly(draw, top, rng, width=2)
+
+
+def draw_walls(canvas, rng, count=4):
+    """Add walls in build order. The finished nest has the doorway and the right notch."""
+    if count >= 3:
+        draw_wall(canvas, BACK, rng, "right")
+    if count >= 4:
+        draw_wall(canvas, LEFT, rng, "left")
+    if count >= 2:
+        draw_wall(canvas, RIGHT, rng, "right")
+        draw_right_notch(canvas, rng)
+    if count >= 1:
+        draw_wall(canvas, FRONT, rng, "front", door=True)
+
+
+def draw_right_notch(canvas, rng):
+    """A notch cut into the right wall, so the wall piece and the nest agree."""
+    # A bite out of the right edge of the right wall, open to the night.
+    notch = S([(836, 392), (868, 384), (868, 468), (834, 476)])
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    draw.polygon(notch, fill=(11, 26, 46, 255))
+    contour_poly(draw, notch, rng, width=2)
 
 
 def render_empty(seed=11):
@@ -383,17 +473,147 @@ def render_empty(seed=11):
     return canvas.convert("RGB")
 
 
-def render_complete(seed=20):
+def render_stage(seed, *, deck=False, stairs=False, walls=0, roofs=0):
     canvas, rng = night_paper(seed)
     draw_platform(canvas, rng)
-    draw_deck(canvas, rng)
-    draw_wall(canvas, BACK, rng, "right")
-    draw_wall(canvas, LEFT, rng, "left")
-    draw_wall(canvas, RIGHT, rng, "right")
-    draw_wall(canvas, FRONT, rng, "front", door=True)
-    draw_stairs(canvas, rng)
-    draw_roof(canvas, rng)
+    if deck:
+        draw_deck(canvas, rng)
+    if walls:
+        draw_walls(canvas, rng, walls)
+    if stairs:
+        draw_stairs(canvas, rng)
+    if walls >= 1 and stairs:
+        draw_threshold(canvas, rng)
+    if roofs >= 3:
+        draw_roof(canvas, rng)
+    else:
+        for index in range(roofs):
+            draw_roof_panel(canvas, rng, index)
     return canvas.convert("RGB")
+
+
+def render_complete(seed=20):
+    return render_stage(seed, deck=True, stairs=True, walls=4, roofs=3)
+
+
+def sprite_canvas(width, height):
+    return Image.new("RGBA", (width, height), (0, 0, 0, 0))
+
+
+def fit_sprite(canvas, size):
+    bbox = canvas.getbbox()
+    if not bbox:
+        return Image.new("RGBA", size, (0, 0, 0, 0))
+    cropped = canvas.crop(bbox)
+    cropped.thumbnail((size[0] - 16, size[1] - 16), Image.Resampling.LANCZOS)
+    out = Image.new("RGBA", size, (0, 0, 0, 0))
+    out.paste(cropped, ((size[0] - cropped.width) // 2, (size[1] - cropped.height) // 2), cropped)
+    return out
+
+
+def render_piece_base():
+    canvas = sprite_canvas(520, 320)
+    rng = np.random.default_rng(31)
+    prism(
+        canvas,
+        [(70, 150), (250, 70), (460, 140), (270, 230)],
+        36,
+        rng,
+        top_plane="deck",
+        side_plane="side",
+        front_plane="front",
+    )
+    return fit_sprite(canvas, (420, 240))
+
+
+def render_piece_step():
+    canvas = sprite_canvas(520, 460)
+    rng = np.random.default_rng(32)
+    rise = 22
+    # Same connected flight as the nest: chunky treads, visible risers,
+    # and a top step that meets the doorway.
+    for index in range(4, -1, -1):
+        down = 4 - index
+        face = [
+            (78 + down * 10, 40 + down * 42),
+            (268 + down * 10, 74 + down * 42),
+            (292 + down * 10, 96 + down * 42),
+            (102 + down * 10, 62 + down * 42),
+        ]
+        low = [(x, y + rise) for x, y in face]
+        sketch_face(canvas, [face[1], face[2], low[2], low[1]], rng, shade="dark", plane="side", construct=False)
+        sketch_face(canvas, [face[0], face[3], low[3], low[0]], rng, shade="dark", plane="left", construct=False)
+        sketch_face(canvas, [face[3], face[2], low[2], low[3]], rng, shade="mid", plane="riser", construct=False)
+        sketch_face(canvas, face, rng, shade="light", plane="tread", construct=False)
+    return fit_sprite(canvas, (360, 280))
+
+
+def render_piece_wall():
+    canvas = sprite_canvas(420, 520)
+    rng = np.random.default_rng(33)
+    front = [(70, 90), (250, 130), (246, 430), (66, 390)]
+    side = [(250, 130), (340, 100), (336, 400), (246, 430)]
+    top = [(70, 90), (160, 60), (340, 100), (250, 130)]
+    sketch_face(canvas, side, rng, shade="dark", plane="right")
+    sketch_face(canvas, front, rng, shade="light", plane="front")
+    sketch_face(canvas, top, rng, shade="light", plane="roof", construct=False)
+    # Bite out of the right edge, matching the nest wall.
+    notch = [(292, 236), (342, 220), (338, 352), (288, 368)]
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    draw.polygon(notch, fill=(0, 0, 0, 0))
+    contour_poly(draw, notch, rng, width=2)
+    return fit_sprite(canvas, (280, 360))
+
+
+def render_piece_round():
+    canvas = sprite_canvas(280, 280)
+    rng = np.random.default_rng(34)
+    ring = []
+    for step in range(28):
+        angle = step / 28 * math.tau
+        ring.append((140 + math.cos(angle) * 108, 140 + math.sin(angle) * 108))
+    sketch_face(canvas, ring, rng, shade="light", plane="deck")
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    draw.ellipse((78, 70, 128, 112), fill=(248, 244, 234, 180))
+    return canvas
+
+
+def render_piece_roof(kind):
+    """Draw the left, middle, or right roof panel so each piece matches its slot."""
+    canvas = sprite_canvas(640, 360)
+    rng = np.random.default_rng(40 + kind)
+    panel = roof_panel(kind - 1)
+    xs = [point[0] for point in panel]
+    ys = [point[1] for point in panel]
+    span_x = max(xs) - min(xs) or 1
+    span_y = max(ys) - min(ys) or 1
+    # The middle hexagon is taller than it is wide in nest space. Squash it
+    # into a flat slab so it does not read as a standing wall.
+    if kind == 2:
+        scale_x = 460 / span_x
+        scale_y = 150 / span_y
+        thick = 18
+    else:
+        scale_x = scale_y = min(420 / span_x, 180 / span_y)
+        thick = 28
+    top = [
+        (80 + (point[0] - min(xs)) * scale_x, 48 + (point[1] - min(ys)) * scale_y)
+        for point in panel
+    ]
+    bot = [(x, y + thick) for x, y in top]
+    faces = []
+    lip = max(point[1] for point in top) - thick * 1.4
+    for i in range(len(top)):
+        a, b = top[i], top[(i + 1) % len(top)]
+        # The middle panel keeps only its camera-facing lip.
+        if kind == 2 and (a[1] + b[1]) / 2.0 < lip:
+            continue
+        faces.append(([a, b, bot[(i + 1) % len(top)], bot[i]], (a[1] + b[1]) / 2.0))
+    faces.sort(key=lambda item: item[1])
+    for poly, _y in faces:
+        sketch_face(canvas, poly, rng, shade="dark", plane="front", construct=False)
+    sketch_face(canvas, top, rng, shade="light", plane="roof")
+    return fit_sprite(canvas, (400, 230))
 
 
 def save_plate(image, name):
@@ -402,9 +622,36 @@ def save_plate(image, name):
     print(name, image.size, (OUT / name).stat().st_size)
 
 
+def save_sprite(image, name):
+    OUT.mkdir(parents=True, exist_ok=True)
+    image.save(OUT / name, optimize=True)
+    print(name, image.size, (OUT / name).stat().st_size)
+
+
 def main():
     save_plate(render_empty(), "level1-empty.png")
-    save_plate(render_complete(), "level1-complete.png")
+    save_plate(render_stage(11, deck=True), "level1-foundation.png")
+    save_plate(render_stage(11, deck=True, stairs=True), "level1-base.png")
+    save_plate(render_stage(11, deck=True, stairs=True, walls=1), "level1-wall-1.png")
+    save_plate(render_stage(11, deck=True, stairs=True, walls=2), "level1-wall-2.png")
+    save_plate(render_stage(11, deck=True, stairs=True, walls=3), "level1-wall-3.png")
+    walled = render_stage(11, deck=True, stairs=True, walls=4)
+    save_plate(walled, "level1-wall-4.png")
+    save_plate(walled, "level1-floor.png")
+    save_plate(walled, "level1-door.png")
+    save_plate(render_stage(11, deck=True, stairs=True, walls=4, roofs=1), "level1-roof-1.png")
+    save_plate(render_stage(11, deck=True, stairs=True, walls=4, roofs=2), "level1-roof-2.png")
+    complete = render_complete(11)
+    save_plate(complete, "level1-complete.png")
+    save_plate(complete, "level1-roof.png")
+    save_sprite(render_piece_base(), "piece-base.png")
+    save_sprite(render_piece_step(), "piece-step.png")
+    save_sprite(render_piece_wall(), "piece-wall.png")
+    save_sprite(render_piece_round(), "piece-round.png")
+    save_sprite(render_piece_roof(1), "piece-roof-left.png")
+    save_sprite(render_piece_roof(2), "piece-roof-middle.png")
+    save_sprite(render_piece_roof(3), "piece-roof-right.png")
+    save_sprite(render_piece_roof(2), "piece-roof.png")
 
 
 if __name__ == "__main__":

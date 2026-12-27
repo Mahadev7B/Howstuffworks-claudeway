@@ -181,11 +181,12 @@ def test_planning_picker_drag_and_level_clear(game):
         assert page.locator("#caption").inner_text() == BASE_LINE
         lifted = page.locator("#lifted-piece").bounding_box()
         art = page.locator("#level1-art").bounding_box()
-        dest = page.locator("#dest-outline").bounding_box()
+        dest = _dest_box(page)
         assert lifted and art and dest
         assert page.locator("#dest-outline").is_visible()
         assert page.locator("#dest-outline path").count() >= 1
-        assert abs((lifted["x"] + lifted["width"] / 2) - (art["x"] + art["width"] / 2)) < 40
+        assert not _overlap(lifted, dest)
+        assert _gap(lifted, dest) >= 60
         assert max(lifted["width"], lifted["height"]) >= 140
         assert page.locator("#lifted-piece .lift-base").evaluate("img => img.naturalWidth") > 0
 
@@ -196,18 +197,24 @@ def test_planning_picker_drag_and_level_clear(game):
             "() => document.getElementById('caption').textContent.indexOf('Almost. Drag it onto its spot') !== -1"
             " && !document.getElementById('lifted-piece').hidden"
         )
+        page.wait_for_timeout(500)
         page.wait_for_function(
             """() => {
               const piece = document.getElementById('lifted-piece').getBoundingClientRect();
-              const art = document.getElementById('level1-art').getBoundingClientRect();
-              const dx = (piece.x + piece.width / 2) - (art.x + art.width / 2);
-              const dy = (piece.y + piece.height / 2) - (art.y + art.height / 2);
-              return Math.sqrt(dx * dx + dy * dy) < 50;
+              const path = document.querySelector('#dest-outline path');
+              if (!path) return false;
+              const dest = path.getBoundingClientRect();
+              const gapX = Math.max(0, dest.left - piece.right, piece.left - dest.right);
+              const gapY = Math.max(0, dest.top - piece.bottom, piece.top - dest.bottom);
+              return gapX >= 60 || gapY >= 60;
             }"""
         )
         returned = page.locator("#lifted-piece").bounding_box()
-        assert returned
-        assert abs((returned["x"] + returned["width"] / 2) - (art["x"] + art["width"] / 2)) < 50
+        dest = _dest_box(page)
+        assert returned and dest
+        assert not _overlap(returned, dest)
+        assert abs(returned["x"] - lifted["x"]) < 8
+        assert abs(returned["y"] - lifted["y"]) < 8
 
         x, y = _spot(page)
         _drag_mouse(page, x, y)
@@ -231,6 +238,39 @@ def test_planning_picker_drag_and_level_clear(game):
         page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
         assert page.locator("#caption").inner_text() == WALL_LINE
         assert page.locator("#lifted-piece").get_attribute("data-kind") == "notched_wall"
+        wall_box = page.locator("#lifted-piece").bounding_box()
+        assert wall_box
+        notch_on_right = page.locator("#lifted-piece .lift-wall img").evaluate(
+            """img => {
+              const canvas = document.createElement('canvas');
+              canvas.width = img.naturalWidth;
+              canvas.height = img.naturalHeight;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0);
+              const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+              let rightEdge = 0;
+              for (let y = 0; y < canvas.height; y++) {
+                for (let x = 0; x < canvas.width; x++) {
+                  const i = (y * canvas.width + x) * 4;
+                  if (data[i + 3] > 40 && x > rightEdge) rightEdge = x;
+                }
+              }
+              let right = 0, left = 0;
+              for (let y = Math.floor(canvas.height * 0.4); y < canvas.height * 0.8; y++) {
+                let opaqueLeft = false;
+                for (let x = 0; x < canvas.width; x++) {
+                  const i = (y * canvas.width + x) * 4;
+                  if (data[i + 3] > 40) opaqueLeft = true;
+                  else if (opaqueLeft && x < rightEdge) {
+                    if (x > canvas.width * 0.62) right += 1;
+                    if (x < canvas.width * 0.4) left += 1;
+                  }
+                }
+              }
+              return right > left && right > 400;
+            }"""
+        )
+        assert notch_on_right
         wall_img = page.locator("#lifted-piece .lift-wall img")
         assert wall_img.evaluate("img => img.naturalWidth") > 0
         wall = page.locator("#lifted-piece").bounding_box()
@@ -269,9 +309,10 @@ def test_planning_picker_drag_and_level_clear(game):
             "() => document.getElementById('caption').textContent.indexOf('tiny egg') !== -1"
         )
         assert page.locator("#caption").inner_text() == DONE_LINE
-        assert page.locator(".leaf-bed").is_visible()
-        assert page.locator(".twig-table").is_visible()
-        assert page.locator(".firefly-lantern").is_visible()
+        assert page.locator(".leaf-bed").is_hidden()
+        assert page.locator("#furniture").is_hidden()
+        assert page.locator(".twig-table").is_hidden()
+        assert page.locator(".firefly-lantern").is_hidden()
         assert page.locator("#tiny-egg").is_visible()
         assert page.locator("#complete-badge").is_visible()
         assert page.locator("#moon-dust").is_visible()
@@ -416,7 +457,8 @@ def test_any_roof_card_fills_the_next_roof_slot(game):
         assert page.locator("#caption").inner_text() == DONE_LINE
         assert page.locator("#complete-badge").is_visible()
         assert page.locator("#tiny-egg").is_visible()
-        assert page.locator(".leaf-bed").is_visible()
+        assert page.locator(".leaf-bed").is_hidden()
+        assert page.locator("#furniture").is_hidden()
     finally:
         _close(server, pw, browser, context)
 
@@ -542,6 +584,25 @@ def _overlap(a, b):
     )
 
 
+def _dest_box(page):
+    return page.evaluate(
+        """() => {
+          const path = document.querySelector('#dest-outline path');
+          if (!path) return null;
+          const rect = path.getBoundingClientRect();
+          return {x: rect.x, y: rect.y, width: rect.width, height: rect.height};
+        }"""
+    )
+
+
+def _gap(a, b):
+    gap_x = max(0, b["x"] - (a["x"] + a["width"]), a["x"] - (b["x"] + b["width"]))
+    gap_y = max(0, b["y"] - (a["y"] + a["height"]), a["y"] - (b["y"] + b["height"]))
+    if gap_x and gap_y:
+        return (gap_x ** 2 + gap_y ** 2) ** 0.5
+    return max(gap_x, gap_y)
+
+
 def _caption_unclipped(page, expected):
     assert page.locator("#caption").inner_text() == expected
     clipped = page.evaluate(
@@ -629,7 +690,9 @@ def test_phone_finished_controls_stay_separate(game):
             assert mute["x"] + mute["width"] <= width + 1
             top = page.locator(".topbar").bounding_box()
             assert top
-            assert top["height"] <= 56
+            assert top["height"] <= 68
+            assert stop["y"] >= top["y"] - 1
+            assert stop["y"] + stop["height"] <= top["y"] + top["height"] + 1
             assert abs(title["y"] - stop["y"]) < 24
             assert abs(stop["y"] - mute["y"]) < 8
             assert page.locator("#delete-builds").is_visible()
@@ -677,6 +740,60 @@ def test_phone_coaching_captions_show_the_full_line(game):
         assert caption["height"] >= 48
     finally:
         _close(server, pw, browser, context)
+
+
+def test_lifted_piece_stays_off_the_destination(game):
+    for width, height in ((1280, 800), (390, 844), (360, 800)):
+        server, pw, browser, context, page, url = _page(
+            game, viewport={"width": width, "height": height}
+        )
+        try:
+            _start_build(page, url)
+            _plan(page)
+            for selector in (
+                '[data-piece="base"]',
+                '[data-piece="step"]',
+                '[data-piece="notched_wall"]',
+            ):
+                _lift(page, selector)
+                page.wait_for_timeout(360)
+                lifted = page.locator("#lifted-piece").bounding_box()
+                dest = _dest_box(page)
+                assert lifted and dest
+                assert not _overlap(lifted, dest)
+                assert _gap(lifted, dest) >= 60
+                parked = lifted
+                miss_x = 12
+                miss_y = 12
+                _drag_mouse(page, miss_x, miss_y)
+                page.wait_for_function(
+                    "() => document.getElementById('caption').textContent.indexOf('Almost. Drag it onto its spot') !== -1"
+                )
+                page.wait_for_timeout(500)
+                returned = page.locator("#lifted-piece").bounding_box()
+                dest = _dest_box(page)
+                assert returned and dest
+                assert not _overlap(returned, dest)
+                stage = page.locator(".stage").bounding_box()
+                assert stage
+                assert abs((returned["x"] - stage["x"]) - (parked["x"] - stage["x"])) < 12
+                # The miss line can change the caption height, so compare the parked spot on the stage.
+                assert abs(returned["y"] - parked["y"]) < 40
+                x, y = _spot(page)
+                _drag_mouse(page, x, y)
+                page.wait_for_function("() => !document.getElementById('pick-piece').hidden")
+            page.locator("#pick-piece").click()
+            page.wait_for_function("() => !document.getElementById('piece-picker').hidden")
+            page.locator('.roof-piece[data-roof="2"]').click()
+            page.wait_for_function("() => !document.getElementById('lifted-piece').hidden")
+            lifted = page.locator("#lifted-piece").bounding_box()
+            dest = _dest_box(page)
+            assert lifted and dest
+            assert not _overlap(lifted, dest)
+            assert _gap(lifted, dest) >= 60
+            assert page.locator("#dest-outline path").count() == 2
+        finally:
+            _close(server, pw, browser, context)
 
 
 def test_phone_roof_picker_labels_stay_separate(game):

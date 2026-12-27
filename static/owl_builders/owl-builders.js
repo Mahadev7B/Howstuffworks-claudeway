@@ -46,17 +46,17 @@
   var ROUND_LINE = "The round piece wiggles, giggling.";
   var DONE_LINE = "You did it! The nest is cozy, and a tiny egg is resting here.";
   var SLOT_ART = {
-    base: [{ x: 575, y: 566 }],
-    step: [{ x: 532, y: 673 }],
+    base: [{ x: 596, y: 541 }],
+    step: [{ x: 458, y: 640 }],
     notched_wall: [
-      { x: 468, y: 461 },
-      { x: 860, y: 500 },
-      { x: 250, y: 500 },
-      { x: 576, y: 380 }
+      { x: 753, y: 469 },
+      { x: 468, y: 500 },
+      { x: 430, y: 450 },
+      { x: 700, y: 400 }
     ],
-    roof_1: [{ x: 360, y: 329 }],
-    roof_2: [{ x: 570, y: 314 }],
-    roof_3: [{ x: 803, y: 330 }]
+    roof_1: [{ x: 400, y: 350 }],
+    roof_2: [{ x: 600, y: 355 }],
+    roof_3: [{ x: 790, y: 360 }]
   };
   var SNAP_PX = 80;
   var KEY_STEP = 28;
@@ -868,9 +868,23 @@
     if (finished) {
       owlLeft = box.left + 760 * box.scale - owlW / 2;
       owlTop = box.top + 300 * box.scale - owlH * 0.7;
+    } else if (pickerOpen) {
+      var phonePicker = (window.innerWidth || box.width) <= 480;
+      owlW = phonePicker ? 84 : 112;
+      owlH = owlW * (696 / 1116);
+      owlLeft = phonePicker ? 10 : Math.max(12, box.width - owlW - 16);
+      owlTop = 8;
     } else if (lifted) {
-      owlLeft = Math.min(box.width - owlW - 16, center.x + 118);
-      owlTop = Math.max(12, center.y + 36);
+      var phone = (window.innerWidth || box.width) <= 480;
+      if (phone) {
+        owlW = 72;
+        owlH = owlW * (696 / 1116);
+        owlLeft = 8;
+        owlTop = 8;
+      } else {
+        owlLeft = 16;
+        owlTop = 12;
+      }
     } else {
       owlLeft = box.left + (slot.x + 168) * box.scale - owlW / 2;
       owlTop = box.top + (slot.y - 8) * box.scale - owlH * 0.92;
@@ -915,36 +929,57 @@
   function destShapes() {
     if (!state) return [];
     if (state.step === "base") {
-      return [[{ x: 326, y: 556 }, { x: 544, y: 440 }, { x: 884, y: 552 }, { x: 636, y: 649 }]];
+      // The slab outline sits inside the platform and shows the front lip,
+      // so it reads as the base piece and stays distinct from the platform border.
+      return [[
+        { x: 546, y: 456 }, { x: 868, y: 536 }, { x: 868, y: 568 },
+        { x: 638, y: 660 }, { x: 332, y: 578 }, { x: 332, y: 546 }
+      ]];
     }
     if (state.step === "step") {
+      // Outer edge of the staircase, including each riser, sitting on the stair spot.
       return [[
-        { x: 337, y: 598 }, { x: 477, y: 606 }, { x: 497, y: 620 }, { x: 496, y: 672 },
-        { x: 420, y: 708 }, { x: 290, y: 700 }, { x: 261, y: 689 }
+        { x: 400, y: 586 }, { x: 496, y: 608 },
+        { x: 500, y: 616 }, { x: 500, y: 625 },
+        { x: 504, y: 633 }, { x: 504, y: 642 },
+        { x: 508, y: 650 }, { x: 508, y: 659 },
+        { x: 512, y: 667 }, { x: 512, y: 676 },
+        { x: 516, y: 684 }, { x: 516, y: 693 },
+        { x: 420, y: 671 }, { x: 420, y: 662 },
+        { x: 416, y: 654 }, { x: 416, y: 645 },
+        { x: 412, y: 637 }, { x: 412, y: 628 },
+        { x: 408, y: 620 }, { x: 408, y: 611 },
+        { x: 404, y: 603 }, { x: 404, y: 594 }
       ]];
     }
     if (state.step === "notched_wall") {
-      return [
-        [{ x: 296, y: 338 }, { x: 640, y: 400 }, { x: 638, y: 612 }, { x: 300, y: 534 }],
-        [{ x: 642, y: 400 }, { x: 918, y: 330 }, { x: 910, y: 532 }, { x: 640, y: 612 }],
-        [{ x: 264, y: 312 }, { x: 302, y: 338 }, { x: 304, y: 536 }, { x: 266, y: 508 }],
-        [{ x: 314, y: 322 }, { x: 892, y: 316 }, { x: 864, y: 498 }, { x: 334, y: 508 }]
-      ];
+      // One wall silhouette on the right-wall spot. The notch cuts inward
+      // and stays inside the wall, so the outline has no extra fin.
+      return [[
+        { x: 638, y: 452 }, { x: 868, y: 360 }, { x: 868, y: 384 },
+        { x: 836, y: 392 }, { x: 834, y: 476 }, { x: 868, y: 468 },
+        { x: 868, y: 536 }, { x: 638, y: 628 }
+      ]];
     }
     if (String(state.step || "").indexOf("roof_") === 0) {
-      var index = state.step === "roof_1" ? 0 : state.step === "roof_2" ? 1 : 2;
-      var left = { x: 258, y: 302 };
-      var back = { x: 546, y: 232 };
-      var right = { x: 926, y: 296 };
-      var front = { x: 640, y: 424 };
-      var t0 = index / 3;
-      var t1 = (index + 1) / 3;
-      function along(a, b, t) {
-        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      // Each outline is the matching roof slab, sitting on the walls.
+      if (state.step === "roof_1") {
+        return [[
+          { x: 310, y: 362 }, { x: 503.3, y: 280.1 }, { x: 503.3, y: 420.9 },
+          { x: 503.3, y: 428.9 }, { x: 310, y: 370 }
+        ]];
       }
-      function near(t) { return t <= 0.5 ? along(left, front, t * 2) : along(front, right, (t - 0.5) * 2); }
-      function far(t) { return t <= 0.5 ? along(left, back, t * 2) : along(back, right, (t - 0.5) * 2); }
-      return [[far(t0), far(t1), near(t1), near(t0)]];
+      if (state.step === "roof_2") {
+        return [[
+          { x: 503.3, y: 280.1 }, { x: 546, y: 262 }, { x: 696.7, y: 301.4 },
+          { x: 696.7, y: 436.4 }, { x: 696.7, y: 444.4 }, { x: 638, y: 470 },
+          { x: 503.3, y: 428.9 }, { x: 503.3, y: 420.9 }
+        ]];
+      }
+      return [[
+        { x: 696.7, y: 301.4 }, { x: 890, y: 352 }, { x: 890, y: 360 },
+        { x: 696.7, y: 444.4 }, { x: 696.7, y: 436.4 }
+      ]];
     }
     return [];
   }
@@ -963,8 +998,8 @@
       var d = shape.map(function (point, index) {
         return (index ? "L" : "M") + point.x.toFixed(1) + " " + point.y.toFixed(1);
       }).join(" ") + " Z";
-      markup += '<path d="' + d + '" fill="rgba(232,224,208,0.16)" stroke="rgba(244,236,220,0.98)" stroke-width="5.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 5"/>';
-      markup += '<path d="' + d + '" fill="none" stroke="rgba(176,168,152,0.82)" stroke-width="2.1" stroke-linejoin="round" stroke-dasharray="3 6"/>';
+      markup += '<path d="' + d + '" fill="rgba(232,224,208,0.10)" stroke="rgba(244,236,220,0.98)" stroke-width="4" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 6"/>';
+      markup += '<path d="' + d + '" fill="none" stroke="rgba(42,39,36,0.95)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-dasharray="4 6"/>';
     });
     destOutline.innerHTML = markup;
     destOutline.dataset.step = state.step;
@@ -985,7 +1020,7 @@
     level1Owl.dataset.mood = name || "";
     window.setTimeout(function () {
       if (level1Owl) level1Owl.classList.remove(name);
-    }, 750);
+    }, name === "owl-land" ? 900 : 750);
   }
 
   function visibleCards() {
@@ -1017,7 +1052,7 @@
     }
     showDelete(state.step === "celebrate");
     if (state.step === "celebrate") {
-      furniture.hidden = false;
+      furniture.hidden = true;
       tinyEgg.hidden = false;
       completeBadge.hidden = false;
       if (nestAura) nestAura.hidden = false;
@@ -1033,6 +1068,11 @@
     if (lifted) {
       liftedPiece.hidden = false;
       liftedPiece.dataset.kind = lifted.kind;
+      var roofImg = liftedPiece.querySelector(".lift-roof");
+      if (roofImg && lifted.kind === "roof") {
+        var roofFile = state.step === "roof_1" ? "piece-roof-left.png" : state.step === "roof_3" ? "piece-roof-right.png" : "piece-roof-middle.png";
+        roofImg.setAttribute("src", "/static/owl_builders/art/" + roofFile);
+      }
       dropSpot.hidden = false;
       if (destOutline) destOutline.removeAttribute("hidden");
       frameLifted();
@@ -1056,7 +1096,7 @@
     placeOnArt(document.querySelector(".leaf-bed"), 448, 456, 196, 112);
     placeOnArt(document.querySelector(".twig-table"), 628, 468, 128, 96);
     placeOnArt(document.querySelector(".firefly-lantern"), 742, 412, 92, 118);
-    placeOnArt(tinyEgg, 508, 468, 62, 76);
+    placeOnArt(tinyEgg, 424, 508, 44, 54);
   }
 
   function frameAura() {
@@ -1091,7 +1131,7 @@
   }
 
   function playClearPayoff() {
-    furniture.hidden = false;
+    furniture.hidden = true;
     tinyEgg.hidden = false;
     completeBadge.hidden = false;
     moonDust.hidden = false;
@@ -1151,12 +1191,148 @@
     return false;
   }
 
+  function destStageBounds() {
+    var shapes = destShapes();
+    var minX = 1152;
+    var minY = 864;
+    var maxX = 0;
+    var maxY = 0;
+    shapes.forEach(function (shape) {
+      shape.forEach(function (point) {
+        minX = Math.min(minX, point.x);
+        minY = Math.min(minY, point.y);
+        maxX = Math.max(maxX, point.x);
+        maxY = Math.max(maxY, point.y);
+      });
+    });
+    var topLeft = artToStage(minX, minY);
+    var bottomRight = artToStage(maxX, maxY);
+    return { left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y };
+  }
+
+  function parkPoint() {
+    var stage = liftedPiece && liftedPiece.parentElement;
+    var stageW = stage ? stage.clientWidth : 320;
+    var stageH = stage ? stage.clientHeight : 480;
+    var w = (liftedPiece && liftedPiece.offsetWidth) || 160;
+    var h = (liftedPiece && liftedPiece.offsetHeight) || 72;
+    var dest = destStageBounds();
+    var need = 64;
+    var phone = (window.innerWidth || stageW) <= 480;
+    var owlBox = null;
+    if (level1Owl && !level1Owl.hidden) {
+      owlBox = {
+        left: level1Owl.offsetLeft,
+        top: level1Owl.offsetTop,
+        right: level1Owl.offsetLeft + level1Owl.offsetWidth,
+        bottom: level1Owl.offsetTop + level1Owl.offsetHeight
+      };
+    }
+    function onStage(point) {
+      return point.x - w / 2 >= 4 && point.x + w / 2 <= stageW - 4
+        && point.y - h / 2 >= 4 && point.y + h / 2 <= stageH - 4;
+    }
+    function clearOfDest(point) {
+      var clearX = point.x + w / 2 <= dest.left - need || point.x - w / 2 >= dest.right + need;
+      var clearY = point.y + h / 2 <= dest.top - need || point.y - h / 2 >= dest.bottom + need;
+      return clearX || clearY;
+    }
+    function clearOfOwl(point) {
+      if (!owlBox) return true;
+      return point.x + w / 2 <= owlBox.left - 8 || point.x - w / 2 >= owlBox.right + 8
+        || point.y + h / 2 <= owlBox.top - 8 || point.y - h / 2 >= owlBox.bottom + 8;
+    }
+    var nestTop = artToStage(148, 248);
+    var nestBottom = artToStage(1000, 730);
+    function clearOfNest(point) {
+      return point.x + w / 2 <= nestTop.x - need || point.x - w / 2 >= nestBottom.x + need
+        || point.y + h / 2 <= nestTop.y - need || point.y - h / 2 >= nestBottom.y + need;
+    }
+    var candidates = [];
+    var topY = h / 2 + 10;
+    var aboveNest = Math.max(topY, nestTop.y - need - h / 2);
+    var sideY = Math.max(topY, Math.min(stageH - h / 2 - 10, nestTop.y + h / 2));
+    var besideOwl = owlBox ? owlBox.right + 12 + w / 2 : w / 2 + 8;
+    var xs = phone
+      ? [stageW - w / 2 - 8, besideOwl, stageW / 2, w / 2 + 8]
+      : [
+          nestBottom.x + need + w / 2,
+          stageW - w / 2 - 8,
+          besideOwl,
+          stageW / 2,
+          nestTop.x - need - w / 2,
+          w / 2 + 8
+        ];
+    var ys = phone
+      ? [topY, aboveNest, Math.max(topY, dest.top - need - h / 2), topY + 28]
+      : [aboveNest, topY, sideY, Math.max(topY, dest.top - need - h / 2)];
+    for (var yi = 0; yi < ys.length; yi += 1) {
+      for (var xi = 0; xi < xs.length; xi += 1) {
+        candidates.push({ x: xs[xi], y: ys[yi] });
+      }
+    }
+    var fallback = null;
+    for (var i = 0; i < candidates.length; i += 1) {
+      var point = candidates[i];
+      if (!onStage(point) || !clearOfDest(point)) continue;
+      // On a narrow phone the nest fills the width, so a piece parked
+      // beside it can still sit 60 px off the dashed outline.
+      if (!phone && !clearOfNest(point)) continue;
+      if (phone && !clearOfNest(point) && point.y + h / 2 > nestTop.y - 8) continue;
+      if (clearOfOwl(point)) return point;
+      if (!fallback) fallback = point;
+    }
+    if (fallback && clearOfOwl(fallback)) return fallback;
+    var clearOwl = {
+      x: Math.min(stageW - w / 2 - 8, besideOwl),
+      y: topY
+    };
+    if (onStage(clearOwl) && clearOfDest(clearOwl) && clearOfOwl(clearOwl)) return clearOwl;
+    var underOwl = {
+      x: Math.min(stageW - w / 2 - 8, Math.max(w / 2 + 8, besideOwl)),
+      y: owlBox ? Math.min(stageH - h / 2 - 8, owlBox.bottom + 12 + h / 2) : topY
+    };
+    if (onStage(underOwl) && clearOfDest(underOwl) && clearOfOwl(underOwl)) return underOwl;
+    var belowOwlLeft = {
+      x: w / 2 + 8,
+      y: owlBox ? Math.min(stageH - h / 2 - 8, owlBox.bottom + 16 + h / 2) : topY
+    };
+    if (onStage(belowOwlLeft) && clearOfDest(belowOwlLeft) && clearOfOwl(belowOwlLeft)) return belowOwlLeft;
+    if (fallback) return fallback;
+    var sides = [
+      { x: Math.min(stageW - w / 2 - 8, nestBottom.x + need + w / 2), y: topY },
+      { x: Math.max(w / 2 + 8, nestTop.x - need - w / 2), y: topY },
+      { x: stageW - w / 2 - 8, y: topY },
+      { x: w / 2 + 8, y: topY }
+    ];
+    for (var j = 0; j < sides.length; j += 1) {
+      var side = sides[j];
+      if (onStage(side) && clearOfDest(side) && clearOfNest(side) && clearOfOwl(side)) return side;
+    }
+    return { x: Math.min(stageW - w / 2 - 8, w / 2 + 8), y: topY };
+  }
+
   function liftToCenter(kind, roof) {
-    var center = nestCenter();
-    lifted = { kind: kind, roof: roof || "", x: center.x, y: center.y };
+    lifted = { kind: kind, roof: roof || "", x: 0, y: 0 };
     pickerOpen = false;
     settling = false;
     syncPlayChrome();
+    var parked = parkPoint();
+    lifted.x = parked.x;
+    lifted.y = parked.y;
+    lifted.parkX = parked.x;
+    lifted.parkY = parked.y;
+    frameLifted();
+    window.setTimeout(function () {
+      if (!lifted || drag) return;
+      if (lifted.x !== lifted.parkX || lifted.y !== lifted.parkY) return;
+      var again = parkPoint();
+      lifted.x = again.x;
+      lifted.y = again.y;
+      lifted.parkX = again.x;
+      lifted.parkY = again.y;
+      frameLifted();
+    }, 280);
     var coach = kind === "roof" ? COACH.roof : COACH[kind];
     speakLine(coach);
     if (liftedPiece) liftedPiece.focus();
@@ -1164,12 +1340,12 @@
 
   function returnToCenter() {
     if (!lifted) return;
-    var center = nestCenter();
+    var parked = lifted.parkX != null ? { x: lifted.parkX, y: lifted.parkY } : parkPoint();
     settling = true;
     if (picker) picker.classList.add("is-settling");
     if (!reducedMotion() && liftedPiece) liftedPiece.classList.add("is-returning");
-    lifted.x = center.x;
-    lifted.y = center.y;
+    lifted.x = parked.x;
+    lifted.y = parked.y;
     frameLifted();
     setOwlMood("owl-tilt");
     speakLine(MISS_LINE);
