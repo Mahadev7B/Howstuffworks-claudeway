@@ -966,34 +966,53 @@
       ];
     }
     if (state.step === "notched_wall") {
-      // One standing wall on the right deck edge, matching the wall piece.
-      // The bottom sits on the deck from the front corner to the back corner.
-      // The notch is cut into the right side. This is the outer silhouette only.
-      return [[
-        { x: 638, y: 452 }, { x: 868, y: 360 }, { x: 892, y: 350 },
-        { x: 892, y: 374 }, { x: 870, y: 382 }, { x: 870, y: 458 },
-        { x: 892, y: 450 }, { x: 892, y: 522 }, { x: 868, y: 536 },
-        { x: 638, y: 628 }
-      ]];
+      // The wall piece standing on its spot on the deck, in the same
+      // perspective as the lifted wall: front, top, right side, and notch.
+      // The bottom sits on the deck, clear of the corner block.
+      return [
+        [
+          { x: 652.1, y: 404.0 }, { x: 698.9, y: 388.4 }, { x: 792.5, y: 409.2 },
+          { x: 793.5, y: 471.6 }, { x: 767.5, y: 479.9 }, { x: 765.4, y: 548.6 },
+          { x: 791.4, y: 540.2 }, { x: 790.4, y: 565.2 }, { x: 743.6, y: 580.8 },
+          { x: 650.0, y: 560.0 }
+        ],
+        [
+          { x: 652.1, y: 404.0 }, { x: 698.9, y: 388.4 }, { x: 792.5, y: 409.2 },
+          { x: 745.7, y: 424.8 }
+        ],
+        [
+          { x: 652.1, y: 404.0 }, { x: 745.7, y: 424.8 }, { x: 743.6, y: 580.8 },
+          { x: 650.0, y: 560.0 }
+        ],
+        [
+          { x: 745.7, y: 424.8 }, { x: 792.5, y: 409.2 }, { x: 793.5, y: 471.6 },
+          { x: 767.5, y: 479.9 }, { x: 765.4, y: 548.6 }, { x: 791.4, y: 540.2 },
+          { x: 790.4, y: 565.2 }, { x: 743.6, y: 580.8 }
+        ]
+      ];
     }
     if (String(state.step || "").indexOf("roof_") === 0) {
-      // Each outline is the matching roof slab, sitting on the wall tops.
+      // Each outline is the matching roof panel on the roof plane, sitting
+      // on the wall tops. The short lip is the piece thickness and stays
+      // at the roof edge.
       if (state.step === "roof_1") {
+        // Triangle on the roof plane. The front edge stays on the wall tops.
+        // The short lip at the left tip is the piece thickness.
         return [[
-          { x: 310, y: 362 }, { x: 503.3, y: 280.1 }, { x: 503.3, y: 420.9 },
-          { x: 503.3, y: 434.9 }, { x: 310, y: 376 }
+          { x: 310, y: 362 }, { x: 503.3, y: 280.1 }, { x: 503.3, y: 412 },
+          { x: 332, y: 366 }, { x: 310, y: 368 }
         ]];
       }
       if (state.step === "roof_2") {
         return [[
           { x: 503.3, y: 280.1 }, { x: 546, y: 262 }, { x: 696.7, y: 301.4 },
-          { x: 696.7, y: 436.4 }, { x: 696.7, y: 450.4 }, { x: 638, y: 476 },
-          { x: 503.3, y: 434.9 }, { x: 503.3, y: 420.9 }
+          { x: 696.7, y: 428 }, { x: 638, y: 448 }, { x: 638, y: 454 },
+          { x: 503.3, y: 412 }
         ]];
       }
       return [[
-        { x: 696.7, y: 301.4 }, { x: 890, y: 352 }, { x: 890, y: 366 },
-        { x: 696.7, y: 450.4 }, { x: 696.7, y: 436.4 }
+        { x: 696.7, y: 301.4 }, { x: 890, y: 352 }, { x: 868, y: 356 },
+        { x: 696.7, y: 428 }
       ]];
     }
     return [];
@@ -1068,7 +1087,7 @@
     showDelete(state.step === "celebrate");
     if (state.step === "celebrate") {
       furniture.hidden = true;
-      tinyEgg.hidden = false;
+      tinyEgg.hidden = true;
       completeBadge.hidden = false;
       if (nestAura) nestAura.hidden = false;
       gameRoot.classList.add("is-clear");
@@ -1147,7 +1166,7 @@
 
   function playClearPayoff() {
     furniture.hidden = true;
-    tinyEgg.hidden = false;
+    tinyEgg.hidden = true;
     completeBadge.hidden = false;
     moonDust.hidden = false;
     if (nestAura) nestAura.hidden = false;

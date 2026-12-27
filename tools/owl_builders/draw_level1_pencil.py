@@ -253,7 +253,8 @@ BACK = [WALL_B, WALL_R, DECK[2], DECK[1]]
 
 # Door opening on the front wall. The sill is the back edge of the top step.
 DOOR = [(404, 408), (500, 430), (498, 572), (400, 562)]
-DOOR_IN = [(416, 422), (488, 440), (486, 560), (412, 552)]
+# The opening reaches the sill so the front wall does not show as a lighter patch.
+DOOR_IN = [(416, 422), (488, 440), (487, 570), (413, 560)]
 
 ROOF = [
     (WALL_L[0] - 22, WALL_L[1] - 8),
@@ -358,6 +359,8 @@ def draw_threshold(canvas, rng):
     outer = S(DOOR)
     inner = S(DOOR_IN)
     top = S(STAIR_TREADS[-1])
+    # Stairs are drawn after the doorway. Put the dark opening back down to the sill.
+    sketch_face(canvas, inner, rng, shade="dark", tone=PAPER_IN, plane="interior", construct=False)
     # The top tread covers the jamb feet. Put the feet back on that tread.
     sketch_face(canvas, [outer[0], inner[0], inner[3], outer[3]], rng, shade="dark", plane="left", construct=False)
     sketch_face(canvas, [inner[1], outer[1], outer[2], inner[2]], rng, shade="mid", plane="right", construct=False)
@@ -368,6 +371,7 @@ def draw_threshold(canvas, rng):
     pencil_stroke(draw, [inner[2], outer[2]], rng, width=2, color=GRAPHITE_DARK, wobble=0.22)
     pencil_stroke(draw, [outer[0], outer[3]], rng, width=2, color=GRAPHITE_DARK, wobble=0.22)
     pencil_stroke(draw, [outer[1], outer[2]], rng, width=2, color=GRAPHITE_DARK, wobble=0.22)
+    contour_poly(draw, inner, rng, width=2)
 
 
 def _clip_x(poly, x_min, x_max):

@@ -814,7 +814,7 @@ def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
             )
             assert page.locator("#pick-piece").is_hidden()
             assert page.locator("#complete-badge").is_visible()
-            assert page.locator("#tiny-egg").is_visible()
+            assert page.locator("#tiny-egg").is_hidden()
             assert page.locator(".leaf-bed").is_hidden()
             assert page.locator("#furniture").is_hidden()
             assert page.locator("#own").is_visible()

@@ -313,7 +313,7 @@ def test_planning_picker_drag_and_level_clear(game):
         assert page.locator("#furniture").is_hidden()
         assert page.locator(".twig-table").is_hidden()
         assert page.locator(".firefly-lantern").is_hidden()
-        assert page.locator("#tiny-egg").is_visible()
+        assert page.locator("#tiny-egg").is_hidden()
         assert page.locator("#complete-badge").is_visible()
         assert page.locator("#moon-dust").is_visible()
         assert page.locator("#delete-builds").is_visible()
@@ -456,7 +456,7 @@ def test_any_roof_card_fills_the_next_roof_slot(game):
                 )
         assert page.locator("#caption").inner_text() == DONE_LINE
         assert page.locator("#complete-badge").is_visible()
-        assert page.locator("#tiny-egg").is_visible()
+        assert page.locator("#tiny-egg").is_hidden()
         assert page.locator(".leaf-bed").is_hidden()
         assert page.locator("#furniture").is_hidden()
     finally:
