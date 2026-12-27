@@ -251,9 +251,9 @@ RIGHT = [WALL_F, WALL_R, DECK[2], DECK[3]]
 LEFT = [WALL_B, WALL_L, DECK[0], DECK[1]]
 BACK = [WALL_B, WALL_R, DECK[2], DECK[1]]
 
-# Door opening on the front wall, lined up with the stair landing.
-DOOR = [(404, 408), (500, 430), (496, 608), (400, 586)]
-DOOR_IN = [(416, 422), (488, 440), (484, 596), (412, 578)]
+# Door opening on the front wall. The sill is the back edge of the top step.
+DOOR = [(404, 408), (500, 430), (498, 572), (400, 562)]
+DOOR_IN = [(416, 422), (488, 440), (486, 560), (412, 552)]
 
 ROOF = [
     (WALL_L[0] - 22, WALL_L[1] - 8),
@@ -263,24 +263,23 @@ ROOF = [
 ]
 ROOF_THICK = 14
 
-# Five chunky steps. The top tread's back edge is the doorway sill,
-# so the jambs land on the threshold. Each lower tread starts below the
-# riser above it, so the steps stay on the platform and the risers show.
-STAIR_RISE = 9
-STAIR_FWD = (4.0, 8.0)
+# Five chunky steps, the accepted connected staircase. index 0 is the bottom.
+# The top tread's back edge is the sill, so the jambs land on that step.
+# Rise and run stay large enough that each riser stays visible.
+STAIR_RISE = 20
 
 
 def _stair_step(index):
     """Tread corners. 0 is the bottom step. The top step meets the door sill."""
-    sill_l = (float(DOOR[3][0]), float(DOOR[3][1]))
-    sill_r = (float(DOOR[2][0]), float(DOOR[2][1]))
     down = 4 - index
-    drop = STAIR_RISE * down
-    back_l = (sill_l[0] + STAIR_FWD[0] * down, sill_l[1] + STAIR_FWD[1] * down + drop)
-    back_r = (sill_r[0] + STAIR_FWD[0] * down, sill_r[1] + STAIR_FWD[1] * down + drop)
-    front_r = (back_r[0] + STAIR_FWD[0], back_r[1] + STAIR_FWD[1])
-    front_l = (back_l[0] + STAIR_FWD[0], back_l[1] + STAIR_FWD[1])
-    return [back_l, back_r, front_r, front_l]
+    left = 392 - down * 5
+    front = 580 + down * 16
+    return [
+        (left + 8, front - 18),
+        (left + 106, front - 8),
+        (left + 118, front + 8),
+        (left + 18, front - 2),
+    ]
 
 
 STAIR_TREADS = [_stair_step(i) for i in range(5)]
@@ -344,14 +343,10 @@ def draw_doorway(canvas, rng):
     outer = S(DOOR)
     inner = S(DOOR_IN)
     sketch_face(canvas, inner, rng, shade="dark", tone=PAPER_IN, plane="interior", construct=False)
-    # A floor receding into the opening, so the door reads as a room.
-    floor = S([(418, 552), (478, 564), (484, 594), (412, 578)])
-    sketch_face(canvas, floor, rng, shade="mid", tone=PAPER_IN, plane="deck", construct=False)
     # Jambs show the wall thickness so the hole reads as an opening.
     sketch_face(canvas, [outer[0], inner[0], inner[3], outer[3]], rng, shade="dark", plane="left", construct=False)
     sketch_face(canvas, [inner[1], outer[1], outer[2], inner[2]], rng, shade="mid", plane="right", construct=False)
     sketch_face(canvas, [outer[0], outer[1], inner[1], inner[0]], rng, shade="mid", plane="front", construct=False)
-    sketch_face(canvas, [inner[3], inner[2], outer[2], outer[3]], rng, shade="light", plane="tread", construct=False)
     draw = ImageDraw.Draw(canvas, "RGBA")
     construction_poly(draw, outer, rng, amount=8)
     contour_poly(draw, outer, rng, width=2)
@@ -366,7 +361,6 @@ def draw_threshold(canvas, rng):
     # The top tread covers the jamb feet. Put the feet back on that tread.
     sketch_face(canvas, [outer[0], inner[0], inner[3], outer[3]], rng, shade="dark", plane="left", construct=False)
     sketch_face(canvas, [inner[1], outer[1], outer[2], inner[2]], rng, shade="mid", plane="right", construct=False)
-    sketch_face(canvas, [inner[3], inner[2], outer[2], outer[3]], rng, shade="light", plane="tread", construct=False)
     draw = ImageDraw.Draw(canvas, "RGBA")
     # One sill line, shared by the doorway and the top tread.
     pencil_stroke(draw, [top[0], top[1]], rng, width=2, color=GRAPHITE_DARK, wobble=0.22)
@@ -446,25 +440,15 @@ def draw_roof(canvas, rng):
 
 
 def draw_walls(canvas, rng, count=4):
-    """Add walls in build order. The finished nest has the doorway and the right notch."""
+    """Add walls in build order. The finished right wall stays solid."""
     if count >= 3:
         draw_wall(canvas, BACK, rng, "right")
     if count >= 4:
         draw_wall(canvas, LEFT, rng, "left")
     if count >= 2:
         draw_wall(canvas, RIGHT, rng, "right")
-        draw_right_notch(canvas, rng)
     if count >= 1:
         draw_wall(canvas, FRONT, rng, "front", door=True)
-
-
-def draw_right_notch(canvas, rng):
-    """A notch cut into the right wall, so the wall piece and the nest agree."""
-    # A bite out of the right edge of the right wall, open to the night.
-    notch = S([(836, 392), (868, 384), (868, 468), (834, 476)])
-    draw = ImageDraw.Draw(canvas, "RGBA")
-    draw.polygon(notch, fill=(11, 26, 46, 255))
-    contour_poly(draw, notch, rng, width=2)
 
 
 def render_empty(seed=11):
@@ -527,18 +511,19 @@ def render_piece_base():
 
 
 def render_piece_step():
-    canvas = sprite_canvas(520, 460)
+    canvas = sprite_canvas(720, 640)
     rng = np.random.default_rng(32)
-    rise = 22
-    # Same connected flight as the nest: chunky treads, visible risers,
-    # and a top step that meets the doorway.
+    rise = 34
+    # Connected flight: each riser lands on the tread below it.
     for index in range(4, -1, -1):
         down = 4 - index
+        left = 72 + down * 8
+        back = 58 + down * 42
         face = [
-            (78 + down * 10, 40 + down * 42),
-            (268 + down * 10, 74 + down * 42),
-            (292 + down * 10, 96 + down * 42),
-            (102 + down * 10, 62 + down * 42),
+            (left, back),
+            (left + 228, back + 18),
+            (left + 266, back + 54),
+            (left + 36, back + 36),
         ]
         low = [(x, y + rise) for x, y in face]
         sketch_face(canvas, [face[1], face[2], low[2], low[1]], rng, shade="dark", plane="side", construct=False)

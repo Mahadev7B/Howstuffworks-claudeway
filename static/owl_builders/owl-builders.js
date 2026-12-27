@@ -47,7 +47,7 @@
   var DONE_LINE = "You did it! The nest is cozy, and a tiny egg is resting here.";
   var SLOT_ART = {
     base: [{ x: 596, y: 541 }],
-    step: [{ x: 458, y: 640 }],
+    step: [{ x: 445, y: 608 }],
     notched_wall: [
       { x: 753, y: 469 },
       { x: 468, y: 500 },
@@ -937,48 +937,63 @@
       ]];
     }
     if (state.step === "step") {
-      // Outer edge of the staircase, including each riser, sitting on the stair spot.
-      return [[
-        { x: 400, y: 586 }, { x: 496, y: 608 },
-        { x: 500, y: 616 }, { x: 500, y: 625 },
-        { x: 504, y: 633 }, { x: 504, y: 642 },
-        { x: 508, y: 650 }, { x: 508, y: 659 },
-        { x: 512, y: 667 }, { x: 512, y: 676 },
-        { x: 516, y: 684 }, { x: 516, y: 693 },
-        { x: 420, y: 671 }, { x: 420, y: 662 },
-        { x: 416, y: 654 }, { x: 416, y: 645 },
-        { x: 412, y: 637 }, { x: 412, y: 628 },
-        { x: 408, y: 620 }, { x: 408, y: 611 },
-        { x: 404, y: 603 }, { x: 404, y: 594 }
-      ]];
+      // Staircase spot on the deck, in front of the doorway.
+      // The first shape is the whole flight. Each tread is drawn too,
+      // so the outline reads as the same connected steps as the piece.
+      return [
+        [
+          { x: 400, y: 562 }, { x: 498, y: 572 }, { x: 510, y: 588 },
+          { x: 505, y: 604 }, { x: 500, y: 620 }, { x: 495, y: 636 },
+          { x: 490, y: 652 }, { x: 490, y: 672 }, { x: 390, y: 662 },
+          { x: 390, y: 642 }, { x: 395, y: 626 }, { x: 400, y: 610 },
+          { x: 405, y: 594 }, { x: 410, y: 578 }
+        ],
+        [
+          { x: 400, y: 562 }, { x: 498, y: 572 }, { x: 510, y: 588 }, { x: 410, y: 578 }
+        ],
+        [
+          { x: 395, y: 578 }, { x: 493, y: 588 }, { x: 505, y: 604 }, { x: 405, y: 594 }
+        ],
+        [
+          { x: 390, y: 594 }, { x: 488, y: 604 }, { x: 500, y: 620 }, { x: 400, y: 610 }
+        ],
+        [
+          { x: 385, y: 610 }, { x: 483, y: 620 }, { x: 495, y: 636 }, { x: 395, y: 626 }
+        ],
+        [
+          { x: 380, y: 626 }, { x: 478, y: 636 }, { x: 490, y: 652 }, { x: 390, y: 642 }
+        ]
+      ];
     }
     if (state.step === "notched_wall") {
-      // One wall silhouette on the right-wall spot. The notch cuts inward
-      // and stays inside the wall, so the outline has no extra fin.
+      // One standing wall on the right deck edge, matching the wall piece.
+      // The bottom sits on the deck from the front corner to the back corner.
+      // The notch is cut into the right side. This is the outer silhouette only.
       return [[
-        { x: 638, y: 452 }, { x: 868, y: 360 }, { x: 868, y: 384 },
-        { x: 836, y: 392 }, { x: 834, y: 476 }, { x: 868, y: 468 },
-        { x: 868, y: 536 }, { x: 638, y: 628 }
+        { x: 638, y: 452 }, { x: 868, y: 360 }, { x: 892, y: 350 },
+        { x: 892, y: 374 }, { x: 870, y: 382 }, { x: 870, y: 458 },
+        { x: 892, y: 450 }, { x: 892, y: 522 }, { x: 868, y: 536 },
+        { x: 638, y: 628 }
       ]];
     }
     if (String(state.step || "").indexOf("roof_") === 0) {
-      // Each outline is the matching roof slab, sitting on the walls.
+      // Each outline is the matching roof slab, sitting on the wall tops.
       if (state.step === "roof_1") {
         return [[
           { x: 310, y: 362 }, { x: 503.3, y: 280.1 }, { x: 503.3, y: 420.9 },
-          { x: 503.3, y: 428.9 }, { x: 310, y: 370 }
+          { x: 503.3, y: 434.9 }, { x: 310, y: 376 }
         ]];
       }
       if (state.step === "roof_2") {
         return [[
           { x: 503.3, y: 280.1 }, { x: 546, y: 262 }, { x: 696.7, y: 301.4 },
-          { x: 696.7, y: 436.4 }, { x: 696.7, y: 444.4 }, { x: 638, y: 470 },
-          { x: 503.3, y: 428.9 }, { x: 503.3, y: 420.9 }
+          { x: 696.7, y: 436.4 }, { x: 696.7, y: 450.4 }, { x: 638, y: 476 },
+          { x: 503.3, y: 434.9 }, { x: 503.3, y: 420.9 }
         ]];
       }
       return [[
-        { x: 696.7, y: 301.4 }, { x: 890, y: 352 }, { x: 890, y: 360 },
-        { x: 696.7, y: 444.4 }, { x: 696.7, y: 436.4 }
+        { x: 696.7, y: 301.4 }, { x: 890, y: 352 }, { x: 890, y: 366 },
+        { x: 696.7, y: 450.4 }, { x: 696.7, y: 436.4 }
       ]];
     }
     return [];
@@ -998,8 +1013,8 @@
       var d = shape.map(function (point, index) {
         return (index ? "L" : "M") + point.x.toFixed(1) + " " + point.y.toFixed(1);
       }).join(" ") + " Z";
-      markup += '<path d="' + d + '" fill="rgba(232,224,208,0.10)" stroke="rgba(244,236,220,0.98)" stroke-width="4" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 6"/>';
-      markup += '<path d="' + d + '" fill="none" stroke="rgba(42,39,36,0.95)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-dasharray="4 6"/>';
+      markup += '<path d="' + d + '" fill="rgba(232,224,208,0.10)" stroke="rgba(244,236,220,0.98)" stroke-width="4" vector-effect="non-scaling-stroke" stroke-linejoin="miter" stroke-linecap="butt" stroke-dasharray="8 5"/>';
+      markup += '<path d="' + d + '" fill="none" stroke="rgba(42,39,36,0.95)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="miter" stroke-linecap="butt" stroke-dasharray="4 5"/>';
     });
     destOutline.innerHTML = markup;
     destOutline.dataset.step = state.step;
