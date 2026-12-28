@@ -1,0 +1,617 @@
+===== TOOL 1 GREP reread=False =====
+app.py:57:    get_lesson_from_calls,
+app.py:547:def _recent_key(question: str) -> str:
+app.py:551:def _recent_get(question: str) -> dict | None:
+app.py:976:def _track_lesson(endpoint: str, question: str, ctx: dict) -> tuple[dict | None, str | None]:
+app.py:1396:def _question_is_saved(question: str) -> bool:
+app.py:1401:def _lookup_only(question: str, ctx: dict) -> dict | None:
+tools/codegraph-spike/record_file_arm.py:33:    "-e", r"def (_normalize_question|question_hash|get_cached_lesson|save_cached_lesson|_do_save_cached_lesson|get_lesson_from_calls|cached_lesson_exists|_recent_key|_recent_get|_track_lesson|_lookup_only|_question_is_saved|stage_cached_lesson|_insert_publication|_existing_matches|save_import)\b",
+tools/codegraph-spike/record_file_arm.py:35:    "-e", "source_question_hash",
+tools/codegraph-spike/record_file_arm.py:36:    "-e", "get_lesson_from_calls",
+tests/test_private_cube_revision.py:100:    metadata = storage.sql.execute("SELECT slug,source_question_hash,question,title,summary,category,sort_order,featured_rank,cover_slide_index,thumbnail,thumbnail_mime,active,approved_for_publish FROM published_lessons ORDER BY slug").fetchall()
+tests/test_private_cube_revision.py:119:    assert storage.sql.execute("SELECT slug,source_question_hash,question,title,summary,category,sort_order,featured_rank,cover_slide_index,thumbnail,thumbnail_mime,active,approved_for_publish FROM published_lessons ORDER BY slug").fetchall() == metadata
+tests/test_library_import.py:171:            slug TEXT PRIMARY KEY, source_question_hash TEXT, question TEXT, title TEXT, summary TEXT,
+lesson_platform/__init__.py:22:    get_lesson_from_calls,
+lesson_platform/__init__.py:53:    "get_lesson_from_calls",
+lesson_platform/library.py:127:def _insert_publication(cur, prepared: PreparedPublication, question: str,
+lesson_platform/library.py:136:           (slug, source_question_hash, question, title, summary, category,
+lesson_platform/library.py:146:def stage_cached_lesson(question: str, slug: str, title: str, summary: str,
+lesson_platform/library.py:212:               SET source_question_hash = %s, question = %s, title = %s, summary = %s,
+lesson_platform/library_import.py:170:def _existing_matches(cur, ready: PreparedImport):
+lesson_platform/library_import.py:172:    cur.execute("""SELECT source_question_hash,question,title,summary,category,sort_order,featured_rank,
+lesson_platform/library_import.py:191:def save_import(ready: PreparedImport) -> dict:
+lesson_platform/db.py:155:CREATE TABLE IF NOT EXISTS cached_lessons (
+lesson_platform/db.py:186:CREATE TABLE IF NOT EXISTS published_lessons (
+lesson_platform/db.py:188:  source_question_hash TEXT NOT NULL,
+lesson_platform/db.py:468:def _normalize_question(q: str) -> str:
+lesson_platform/db.py:475:def question_hash(question: str) -> str:
+lesson_platform/db.py:479:def get_cached_lesson(question: str, ttl_days: int = 30) -> dict[str, Any] | None:
+lesson_platform/db.py:555:def get_lesson_from_calls(question: str) -> dict[str, Any] | None:
+lesson_platform/db.py:574:        logger.exception("get_lesson_from_calls failed — skipping")
+lesson_platform/db.py:612:def _do_save_cached_lesson(qhash: str, question: str, lesson: dict[str, Any]) -> None:
+lesson_platform/db.py:639:def cached_lesson_exists(question: str) -> bool:
+lesson_platform/db.py:691:def save_cached_lesson(question: str, lesson: dict[str, Any]) -> None:
+lesson_platform/private_cube_revision.py:28:        cur.execute("""SELECT slug,source_question_hash,question,title,summary,category,sort_order,
+lesson_platform/private_cube_revision.py:58:        expected_metadata = {**ready.entry, "source_question_hash": db.question_hash(ready.entry["question"]),
+lesson_platform/private_import_protocol.py:14:METADATA_FIELDS = ("slug", "source_question_hash", "question", "title", "summary", "category",
+lesson_platform/private_import_protocol.py:59:    metadata = {**ready.entry, "source_question_hash": db.question_hash(ready.entry["question"]),
+lesson_platform/private_api.py:51:        cur.execute("""SELECT p.slug,p.source_question_hash,p.question,p.title,p.summary,p.category,
+
+
+===== TOOL 2 READ reread=False =====
+Read lesson_platform/db.py offset=155 limit=60
+155|CREATE TABLE IF NOT EXISTS cached_lessons (
+156|  question_hash TEXT PRIMARY KEY,
+157|  question      TEXT NOT NULL,
+158|  lesson        JSONB NOT NULL,
+159|  hit_count     INTEGER NOT NULL DEFAULT 0,
+160|  last_hit_at   TIMESTAMPTZ,
+161|  pinned        BOOLEAN NOT NULL DEFAULT false,
+162|  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+163|);
+164|ALTER TABLE cached_lessons ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT false;
+165|
+166|-- Idempotent column adds for pre-existing tables
+167|ALTER TABLE feedback  ADD COLUMN IF NOT EXISTS ip_address TEXT;
+168|ALTER TABLE feedback  ADD COLUMN IF NOT EXISTS city       TEXT;
+169|ALTER TABLE feedback  ADD COLUMN IF NOT EXISTS region     TEXT;
+170|ALTER TABLE feedback  ADD COLUMN IF NOT EXISTS country    TEXT;
+171|ALTER TABLE feedback  ADD COLUMN IF NOT EXISTS user_agent TEXT;
+172|ALTER TABLE api_calls ADD COLUMN IF NOT EXISTS ip_address TEXT;
+173|ALTER TABLE api_calls ADD COLUMN IF NOT EXISTS ip_hash    TEXT;
+174|CREATE INDEX IF NOT EXISTS api_calls_ip_hash_created_idx
+175|  ON api_calls (ip_hash, created_at) WHERE ip_hash IS NOT NULL;
+176|ALTER TABLE api_calls ADD COLUMN IF NOT EXISTS city       TEXT;
+177|ALTER TABLE api_calls ADD COLUMN IF NOT EXISTS region     TEXT;
+178|ALTER TABLE api_calls ADD COLUMN IF NOT EXISTS country    TEXT;
+179|ALTER TABLE api_calls ADD COLUMN IF NOT EXISTS user_agent TEXT;
+180|ALTER TABLE api_calls ADD COLUMN IF NOT EXISTS lesson       JSONB;
+181|ALTER TABLE api_calls ADD COLUMN IF NOT EXISTS input_chars  INTEGER NOT NULL DEFAULT 0;
+182|ALTER TABLE api_calls ADD COLUMN IF NOT EXISTS output_chars INTEGER NOT NULL DEFAULT 0;
+183|ALTER TABLE cached_lessons ADD COLUMN IF NOT EXISTS share_slug TEXT UNIQUE;
+184|CREATE INDEX IF NOT EXISTS cached_lessons_slug_idx ON cached_lessons (share_slug);
+185|
+186|CREATE TABLE IF NOT EXISTS published_lessons (
+187|  slug TEXT PRIMARY KEY,
+188|  source_question_hash TEXT NOT NULL,
+189|  question TEXT NOT NULL,
+190|  title TEXT NOT NULL,
+191|  summary TEXT NOT NULL,
+192|  category TEXT NOT NULL,
+193|  sort_order INTEGER NOT NULL DEFAULT 0,
+194|  featured_rank INTEGER,
+195|  cover_slide_index INTEGER NOT NULL DEFAULT 0,
+196|  lesson JSONB NOT NULL,
+197|  thumbnail BYTEA NOT NULL,
+198|  thumbnail_mime TEXT NOT NULL,
+199|  published_at TIMESTAMPTZ,
+200|  approved_for_publish BOOLEAN NOT NULL DEFAULT false,
+201|  active BOOLEAN NOT NULL DEFAULT false
+202|);
+203|CREATE INDEX IF NOT EXISTS published_lessons_active_order_idx
+204|  ON published_lessons (sort_order, slug) WHERE active = true;
+205|ALTER TABLE published_lessons ADD COLUMN IF NOT EXISTS cover_slide_index INTEGER NOT NULL DEFAULT 0;
+206|ALTER TABLE published_lessons ADD COLUMN IF NOT EXISTS approved_for_publish BOOLEAN NOT NULL DEFAULT false;
+207|CREATE TABLE IF NOT EXISTS published_lesson_audio (
+208|  slug TEXT NOT NULL REFERENCES published_lessons(slug) ON DELETE CASCADE,
+209|  slide_index INTEGER NOT NULL,
+210|  mp3 BYTEA NOT NULL,
+211|  model TEXT NOT NULL,
+212|  voice TEXT NOT NULL,
+213|  source_text_hash TEXT NOT NULL,
+214|  PRIMARY KEY (slug, slide_index)
+
+
+===== TOOL 3 READ reread=True =====
+Read lesson_platform/db.py offset=468 limit=58
+468|def _normalize_question(q: str) -> str:
+469|    q = q.lower().strip()
+470|    q = re.sub(r"[^\w\s]", "", q)
+471|    q = re.sub(r"\s+", " ", q)
+472|    return q
+473|
+474|
+475|def question_hash(question: str) -> str:
+476|    return hashlib.sha256(_normalize_question(question).encode("utf-8")).hexdigest()
+477|
+478|
+479|def get_cached_lesson(question: str, ttl_days: int = 30) -> dict[str, Any] | None:
+480|    """Return cached lesson if it exists and hasn't expired.
+481|
+482|    Pinned lessons (thumbs-up feedback) ignore TTL and never expire.
+483|    ttl_days=0 disables expiry entirely.
+484|    """
+485|    qhash = question_hash(question)
+486|    conn = _direct_connect()
+487|    if conn is None:
+488|        return None
+489|    try:
+490|        with conn, conn.cursor() as cur:
+491|            if ttl_days > 0:
+492|                cur.execute(
+493|                    """
+494|                    SELECT lesson FROM cached_lessons
+495|                    WHERE question_hash = %s
+496|                      AND (pinned = true OR created_at > NOW() - INTERVAL '1 day' * %s)
+497|                    """,
+498|                    (qhash, ttl_days),
+499|                )
+500|            else:
+501|                cur.execute(
+502|                    "SELECT lesson FROM cached_lessons WHERE question_hash = %s",
+503|                    (qhash,),
+504|                )
+505|            row = cur.fetchone()
+506|            if row is None:
+507|                return None
+508|            cur.execute(
+509|                """
+510|                UPDATE cached_lessons
+511|                SET hit_count = hit_count + 1, last_hit_at = NOW()
+512|                WHERE question_hash = %s
+513|                """,
+514|                (qhash,),
+515|            )
+516|            return row[0]
+517|    except Exception:
+518|        logger.exception("Cache read failed — skipping")
+519|        return None
+520|    finally:
+521|        try:
+522|            conn.close()
+523|        except Exception:
+524|            pass
+525|
+
+
+===== TOOL 4 READ reread=True =====
+Read lesson_platform/db.py offset=555 limit=95
+555|def get_lesson_from_calls(question: str) -> dict[str, Any] | None:
+556|    """Return the most recent successfully-generated lesson for this question from api_calls."""
+557|    conn = _direct_connect()
+558|    if conn is None:
+559|        return None
+560|    try:
+561|        with conn, conn.cursor() as cur:
+562|            cur.execute(
+563|                """
+564|                SELECT lesson FROM api_calls
+565|                WHERE question = %s AND lesson IS NOT NULL AND success = true
+566|                ORDER BY created_at DESC
+567|                LIMIT 1
+568|                """,
+569|                (question[:500],),
+570|            )
+571|            row = cur.fetchone()
+572|            return row[0] if row else None
+573|    except Exception:
+574|        logger.exception("get_lesson_from_calls failed — skipping")
+575|        return None
+576|    finally:
+577|        try:
+578|            conn.close()
+579|        except Exception:
+580|            pass
+581|
+582|
+583|def _do_delete_cached_lesson(qhash: str, label: str) -> None:
+584|    conn = _direct_connect()
+585|    if conn is None:
+586|        return
+587|    try:
+588|        with conn, conn.cursor() as cur:
+589|            cur.execute(
+590|                "DELETE FROM cached_lessons WHERE question_hash = %s",
+591|                (qhash,),
+592|            )
+593|        logger.info("Deleted stale cache entry for: %s", label)
+594|        _record_write_success("delete_cached_lesson")
+595|    except Exception as exc:
+596|        logger.exception("Cache delete failed — skipping")
+597|        _record_write_failure("delete_cached_lesson", exc)
+598|    finally:
+599|        try:
+600|            conn.close()
+601|        except Exception:
+602|            pass
+603|
+604|
+605|def delete_cached_lesson(question: str) -> None:
+606|    """Remove a cached lesson so it will be regenerated on next request. Fire-and-forget."""
+607|    if _pool is None:
+608|        return
+609|    _bg(_do_delete_cached_lesson, question_hash(question), question[:80])
+610|
+611|
+612|def _do_save_cached_lesson(qhash: str, question: str, lesson: dict[str, Any]) -> None:
+613|    lesson_slim = lesson
+614|    conn = _direct_connect()
+615|    if conn is None:
+616|        return
+617|    try:
+618|        with conn, conn.cursor() as cur:
+619|            cur.execute(
+620|                """
+621|                INSERT INTO cached_lessons (question_hash, question, lesson)
+622|                VALUES (%s, %s, %s)
+623|                ON CONFLICT (question_hash) DO UPDATE
+624|                  SET lesson = EXCLUDED.lesson
+625|                """,
+626|                (qhash, question, Jsonb(lesson_slim)),
+627|            )
+628|        _record_write_success("save_cached_lesson")
+629|    except Exception as exc:
+630|        logger.exception("Cache write failed — skipping")
+631|        _record_write_failure("save_cached_lesson", exc)
+632|    finally:
+633|        try:
+634|            conn.close()
+635|        except Exception:
+636|            pass
+637|
+638|
+639|def cached_lesson_exists(question: str) -> bool:
+640|    """Cheap check: is there already a saved lesson for this question? False when unsure."""
+641|    if _pool is None:
+642|        return False
+643|    try:
+644|        with _pool.connection(timeout=_POOL_TIMEOUT_S) as conn, conn.cursor() as cur:
+645|            cur.execute("SELECT 1 FROM cached_lessons WHERE question_hash = %s", (question_hash(question),))
+646|            return cur.fetchone() is not None
+647|    except Exception:
+648|        logger.exception("Saved-lesson check failed")
+649|        return False
+
+
+===== TOOL 5 READ reread=True =====
+Read lesson_platform/db.py offset=691 limit=47
+691|def save_cached_lesson(question: str, lesson: dict[str, Any]) -> None:
+692|    """Insert a lesson into the cache. Fire-and-forget so the request thread is not delayed."""
+693|    if _pool is None:
+694|        return
+695|    _bg(_do_save_cached_lesson, question_hash(question), question[:500], lesson)
+696|
+697|
+698|def create_share_link(question: str, slug: str, lesson: dict[str, Any] | None = None) -> bool:
+699|    """Assign a share slug to a cached lesson and pin it.
+700|
+701|    If `lesson` is provided and the row doesn't exist yet, inserts it first.
+702|    Returns True on success.
+703|    """
+704|    qhash = question_hash(question)
+705|    conn = _direct_connect()
+706|    if conn is None:
+707|        return False
+708|    try:
+709|        with conn, conn.cursor() as cur:
+710|            if lesson is not None:
+711|                cur.execute(
+712|                    """
+713|                    INSERT INTO cached_lessons (question_hash, question, lesson, share_slug, pinned)
+714|                    VALUES (%s, %s, %s, %s, true)
+715|                    ON CONFLICT (question_hash) DO UPDATE
+716|                      SET share_slug = EXCLUDED.share_slug, pinned = true
+717|                    """,
+718|                    (qhash, question[:500], Jsonb(lesson), slug),
+719|                )
+720|            else:
+721|                cur.execute(
+722|                    """
+723|                    UPDATE cached_lessons
+724|                    SET share_slug = %s, pinned = true
+725|                    WHERE question_hash = %s
+726|                    """,
+727|                    (slug, qhash),
+728|                )
+729|            return lesson is not None or cur.rowcount > 0
+730|    except Exception:
+731|        logger.exception("create_share_link failed")
+732|        return False
+733|    finally:
+734|        try:
+735|            conn.close()
+736|        except Exception:
+737|            pass
+
+
+===== TOOL 6 READ reread=False =====
+Read app.py offset=540 limit=30
+540|# Short-lived in-memory cache so a freshly-generated lesson (POST /api/lesson)
+541|# is served instantly when the user taps Open Lesson (GET /lesson?q=...).
+542|# Keyed by normalized question; entry expires after 10 minutes.
+543|_RECENT_LESSONS: dict[str, tuple[float, dict]] = {}
+544|_RECENT_TTL_S = 3600  # 1 hour — long enough that refresh after reading a lesson stays a hit
+545|
+546|
+547|def _recent_key(question: str) -> str:
+548|    return question.strip().lower()
+549|
+550|
+551|def _recent_get(question: str) -> dict | None:
+552|    key = _recent_key(question)
+553|    entry = _RECENT_LESSONS.get(key)
+554|    if entry is None:
+555|        return None
+556|    ts, data = entry
+557|    if time.time() - ts > _RECENT_TTL_S:
+558|        _RECENT_LESSONS.pop(key, None)
+559|        return None
+560|    return data
+561|
+562|
+563|def _recent_put(question: str, data: dict) -> None:
+564|    _RECENT_LESSONS[_recent_key(question)] = (time.time(), data)
+565|    # Cheap GC: drop expired entries when dict grows
+566|    if len(_RECENT_LESSONS) > 64:
+567|        cutoff = time.time() - _RECENT_TTL_S
+568|        for k in [k for k, (ts, _) in _RECENT_LESSONS.items() if ts < cutoff]:
+569|            _RECENT_LESSONS.pop(k, None)
+
+
+===== TOOL 7 READ reread=True =====
+Read app.py offset=968 limit=104
+968|def _keep_redrawn_pictures(question: str, lesson: dict, had_images: bool) -> None:
+969|    """Older saved lessons lacked pictures; save them once redrawn so they're never paid for twice."""
+970|    slides = lesson.get("slides", [])
+971|    if db_enabled and not had_images and slides and all(s.get("image_data_url") for s in slides):
+972|        save_cached_lesson(question, lesson)
+973|        logger.info("Saved redrawn pictures for an older lesson: %s", question[:80])
+974|
+975|
+976|def _track_lesson(endpoint: str, question: str, ctx: dict) -> tuple[dict | None, str | None]:
+977|    """Serve from cache if possible; otherwise generate, record, and cache."""
+978|    recent = _recent_get(question)
+979|    if recent is not None:
+980|        logger.info("Recent in-memory cache hit: %s", question[:80])
+981|        return recent, None
+982|
+983|    cached = get_cached_lesson(question, settings.lesson_cache_ttl_days) if db_enabled else None
+984|    if cached is not None:
+985|        cached.setdefault("meta", {})["from_cache"] = True
+986|        logger.info("Cache hit for question: %s", question)
+987|        # Were images already baked into the cached lesson row?
+988|        slides_before = cached.get("slides", [])
+989|        had_images = bool(slides_before) and all(s.get("image_data_url") for s in slides_before)
+990|        # Cache may or may not have rendered images embedded; ensure they exist.
+991|        _attach_slide_images(cached, ctx)
+992|        _keep_redrawn_pictures(question, cached, had_images)
+993|        # If every slide is still missing an image the cached spec is broken — bust it.
+994|        slides = cached.get("slides", [])
+995|        if slides and not any(s.get("image_data_url") for s in slides):
+996|            logger.warning("Cached lesson has no renderable images — busting cache: %s", question)
+997|            delete_cached_lesson(question)
+998|            cached = None
+999|        else:
+1000|            # Refresh the in-memory recent cache so back/refresh stays instant.
+1001|            _recent_put(question, cached)
+1002|            record_api_call(
+1003|                endpoint=endpoint,
+1004|                question=question,
+1005|                model=cached.get("meta", {}).get("model", "cache"),
+1006|                duration_ms=0,
+1007|                cost_usd=0.0,
+1008|                success=True,
+1009|                **ctx,
+1010|            )
+1011|            return cached, None
+1012|
+1013|    blocked = _guardrail_check(endpoint, ctx)
+1014|    if blocked is not None:
+1015|        return None, blocked
+1016|
+1017|    started = time.time()
+1018|    g.lesson_generated = True  # A new lesson is being made (saved copies don't count as new).
+1019|    try:
+1020|        data = generate_lesson(question, settings)
+1021|    except Exception as exc:  # noqa: BLE001
+1022|        duration_ms = int((time.time() - started) * 1000)
+1023|        logger.exception("Lesson generation failed (%s)", endpoint)
+1024|        record_api_call(
+1025|            endpoint=endpoint,
+1026|            question=question,
+1027|            model=settings.anthropic_model,
+1028|            duration_ms=duration_ms,
+1029|            success=False,
+1030|            error=str(exc),
+1031|            **ctx,
+1032|        )
+1033|        return None, str(exc)
+1034|
+1035|    meta = data.get("meta", {})
+1036|    cost = meta.get("estimated_cost_usd", 0.0)
+1037|    if cost > settings.max_cost_per_lesson_usd:
+1038|        logger.warning(
+1039|            "Lesson cost $%.4f exceeded cap $%.2f — still served but flagged",
+1040|            cost,
+1041|            settings.max_cost_per_lesson_usd,
+1042|        )
+1043|
+1044|    record_api_call(
+1045|        endpoint=endpoint,
+1046|        question=question,
+1047|        model=meta.get("model", settings.anthropic_model),
+1048|        input_tokens=meta.get("input_tokens", 0),
+1049|        output_tokens=meta.get("output_tokens", 0),
+1050|        cost_usd=cost,
+1051|        duration_ms=meta.get("generation_time_ms", 0),
+1052|        success=True,
+1053|        lesson=data,
+1054|        **ctx,
+1055|    )
+1056|    render_started = time.time()
+1057|    _attach_slide_images(data, ctx)
+1058|    render_ms = int((time.time() - render_started) * 1000)
+1059|    total_ms = int((time.time() - started) * 1000)
+1060|    logger.info("Flux render %dms | total request %dms", render_ms, total_ms)
+1061|    if (data.get("meta") or {}).get("math_problems"):
+1062|        # Arithmetic still wrong after a retry: show it this once, but don't save it for the next child.
+1063|        logger.warning("Not saving lesson with arithmetic mistakes: %s", question[:80])
+1064|        return data, None
+1065|    _recent_put(question, data)
+1066|    # Always persist to DB immediately — so thumbs-up and redeploys never
+1067|    # lose the lesson. Thumbs-up just marks it pinned; it doesn't need to
+1068|    # re-save the lesson data.
+1069|    if db_enabled:
+1070|        save_cached_lesson(question, data)
+1071|    return data, None
+
+
+===== TOOL 8 READ reread=True =====
+Read app.py offset=1396 limit=31
+1396|def _question_is_saved(question: str) -> bool:
+1397|    """A saved lesson already exists, so answering costs nothing new."""
+1398|    return _recent_get(question) is not None or (db_enabled and cached_lesson_exists(question))
+1399|
+1400|
+1401|def _lookup_only(question: str, ctx: dict) -> dict | None:
+1402|    """Return a cached lesson without ever calling Claude/Flux.
+1403|
+1404|    Checks the in-memory recent cache and the persisted DB cache. Returns
+1405|    None if neither has the lesson — caller should redirect rather than
+1406|    regenerate.
+1407|    """
+1408|    recent = _recent_get(question)
+1409|    if recent is not None:
+1410|        return recent
+1411|    cached = get_cached_lesson(question, settings.lesson_cache_ttl_days) if db_enabled else None
+1412|    if cached is None:
+1413|        return None
+1414|    cached.setdefault("meta", {})["from_cache"] = True
+1415|    slides_before = cached.get("slides", [])
+1416|    had_images = bool(slides_before) and all(s.get("image_data_url") for s in slides_before)
+1417|    _attach_slide_images(cached, ctx)
+1418|    _keep_redrawn_pictures(question, cached, had_images)
+1419|    slides = cached.get("slides", [])
+1420|    if slides and not any(s.get("image_data_url") for s in slides):
+1421|        logger.warning("Cached lesson has no renderable images — busting cache: %s", question)
+1422|        delete_cached_lesson(question)
+1423|        return None
+1424|    # Refresh the in-memory cache so a follow-up Back/refresh stays instant
+1425|    _recent_put(question, cached)
+1426|    return cached
+
+
+===== TOOL 9 READ reread=False =====
+Read lesson_platform/library.py offset=127 limit=46
+127|def _insert_publication(cur, prepared: PreparedPublication, question: str,
+128|                        slug: str, title: str, summary: str, category: str,
+129|                        sort_order: int, featured_rank: int | None,
+130|                        cover_slide_index: int) -> dict:
+131|    cur.execute("SELECT slug FROM published_lessons WHERE slug = %s", (slug,))
+132|    if cur.fetchone() is not None:
+133|        raise ValueError("Publication slug already exists")
+134|    cur.execute(
+135|        """INSERT INTO published_lessons
+136|           (slug, source_question_hash, question, title, summary, category,
+137|            sort_order, featured_rank, cover_slide_index, lesson, thumbnail, thumbnail_mime)
+138|           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+139|        (slug, db.question_hash(question), question.strip(), title.strip(), summary.strip(), category.strip(),
+140|         sort_order, featured_rank, cover_slide_index, Jsonb(prepared.lesson), prepared.thumbnail,
+141|         prepared.thumbnail_mime),
+142|    )
+143|    return {"slug": slug, "active": False, "thumbnail_mime": prepared.thumbnail_mime}
+144|
+145|
+146|def stage_cached_lesson(question: str, slug: str, title: str, summary: str,
+147|                        category: str, sort_order: int = 0,
+148|                        featured_rank: int | None = None,
+149|                        cover_slide_index: int = 0) -> dict:
+150|    """Copy a fully illustrated cache entry into a private, stable draft."""
+151|    _validate_metadata(question, slug, title, summary, category, sort_order, featured_rank)
+152|    qhash = db.question_hash(question)
+153|    with _connect() as conn, conn.transaction(), conn.cursor() as cur:
+154|        cur.execute("SELECT lesson FROM cached_lessons WHERE question_hash = %s", (qhash,))
+155|        row = cur.fetchone()
+156|        if row is None:
+157|            raise ValueError("Cached lesson was not found")
+158|        prepared = prepare_publication(row[0], cover_slide_index=cover_slide_index)
+159|        return _insert_publication(cur, prepared, question, slug, title, summary,
+160|                                   category, sort_order, featured_rank, cover_slide_index)
+161|
+162|
+163|def stage_editorial_lesson(lesson: dict, question: str, slug: str, title: str,
+164|                           summary: str, category: str, sort_order: int = 0,
+165|                           featured_rank: int | None = None,
+166|                           cover_data_url: str | None = None) -> dict:
+167|    """Stage a locally authored lesson privately, without editing the ordinary cache."""
+168|    _validate_metadata(question, slug, title, summary, category, sort_order, featured_rank)
+169|    prepared = prepare_publication(lesson, cover_data_url=cover_data_url)
+170|    with _connect() as conn, conn.transaction(), conn.cursor() as cur:
+171|        return _insert_publication(cur, prepared, question, slug, title, summary,
+172|                                   category, sort_order, featured_rank, 0)
+
+
+===== TOOL 10 READ reread=False =====
+Read lesson_platform/library_import.py offset=170 limit=44
+170|def _existing_matches(cur, ready: PreparedImport):
+171|    entry = ready.entry
+172|    cur.execute("""SELECT source_question_hash,question,title,summary,category,sort_order,featured_rank,
+173|                   cover_slide_index,lesson,thumbnail,thumbnail_mime,active,approved_for_publish
+174|                   FROM published_lessons WHERE slug=%s FOR UPDATE""", (entry["slug"],))
+175|    row = cur.fetchone()
+176|    if row is None:
+177|        return None
+178|    expected = (db.question_hash(entry["question"]), *(entry[key] for key in (
+179|        "question", "title", "summary", "category", "sort_order", "featured_rank")),
+180|        0, ready.prepared.lesson, ready.prepared.thumbnail, ready.prepared.thumbnail_mime, False, False)
+181|    actual = (*row[:9], bytes(row[9]), *row[10:])
+182|    if actual != expected:
+183|        return False
+184|    cur.execute("""SELECT slide_index,mp3,model,voice,source_text_hash FROM published_lesson_audio
+185|                   WHERE slug=%s ORDER BY slide_index""", (entry["slug"],))
+186|    audio = [(row[0], bytes(row[1]), *row[2:]) for row in cur.fetchall()]
+187|    return audio == [(index, c["mp3"], c["model"], c["voice"], c["source_text_hash"])
+188|                     for index, c in enumerate(ready.clips)]
+189|
+190|
+191|def save_import(ready: PreparedImport) -> dict:
+192|    """Insert one complete draft atomically, or return an identical private draft unchanged."""
+193|    entry = ready.entry
+194|    with library._connect() as conn, conn.transaction(), conn.cursor() as cur:
+195|        # Transaction-scoped built-in lock serializes concurrent importer retries.
+196|        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("asklilowl-private-import",))
+197|        matches = _existing_matches(cur, ready)
+198|        if matches is not None:
+199|            if not matches:
+200|                raise ImportConflict("This slug already exists with different content or review/publication state; nothing was changed")
+201|            return {"slug": entry["slug"], "created": False}
+202|        cur.execute("SELECT slug FROM published_lessons WHERE sort_order=%s", (entry["sort_order"],))
+203|        if cur.fetchone():
+204|            raise ImportConflict("That sort order already belongs to another lesson; nothing was changed")
+205|        library._insert_publication(cur, ready.prepared, *(entry[key] for key in (
+206|            "question", "slug", "title", "summary", "category", "sort_order", "featured_rank")), 0)
+207|        for index, clip in enumerate(ready.clips):
+208|            cur.execute("""INSERT INTO published_lesson_audio
+209|                (slug,slide_index,mp3,model,voice,source_text_hash) VALUES (%s,%s,%s,%s,%s,%s)""",
+210|                (entry["slug"], index, clip["mp3"], clip["model"], clip["voice"], clip["source_text_hash"]))
+211|        if _existing_matches(cur, ready) is not True:
+212|            raise RuntimeError("Private import verification failed; transaction rolled back")
+213|    return {"slug": entry["slug"], "created": True}
+
+
+===== TOOL 11 READ reread=False =====
+Read tests/test_db_caches.py offset=1 limit=24
+1|"""Tests for in-memory caches in lesson_platform.db (no real DB)."""
+2|import time
+3|from unittest.mock import MagicMock, patch
+4|
+5|import lesson_platform.db as db
+6|from lesson_platform.db import question_hash
+7|
+8|
+9|class TestQuestionHash:
+10|    def test_same_question_same_hash(self):
+11|        assert question_hash("How do rockets fly?") == question_hash("How do rockets fly?")
+12|
+13|    def test_case_insensitive(self):
+14|        assert question_hash("How DO rockets FLY?") == question_hash("how do rockets fly?")
+15|
+16|    def test_punctuation_normalized(self):
+17|        assert question_hash("How do rockets fly?") == question_hash("How do rockets fly!!!")
+18|
+19|    def test_whitespace_normalized(self):
+20|        assert question_hash("How  do   rockets fly") == question_hash("How do rockets fly")
+21|
+22|    def test_different_questions_different_hash(self):
+23|        assert question_hash("How do rockets fly?") != question_hash("Why is the sky blue?")
+24|

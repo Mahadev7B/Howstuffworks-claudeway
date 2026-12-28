@@ -1,0 +1,171 @@
+url_map_method_paths=63
+codegraph_route_nodes=26
+
+# url_map
+  GET    /static/<path:filename>                                                  static
+  POST   /api/admin/private-lessons                                               private_lessons_import
+  GET    /api/admin/private-lessons/capabilities                                  private_lessons_capabilities
+  GET    /api/admin/private-lessons/<slug>                                        private_lessons_receipt
+  POST   /api/admin/private-lessons/solve-a-2x2-rubiks-cube/formatting-revision   private_cube_formatting_revision
+  GET    /login                                                                   site_login
+  POST   /login                                                                   site_login
+  GET    /logout                                                                  site_logout
+  POST   /logout                                                                  site_logout
+  GET    /                                                                        home
+  GET    /explore                                                                 explore
+  GET    /explore/<slug>                                                          explore_lesson
+  GET    /explore/<slug>/thumbnail.webp                                           explore_thumbnail
+  GET    /explore/<slug>/audio/<int:slide_index>.mp3                              explore_audio
+  GET    /sitemap.xml                                                             sitemap
+  GET    /privacy                                                                 privacy
+  GET    /play/way-home                                                           play_way_home
+  GET    /robots.txt                                                              robots
+  GET    /lesson                                                                  lesson
+  POST   /lesson                                                                  lesson
+  POST   /api/lesson                                                              api_lesson
+  POST   /api/more-lessons                                                        api_more_lessons
+  POST   /api/waitlist                                                            api_waitlist
+  POST   /api/subscribe                                                           api_subscribe
+  POST   /api/email/start                                                         api_email_start
+  POST   /api/email/verify                                                        api_email_verify
+  POST   /stripe/webhook                                                          stripe_webhook
+  POST   /api/quiz                                                                api_quiz
+  POST   /api/feedback                                                            api_feedback
+  POST   /api/share                                                               api_share
+  GET    /s/<slug>                                                                share_lesson
+  POST   /api/tts                                                                 api_tts
+  POST   /api/export-video                                                        api_export_video
+  GET    /api/export-video/<job_id>                                               api_export_video_status
+  GET    /api/export-video/<job_id>/stream                                        api_export_video_stream
+  GET    /api/export-video/<job_id>/file                                          api_export_video_file
+  POST   /admin/clear-cache                                                       admin_clear_cache
+  POST   /admin/delete-cached-lesson                                              admin_delete_cached_lesson
+  GET    /admin/cached-lessons                                                    admin_cached_lessons
+  GET    /admin/published-lessons                                                 admin_publications
+  GET    /admin/published-lessons/<slug>/preview                                  admin_publication_preview
+  POST   /admin/published-lessons                                                 admin_stage_publication
+  POST   /admin/published-lessons/import                                          admin_import_publication
+  POST   /admin/published-lessons/<slug>/audio                                    admin_generate_publication_audio
+  POST   /admin/published-lessons/<slug>/replace-audio                            admin_replace_publication_audio
+  POST   /admin/published-lessons/<slug>/visibility                               admin_publication_visibility
+  POST   /admin/published-lessons/publish-all                                     admin_publish_all
+  POST   /admin/published-lessons/unpublish-all                                   admin_unpublish_all
+  POST   /admin/published-lessons/<slug>/approval                                 admin_publication_approval
+  GET    /admin/published-lessons/<slug>/audio/<int:slide_index>.mp3              admin_publication_audio_preview
+  GET    /admin/published-lessons/<slug>/thumbnail.webp                           admin_publication_thumbnail_preview
+  POST   /admin/published-lessons/<slug>/cover                                    admin_publication_cover
+  GET    /admin/login                                                             admin_login
+  POST   /admin/login                                                             admin_login
+  POST   /admin/logout                                                            admin_logout
+  GET    /admin                                                                   admin_dashboard
+  POST   /admin/askers/delete                                                     admin_delete_asker
+  POST   /admin/askers/grant                                                      admin_grant_asker
+  GET    /admin/askers.csv                                                        admin_askers_csv
+  GET    /admin/lessons-by-location                                               admin_lessons_by_location
+  GET    /favicon.ico                                                             favicon
+  GET    /healthz                                                                 healthz
+  GET    /debug/status                                                            debug_status
+
+# codegraph route nodes
+  app.py:475  GET /login
+  app.py:521  GET /logout
+  app.py:1101  GET /
+  app.py:1429  GET /lesson
+  app.py:1483  POST /api/lesson
+  app.py:1665  POST /api/quiz
+  app.py:1684  POST /api/feedback
+  app.py:1727  POST /api/share
+  app.py:1757  GET /s/<slug>
+  app.py:1777  POST /api/tts
+  app.py:1911  POST /api/export-video
+  app.py:2002  GET /api/export-video/<job_id>
+  app.py:2053  GET /api/export-video/<job_id>/stream
+  app.py:2097  GET /api/export-video/<job_id>/file
+  app.py:2122  POST /admin/clear-cache
+  app.py:2146  POST /admin/delete-cached-lesson
+  app.py:2169  GET /admin/cached-lessons
+  app.py:2457  GET /admin/login
+  app.py:2485  GET /admin
+  app.py:2558  GET /admin/lessons-by-location
+  app.py:2570  GET /favicon.ico
+  app.py:2575  GET /healthz
+  app.py:2587  GET /debug/status
+  tests/test_cube_lesson.py:57  GET /
+  tests/test_cube_lesson.py:58  GET /explore
+  tests/test_cube_lesson.py:59  GET /admin/<slug>/thumbnail
+
+# missed (in url_map, no application-code CodeGraph route node)
+  GET    /static/<path:filename>                                                  static
+  POST   /api/admin/private-lessons                                               private_lessons_import
+  GET    /api/admin/private-lessons/capabilities                                  private_lessons_capabilities
+  GET    /api/admin/private-lessons/<slug>                                        private_lessons_receipt
+  POST   /api/admin/private-lessons/solve-a-2x2-rubiks-cube/formatting-revision   private_cube_formatting_revision
+  POST   /login                                                                   site_login
+  POST   /logout                                                                  site_logout
+  GET    /explore                                                                 explore
+  GET    /explore/<slug>                                                          explore_lesson
+  GET    /explore/<slug>/thumbnail.webp                                           explore_thumbnail
+  GET    /explore/<slug>/audio/<int:slide_index>.mp3                              explore_audio
+  GET    /sitemap.xml                                                             sitemap
+  GET    /privacy                                                                 privacy
+  GET    /play/way-home                                                           play_way_home
+  GET    /robots.txt                                                              robots
+  POST   /lesson                                                                  lesson
+  POST   /api/more-lessons                                                        api_more_lessons
+  POST   /api/waitlist                                                            api_waitlist
+  POST   /api/subscribe                                                           api_subscribe
+  POST   /api/email/start                                                         api_email_start
+  POST   /api/email/verify                                                        api_email_verify
+  POST   /stripe/webhook                                                          stripe_webhook
+  GET    /admin/published-lessons                                                 admin_publications
+  GET    /admin/published-lessons/<slug>/preview                                  admin_publication_preview
+  POST   /admin/published-lessons                                                 admin_stage_publication
+  POST   /admin/published-lessons/import                                          admin_import_publication
+  POST   /admin/published-lessons/<slug>/audio                                    admin_generate_publication_audio
+  POST   /admin/published-lessons/<slug>/replace-audio                            admin_replace_publication_audio
+  POST   /admin/published-lessons/<slug>/visibility                               admin_publication_visibility
+  POST   /admin/published-lessons/publish-all                                     admin_publish_all
+  POST   /admin/published-lessons/unpublish-all                                   admin_unpublish_all
+  POST   /admin/published-lessons/<slug>/approval                                 admin_publication_approval
+  GET    /admin/published-lessons/<slug>/audio/<int:slide_index>.mp3              admin_publication_audio_preview
+  GET    /admin/published-lessons/<slug>/thumbnail.webp                           admin_publication_thumbnail_preview
+  POST   /admin/published-lessons/<slug>/cover                                    admin_publication_cover
+  POST   /admin/login                                                             admin_login
+  POST   /admin/logout                                                            admin_logout
+  POST   /admin/askers/delete                                                     admin_delete_asker
+  POST   /admin/askers/grant                                                      admin_grant_asker
+  GET    /admin/askers.csv                                                        admin_askers_csv
+missed_count=40
+
+# mis-attributed (CodeGraph node whose file is a test, or whose path is not in url_map)
+  tests/test_cube_lesson.py:57  GET /  (test fixture, not an app route)
+  tests/test_cube_lesson.py:58  GET /explore  (test fixture, not an app route)
+  tests/test_cube_lesson.py:59  GET /admin/<slug>/thumbnail  (test fixture, not an app route; path is not in the running url_map)
+
+# route -> handler references
+  GET /login (app.py:475) -> site_login (app.py:476)
+  GET /logout (app.py:521) -> site_logout (app.py:522)
+  GET / (app.py:1101) -> home (app.py:1102)
+  GET /lesson (app.py:1429) -> lesson (app.py:1430)
+  POST /api/lesson (app.py:1483) -> api_lesson (app.py:1484)
+  POST /api/quiz (app.py:1665) -> api_quiz (app.py:1666)
+  POST /api/feedback (app.py:1684) -> api_feedback (app.py:1685)
+  POST /api/share (app.py:1727) -> api_share (app.py:1728)
+  GET /s/<slug> (app.py:1757) -> share_lesson (app.py:1758)
+  POST /api/tts (app.py:1777) -> api_tts (app.py:1778)
+  POST /api/export-video (app.py:1911) -> api_export_video (app.py:1912)
+  GET /api/export-video/<job_id> (app.py:2002) -> api_export_video_status (app.py:2003)
+  GET /api/export-video/<job_id>/stream (app.py:2053) -> api_export_video_stream (app.py:2054)
+  GET /api/export-video/<job_id>/file (app.py:2097) -> api_export_video_file (app.py:2098)
+  POST /admin/clear-cache (app.py:2122) -> admin_clear_cache (app.py:2123)
+  POST /admin/delete-cached-lesson (app.py:2146) -> admin_delete_cached_lesson (app.py:2147)
+  GET /admin/cached-lessons (app.py:2169) -> admin_cached_lessons (app.py:2170)
+  GET /admin/login (app.py:2457) -> admin_login (app.py:2458)
+  GET /admin (app.py:2485) -> admin_dashboard (app.py:2486)
+  GET /admin/lessons-by-location (app.py:2558) -> admin_lessons_by_location (app.py:2559)
+  GET /favicon.ico (app.py:2570) -> favicon (app.py:2571)
+  GET /healthz (app.py:2575) -> healthz (app.py:2576)
+  GET /debug/status (app.py:2587) -> debug_status (app.py:2588)
+
+# blueprints
+  none: no Blueprint() or register_blueprint() in application code

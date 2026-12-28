@@ -1,0 +1,1 @@
+Find and explain how a library question gets matched to a lesson, and where duplicate lessons could be created. Cover the in-memory recent cache, the database cache, published-library staging, and private import.

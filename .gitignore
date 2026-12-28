@@ -12,3 +12,4 @@ media_store/
 preview_*.png
 preview_*.gif
 tmp/
+.codegraph/

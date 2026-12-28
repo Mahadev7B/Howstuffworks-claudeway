@@ -1,0 +1,22 @@
+**lesson_platform/db.py** — 1503 lines, 86 symbols · used by 14 files: app.py, lesson_platform/__init__.py, lesson_platform/askers.py, lesson_platform/library.py, lesson_platform/library_import.py, lesson_platform/private_cube_revision.py, lesson_platform/private_import_protocol.py, lesson_platform/verification.py, +6 more
+
+1	"""Postgres storage — feedback, API call telemetry, cached lessons, guardrails."""
+2	import hashlib
+3	import logging
+4	import os
+5	import re
+6	import time
+7	from concurrent.futures import ThreadPoolExecutor
+8	from datetime import datetime, timedelta
+9	from typing import Any, Iterable, Mapping
+10	
+11	try:
+12	    from zoneinfo import ZoneInfo  # Py 3.9+
+13	except ImportError:  # pragma: no cover
+14	    ZoneInfo = None  # type: ignore
+15	
+16	import psycopg
+17	from psycopg.types.json import Jsonb
+18	from psycopg_pool import ConnectionPool
+
+(lines 1–18 of 1503 — pass `offset`/`limit` for another range, or `codegraph_node <symbol>` for one symbol in full)

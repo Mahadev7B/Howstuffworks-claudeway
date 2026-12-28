@@ -1,0 +1,40 @@
+**`question_hash`** (function) — defined at `lesson_platform/db.py:475`; 16 sites in 7 files depend on it, plus 6 sites in tests.
+
+**`lesson_platform/db.py`** — `question_hash`, lines 475-476
+
+```python
+473	
+474	
+475	def question_hash(question: str) -> str:
+476	    return hashlib.sha256(_normalize_question(question).encode("utf-8")).hexdigest()
+477	
+478	
+```
+
+**Called by** (15 sites, 7 files)
+- `admin_delete_cached_lesson` — `app.py:2158`: `qhash = question_hash(question)`
+- `allowance` — `lesson_platform/askers.py:239`: `qhash = db.question_hash(question)`
+- `record_question` — `lesson_platform/askers.py:342`: `qhash = db.question_hash(question)`
+- `get_cached_lesson` — `lesson_platform/db.py:485`: `qhash = question_hash(question)`
+- `pin_cached_lesson` — `lesson_platform/db.py:552`: `_bg(_do_pin_cached_lesson, question_hash(question))`
+- `delete_cached_lesson` — `lesson_platform/db.py:609`: `_bg(_do_delete_cached_lesson, question_hash(question), question[:80])`
+- `cached_lesson_exists` — `lesson_platform/db.py:645`: `cur.execute("SELECT 1 FROM cached_lessons WHERE question_hash = %s", (question_hash(question),))`
+- `save_cached_lesson` — `lesson_platform/db.py:695`: `_bg(_do_save_cached_lesson, question_hash(question), question[:500], lesson)`
+- `create_share_link` — `lesson_platform/db.py:704`: `qhash = question_hash(question)`
+- `_existing_matches` — `lesson_platform/library_import.py:178`: `expected = (db.question_hash(entry["question"]), *(entry[key] for key in (`
+- `_insert_publication` — `lesson_platform/library.py:139`: `(slug, db.question_hash(question), question.strip(), title.strip(), summary.strip(), category.strip(),`
+- `stage_cached_lesson` — `lesson_platform/library.py:152`: `qhash = db.question_hash(question)`
+- `revise_editorial_lesson` — `lesson_platform/library.py:217`: `(db.question_hash(question), question.strip(), title.strip(), summary.strip(),`
+- `save_formatting_revision` — `lesson_platform/private_cube_revision.py:58`: `expected_metadata = {**ready.entry, "source_question_hash": db.question_hash(ready.entry["question"]),`
+- `fingerprint_prepared` — `lesson_platform/private_import_protocol.py:59`: `metadata = {**ready.entry, "source_question_hash": db.question_hash(ready.entry["question"]),`
+
+**Used by** (1 site, 1 file)
+- `admin_delete_cached_lesson` — `app.py:2156`: `from lesson_platform.db import _pool, _POOL_TIMEOUT_S, question_hash`
+
+**In tests** (6 sites, 2 files)
+- `tests/test_db_caches.py`: `TestQuestionHash.test_same_question_same_hash` (11), `TestQuestionHash.test_case_insensitive` (14), `TestQuestionHash.test_punctuation_normalized` (17), `TestQuestionHash.test_whitespace_normalized` (20), `TestQuestionHash.test_different_questions_different_hash` (23)
+- `tests/test_free_window.py`: `test_purge_drops_codes_older_than_the_window_and_keeps_newer_ones` (71)
+
+**Calls** `_normalize_question` (`lesson_platform/db.py:468`)
+
+> These are all 22 places the index holds that refer to `question_hash`, each with its line. Treat this as the grep for the name and a Read of every site.
