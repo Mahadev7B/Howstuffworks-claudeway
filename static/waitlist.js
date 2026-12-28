@@ -2,12 +2,15 @@
 (function () {
   const CHOICE_KEY = 'asklilowl-waitlist-choice';
   const CHOICES = [
-    { id: 'subscribe', label: '⭐ I want unlimited lessons for $4.99 a month. Add me to the waitlist.' },
-    { id: 'browsing', label: "👀 I'm just trying it out and may not come back." },
-    { id: 'price', label: "💬 I like it, but $4.99 a month is more than I'd pay." },
+    { id: 'subscribe', label: 'I want more new lessons for about $4.99 a month. Add me to the waitlist.' },
+    { id: 'browsing', label: 'I am just trying it out and may not come back.' },
+    { id: 'price', label: 'I like it, but $4.99 a month is more than I would pay.' },
   ];
+  const HEADING = 'Want more new lessons? Join the waitlist.';
+  const BODY = "A note for grown-ups: subscriptions aren't open yet, so nothing is charged and no card is needed. We're planning a subscription with more new lessons for about $4.99 a month (details and price may change). Tell us which sounds like you, and we'll keep you posted.";
+  const SMALL_PRINT = "We'll only email this parent address about the waitlist or a subscription, never general marketing. To be removed, email Asklilowl@gmail.com or use the unsubscribe link in any email.";
   const THANKS = {
-    subscribe: "You're on the waitlist! We'll email you when subscriptions open.",
+    subscribe: "We'll email you when subscriptions open.",
     browsing: 'Thanks for trying AskLilOwl! The library lessons are always free to watch.',
     price: 'Thanks for telling us. It helps us choose the right price.',
   };
@@ -44,7 +47,8 @@
       if (!who) { box.hidden = true; return false; }
       box.hidden = false;
       if (intro) box.appendChild(el('p', 'waitlist-intro', intro));
-      box.appendChild(el('p', 'waitlist-question', 'Quick question for the grown-up: when subscriptions open, which sounds like you?'));
+      box.appendChild(el('p', 'waitlist-question', HEADING));
+      box.appendChild(el('p', 'waitlist-body', BODY));
       const list = el('div', 'waitlist-choices');
       const status = el('p', 'waitlist-status');
       status.setAttribute('role', 'status');
@@ -71,6 +75,9 @@
         list.appendChild(button);
       });
       box.appendChild(list);
+      const fine = el('p', 'waitlist-note');
+      fine.appendChild(el('small', '', SMALL_PRINT));
+      box.appendChild(fine);
       box.appendChild(status);
       if (allowSkip) {
         const skip = el('button', 'waitlist-skip', 'Maybe later');
