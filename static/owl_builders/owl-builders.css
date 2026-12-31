@@ -1,4 +1,4 @@
-/* Owl Builders Level 1. Large glass nest, thin caption strip, pick and drag. */
+/* Owl Builders Level 1. Pencil-sketch nest, thin caption strip, pick and drag. */
 
 :root {
   --tap-min: 64px;
@@ -108,10 +108,10 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 64px;
-  height: 64px;
-  min-width: 64px;
-  min-height: 64px;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
   padding: 0;
 }
 
@@ -283,6 +283,7 @@ img.owl {
   z-index: 2;
   pointer-events: none;
   transform-origin: 50% 78%;
+  opacity: 1;
 }
 
 #level1-owl[hidden] { display: none; }
@@ -348,14 +349,13 @@ img.owl {
 
 .nest-floor,
 .drop-spot,
+.dest-outline,
 .lifted-piece,
 .furniture,
 .tiny-egg,
 .moon-dust,
 .complete-badge,
 .nest-aura,
-.plan-prompt,
-.plan-icons,
 .pick-piece,
 .piece-picker,
 .footer-delete,
@@ -372,10 +372,17 @@ img.owl {
   pointer-events: none;
 }
 
+.dest-outline {
+  display: block;
+  z-index: 4;
+  pointer-events: none;
+  overflow: visible;
+}
+
 .lifted-piece {
   z-index: 6;
-  width: 160px;
-  height: 72px;
+  width: 220px;
+  height: 128px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -394,75 +401,45 @@ img.owl {
   display: block;
 }
 
-.lift-base {
-  width: 160px;
-  height: 48px;
-  border-radius: 8px;
-  background: rgba(142, 246, 255, 0.38);
-  border: 4px solid #dcf6ff;
-  box-shadow: 0 0 18px rgba(142, 246, 255, 0.45);
+.lift-base,
+.lift-step,
+.lift-roof,
+.lift-wall img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
 }
 
-.lift-step {
-  width: 160px;
-  height: 72px;
-  background:
-    linear-gradient(#dcf6ff, #dcf6ff) 0 48px / 160px 18px no-repeat,
-    linear-gradient(#dcf6ff, #dcf6ff) 22px 26px / 116px 18px no-repeat,
-    linear-gradient(#dcf6ff, #dcf6ff) 44px 4px / 72px 18px no-repeat;
+.lifted-piece[data-kind="step"] {
+  width: 200px;
+  height: 148px;
 }
 
 .lifted-piece[data-kind="notched_wall"] {
-  width: 118px;
-  height: 160px;
+  width: 148px;
+  height: 196px;
 }
 
 .lift-wall {
-  width: 96px;
-  height: 160px;
-  border-radius: 8px;
+  width: 148px;
+  height: 196px;
   position: relative;
-  background: rgba(142, 246, 255, 0.22);
-  border: 4px solid #dcf6ff;
-  box-shadow: 0 0 18px rgba(142, 246, 255, 0.45);
 }
 
 .lift-notch {
-  position: absolute;
-  right: -4px;
-  top: 48px;
-  width: 42px;
-  height: 72px;
-  background: #0a1829;
-  border: 4px solid #f7feff;
-  border-right: 4px solid #0a1829;
-  border-radius: 10px 0 0 10px;
-  box-shadow: 0 0 0 3px rgba(142, 246, 255, 0.55), 0 0 16px rgba(220, 246, 255, 0.9);
+  display: none;
 }
 
-.lift-roof {
-  width: 0;
-  height: 0;
-  margin: 28px auto 0;
-  border-left: 80px solid transparent;
-  border-right: 80px solid transparent;
-  border-bottom: 88px solid rgba(142, 246, 255, 0.62);
-  filter: drop-shadow(0 0 10px rgba(142, 246, 255, 0.45));
+.lifted-piece[data-kind="roof"] {
+  width: 210px;
+  height: 128px;
 }
 
 .lifted-piece.is-returning {
   transition: left 0.45s ease, top 0.45s ease;
 }
 
-.plan-icons {
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 12px;
-}
-
-.plan-icon,
 .picker-card {
   min-width: 88px;
   min-height: 104px;
@@ -482,67 +459,15 @@ img.owl {
   color: var(--ink);
 }
 
-.plan-icon.is-done {
-  border-color: var(--gold);
-}
-
-.plan-shape,
 .shape {
   display: block;
-  background: rgba(142, 246, 255, 0.28);
-  border: 3px solid #dcf6ff;
-  box-shadow: 0 0 12px rgba(142, 246, 255, 0.35);
-}
-
-.plan-base, .shape-base {
-  width: 72px;
-  height: 24px;
-  border-radius: 5px;
-}
-.plan-step, .shape-step {
-  width: 64px;
-  height: 32px;
+  width: 92px;
+  height: 72px;
+  object-fit: contain;
+  background: transparent;
   border: 0;
-  background:
-    linear-gradient(#dcf6ff, #dcf6ff) 0 22px / 64px 8px no-repeat,
-    linear-gradient(#dcf6ff, #dcf6ff) 10px 12px / 44px 8px no-repeat,
-    linear-gradient(#dcf6ff, #dcf6ff) 20px 2px / 24px 8px no-repeat;
   box-shadow: none;
 }
-.plan-wall, .shape-wall {
-  width: 40px;
-  height: 52px;
-  border-radius: 4px;
-  position: relative;
-}
-.plan-wall .notch,
-.shape-wall .notch {
-  position: absolute;
-  right: -10px;
-  top: 16px;
-  width: 16px;
-  height: 20px;
-  background: var(--card);
-  border: 3px solid #dcf6ff;
-  border-right: 0;
-}
-.shape-round {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-}
-.shape-roof {
-  width: 0;
-  height: 0;
-  border-left: 28px solid transparent;
-  border-right: 28px solid transparent;
-  border-bottom: 26px solid rgba(142, 246, 255, 0.55);
-  background: none;
-  box-shadow: none;
-  filter: drop-shadow(0 0 6px rgba(142, 246, 255, 0.45));
-}
-.roof-left { transform: translateX(-6px) rotate(-8deg); }
-.roof-right { transform: translateX(6px) rotate(8deg); }
 
 .picker-card.is-wiggling {
   animation: round-wiggle 0.55s ease;
@@ -604,24 +529,11 @@ img.owl {
   pointer-events: none;
 }
 
-.plan-prompt {
-  left: 50%;
-  bottom: 132px;
-  transform: translateX(-50%);
-  margin: 0;
-  padding: 6px 14px;
-  border-radius: 12px;
-  background: rgba(10, 24, 41, 0.72);
-  color: var(--ink);
-  font-size: 26px;
-  font-weight: 700;
-  pointer-events: none;
-  white-space: nowrap;
-}
 
 .furniture {
   inset: 0;
   pointer-events: none;
+  display: none !important;
 }
 
 .furniture .leaf-bed,
@@ -638,7 +550,7 @@ img.owl {
   width: 100%;
   height: 100%;
   display: block;
-  filter: drop-shadow(0 0 16px rgba(226, 240, 255, 0.85));
+  filter: none;
 }
 
 .nest-aura {
@@ -773,14 +685,14 @@ img.owl {
 
 @media (max-width: 480px) {
   .game {
-    grid-template-rows: 56px auto minmax(0, 1fr);
+    grid-template-rows: 68px auto minmax(0, 1fr);
   }
   .topbar {
-    height: 56px;
+    height: 68px;
     padding: 0 6px;
     gap: 6px;
     flex-wrap: nowrap;
-    overflow: hidden;
+    overflow: visible;
   }
   img.owl { width: 32px; height: 34px; }
   .titles {
@@ -838,7 +750,6 @@ img.owl {
   .fallback, .soon, .soon p, .start-card p { font-size: 24px; }
   .soon h2, .start-card h2 { font-size: 28px; }
   .piece-name { font-size: 24px; }
-  .plan-prompt { font-size: 24px; white-space: normal; width: calc(100% - 32px); text-align: center; }
   .pick-piece {
     left: 16px;
     right: 16px;
@@ -860,6 +771,33 @@ img.owl {
   .picker-card {
     width: 88px;
     height: 104px;
+  }
+  .picker-card .shape {
+    width: 64px;
+    height: 48px;
+  }
+  .lifted-piece {
+    width: 168px;
+    height: 104px;
+  }
+  .lifted-piece[data-kind="notched_wall"] {
+    width: 120px;
+    height: 160px;
+  }
+  .lift-wall {
+    width: 120px;
+    height: 160px;
+  }
+  .lifted-piece[data-kind="step"] {
+    width: 132px;
+    height: 112px;
+  }
+  .lifted-piece[data-kind="roof"] {
+    width: 148px;
+    height: 92px;
+  }
+  .game[data-level="1"] #level1-owl {
+    z-index: 7;
   }
   .picker-cards { gap: 8px; flex-wrap: wrap; }
   .piece-picker.is-roofing .picker-cards {
@@ -900,22 +838,35 @@ img.owl {
     text-align: center;
   }
   #level1-art {
-    -webkit-mask-image:
-      linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%),
-      linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
-    -webkit-mask-composite: source-in;
-    mask-image:
-      linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%),
-      linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
-    mask-composite: intersect;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
   .complete-badge { font-size: 24px; }
+}
+
+@media (max-width: 390px) {
+  .lifted-piece[data-kind="step"] {
+    width: 124px;
+    height: 104px;
+  }
+  .lifted-piece[data-kind="roof"] {
+    width: 140px;
+    height: 86px;
+  }
 }
 
 @media (max-width: 370px) {
   .topbar {
     padding: 0 4px;
     gap: 4px;
+  }
+  .lifted-piece[data-kind="step"] {
+    width: 112px;
+    height: 96px;
+  }
+  .lifted-piece[data-kind="roof"] {
+    width: 128px;
+    height: 80px;
   }
   .controls { gap: 4px; }
   h1 { font-size: 24px; }

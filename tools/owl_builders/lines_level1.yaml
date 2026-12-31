@@ -28,14 +28,10 @@ lines:
     step: step
     role: success
     text: "The step is in. Little feet can climb up now."
-  - id: wall3_01
-    step: notched_wall
-    role: prompt
-    text: "This chunky glass wall has a notch. Turn it until the notch fits, then lower it."
   - id: wall3_02
     step: notched_wall
     role: success
-    text: "The glass wall clicked in. The nest has a window of light."
+    text: "The nest wall clicked in. The nest has a window of light."
   - id: wall4_01
     step: roof_1
     role: prompt

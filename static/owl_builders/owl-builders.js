@@ -1,4 +1,4 @@
-/* Owl Builders Level 1. Pick a glass nest piece, then drag it onto the nest. */
+/* Owl Builders Level 1. Pick a pencil-sketch nest piece, then drag it onto the nest. */
 (function () {
   "use strict";
 
@@ -24,11 +24,10 @@
   var audioCtx = null;
   var hootNodes = [];
   var hootTimer = null;
-  var planIndex = 0;
   var pickerOpen = false;
   var lifted = null;
   var drag = null;
-  var PLAN_ORDER = ["base", "step", "wall"];
+  var parkTimer = null;
   var PIECE_FOR_STEP = {
     base: "base",
     step: "step",
@@ -48,17 +47,17 @@
   var ROUND_LINE = "The round piece wiggles, giggling.";
   var DONE_LINE = "You did it! The nest is cozy, and a tiny egg is resting here.";
   var SLOT_ART = {
-    base: [{ x: 575, y: 566 }],
-    step: [{ x: 532, y: 673 }],
+    base: [{ x: 596, y: 541 }],
+    step: [{ x: 445, y: 608 }],
     notched_wall: [
-      { x: 468, y: 461 },
-      { x: 860, y: 500 },
-      { x: 250, y: 500 },
-      { x: 576, y: 380 }
+      { x: 753, y: 469 },
+      { x: 468, y: 500 },
+      { x: 430, y: 450 },
+      { x: 700, y: 400 }
     ],
-    roof_1: [{ x: 360, y: 329 }],
-    roof_2: [{ x: 570, y: 314 }],
-    roof_3: [{ x: 803, y: 330 }]
+    roof_1: [{ x: 400, y: 350 }],
+    roof_2: [{ x: 600, y: 355 }],
+    roof_3: [{ x: 790, y: 360 }]
   };
   var SNAP_PX = 80;
   var KEY_STEP = 28;
@@ -97,13 +96,21 @@
     "level1-roof-1.png",
     "level1-roof-2.png",
     "level1-complete.png",
-    "level1-golden-owl.png"
+    "level1-golden-owl.png",
+    "piece-base.png",
+    "piece-step.png",
+    "piece-wall.png",
+    "piece-round.png",
+    "piece-roof.png",
+    "piece-roof-left.png",
+    "piece-roof-middle.png",
+    "piece-roof-right.png"
   ];
   var STEP_LABEL = {
-    intro: "Plan the nest",
+    intro: "Foundation base",
     base: "Foundation base",
     step: "The steps",
-    notched_wall: "Glass wall",
+    notched_wall: "Nest wall",
     roof_1: "Roof piece one",
     roof_2: "Roof piece two",
     roof_3: "Roof piece three",
@@ -132,17 +139,16 @@
   var freshPanel = document.getElementById("fresh-confirm");
   var freshYes = document.getElementById("fresh-yes");
   var freshNo = document.getElementById("fresh-no");
-  var planIcons = document.getElementById("plan-icons");
   var picker = document.getElementById("piece-picker");
   var pickBtn = document.getElementById("pick-piece");
   var liftedPiece = document.getElementById("lifted-piece");
   var dropSpot = document.getElementById("drop-spot");
+  var destOutline = document.getElementById("dest-outline");
   var hootCue = document.getElementById("hoot-cue");
   var furniture = document.getElementById("furniture");
   var tinyEgg = document.getElementById("tiny-egg");
   var moonDust = document.getElementById("moon-dust");
   var completeBadge = document.getElementById("complete-badge");
-  var planPrompt = document.getElementById("plan-prompt");
   var nestAura = document.getElementById("nest-aura");
 
   function reducedMotion() {
@@ -466,16 +472,15 @@
   }
 
   function hidePlayChrome() {
-    if (planIcons) planIcons.hidden = true;
     if (picker) picker.hidden = true;
     if (pickBtn) pickBtn.hidden = true;
     if (liftedPiece) liftedPiece.hidden = true;
     if (dropSpot) dropSpot.hidden = true;
+    if (destOutline) destOutline.setAttribute("hidden", "");
     if (furniture) furniture.hidden = true;
     if (tinyEgg) tinyEgg.hidden = true;
     if (moonDust) moonDust.hidden = true;
     if (completeBadge) completeBadge.hidden = true;
-    if (planPrompt) planPrompt.hidden = true;
     if (nestAura) nestAura.hidden = true;
     if (gameRoot) gameRoot.classList.remove("is-clear");
   }
@@ -636,6 +641,28 @@
     }
   }
 
+  async function skipPlanning(data) {
+    if (!data || data.step !== "intro") return data;
+    state = data;
+    csrf = data.csrf_token || csrf;
+    var moved = await post("/api/owl-builders/step", {
+      action: "continue",
+      session_id: data.session_id
+    });
+    if (!moved.data || moved.data.ok !== true || !moved.data.step) {
+      throw new Error("plan");
+    }
+    return moved.data;
+  }
+
+  async function enterPlay(data) {
+    var ready = await skipPlanning(data);
+    show(ready);
+    playList(ready.playlist || promptsFor(ready.step));
+    if (ready.step === "base") setOwlMood("owl-land");
+    return ready;
+  }
+
   async function beginGame() {
     if (busy) return;
     busy = true;
@@ -649,11 +676,7 @@
         showStartError((result.data && result.data.caption) || "The owl blinked. Tap Let's build to try again.");
         return;
       }
-      var data = result.data;
-      planIndex = 0;
-      show(data);
-      playList(data.playlist || promptsFor(data.step));
-      if (data.step === "intro") setOwlMood("owl-land");
+      await enterPlay(result.data);
     } catch (err) {
       showStartError("The owl blinked. Tap Let's build to try again.");
     } finally {
@@ -716,9 +739,10 @@
 
   function resize() {
     frameLevel1Art();
-    frameLevel1Owl();
     frameLifted();
+    frameLevel1Owl();
     frameDropSpot();
+    frameDestOutline();
     if (!renderer || !camera) return;
     var parent = renderer.domElement.parentElement;
     var width = parent.clientWidth || window.innerWidth;
@@ -845,9 +869,38 @@
     if (finished) {
       owlLeft = box.left + 760 * box.scale - owlW / 2;
       owlTop = box.top + 300 * box.scale - owlH * 0.7;
+    } else if (pickerOpen) {
+      var phonePicker = (window.innerWidth || box.width) <= 480;
+      owlW = phonePicker ? 84 : 112;
+      owlH = owlW * (696 / 1116);
+      owlLeft = phonePicker ? 10 : Math.max(12, box.width - owlW - 16);
+      owlTop = 8;
     } else if (lifted) {
-      owlLeft = Math.min(box.width - owlW - 16, center.x + 118);
-      owlTop = Math.max(12, center.y + 36);
+      var phone = (window.innerWidth || box.width) <= 480;
+      if (phone) {
+        owlW = 72;
+        owlH = owlW * (696 / 1116);
+        owlLeft = 8;
+        owlTop = 8;
+        // Keep the owl beside the lifted wall so the top-left corner and notch stay visible.
+        // Wait until the wall has its parked spot, so the owl is not placed from the pre-park origin.
+        if (lifted.kind === "notched_wall" && lifted.parkX != null && liftedPiece && liftedPiece.offsetWidth) {
+          var stage = level1Owl.parentElement;
+          var stageW = stage ? stage.clientWidth : box.width;
+          var pieceLeft = liftedPiece.offsetLeft;
+          var pieceTop = liftedPiece.offsetTop;
+          var pieceRight = pieceLeft + liftedPiece.offsetWidth;
+          var gap = 8;
+          var rightLeft = pieceRight + gap;
+          var leftLeft = pieceLeft - gap - owlW;
+          if (rightLeft + owlW <= stageW - 8) owlLeft = rightLeft;
+          else if (leftLeft >= 8) owlLeft = leftLeft;
+          owlTop = Math.max(8, pieceTop);
+        }
+      } else {
+        owlLeft = 16;
+        owlTop = 12;
+      }
     } else {
       owlLeft = box.left + (slot.x + 168) * box.scale - owlW / 2;
       owlTop = box.top + (slot.y - 8) * box.scale - owlH * 0.92;
@@ -889,6 +942,120 @@
     dropSpot.dataset.step = state.step;
   }
 
+  function destShapes() {
+    if (!state) return [];
+    if (state.step === "base") {
+      // The slab outline sits inside the platform and shows the front lip,
+      // so it reads as the base piece and stays distinct from the platform border.
+      return [[
+        { x: 546, y: 456 }, { x: 868, y: 536 }, { x: 868, y: 568 },
+        { x: 638, y: 660 }, { x: 332, y: 578 }, { x: 332, y: 546 }
+      ]];
+    }
+    if (state.step === "step") {
+      // Staircase spot on the deck, in front of the doorway.
+      // The first shape is the whole flight. Each tread is drawn too,
+      // so the outline reads as the same connected steps as the piece.
+      return [
+        [
+          { x: 400, y: 562 }, { x: 498, y: 572 }, { x: 510, y: 588 },
+          { x: 505, y: 604 }, { x: 500, y: 620 }, { x: 495, y: 636 },
+          { x: 490, y: 652 }, { x: 490, y: 672 }, { x: 390, y: 662 },
+          { x: 390, y: 642 }, { x: 395, y: 626 }, { x: 400, y: 610 },
+          { x: 405, y: 594 }, { x: 410, y: 578 }
+        ],
+        [
+          { x: 400, y: 562 }, { x: 498, y: 572 }, { x: 510, y: 588 }, { x: 410, y: 578 }
+        ],
+        [
+          { x: 395, y: 578 }, { x: 493, y: 588 }, { x: 505, y: 604 }, { x: 405, y: 594 }
+        ],
+        [
+          { x: 390, y: 594 }, { x: 488, y: 604 }, { x: 500, y: 620 }, { x: 400, y: 610 }
+        ],
+        [
+          { x: 385, y: 610 }, { x: 483, y: 620 }, { x: 495, y: 636 }, { x: 395, y: 626 }
+        ],
+        [
+          { x: 380, y: 626 }, { x: 478, y: 636 }, { x: 490, y: 652 }, { x: 390, y: 642 }
+        ]
+      ];
+    }
+    if (state.step === "notched_wall") {
+      // The wall piece standing on its spot on the deck, in the same
+      // perspective as the lifted wall: front, top, right side, and notch.
+      // The bottom sits on the deck, clear of the corner block.
+      return [
+        [
+          { x: 652.1, y: 404.0 }, { x: 698.9, y: 388.4 }, { x: 792.5, y: 409.2 },
+          { x: 793.5, y: 471.6 }, { x: 767.5, y: 479.9 }, { x: 765.4, y: 548.6 },
+          { x: 791.4, y: 540.2 }, { x: 790.4, y: 565.2 }, { x: 743.6, y: 580.8 },
+          { x: 650.0, y: 560.0 }
+        ],
+        [
+          { x: 652.1, y: 404.0 }, { x: 698.9, y: 388.4 }, { x: 792.5, y: 409.2 },
+          { x: 745.7, y: 424.8 }
+        ],
+        [
+          { x: 652.1, y: 404.0 }, { x: 745.7, y: 424.8 }, { x: 743.6, y: 580.8 },
+          { x: 650.0, y: 560.0 }
+        ],
+        [
+          { x: 745.7, y: 424.8 }, { x: 792.5, y: 409.2 }, { x: 793.5, y: 471.6 },
+          { x: 767.5, y: 479.9 }, { x: 765.4, y: 548.6 }, { x: 791.4, y: 540.2 },
+          { x: 790.4, y: 565.2 }, { x: 743.6, y: 580.8 }
+        ]
+      ];
+    }
+    if (String(state.step || "").indexOf("roof_") === 0) {
+      // Each outline is the matching roof panel on the roof plane, sitting
+      // on the wall tops. The short lip is the piece thickness and stays
+      // at the roof edge.
+      if (state.step === "roof_1") {
+        // Left roof panel on the drawn wall-top slab. The wall plate has no
+        // overhang yet, so the outline stays inside that top and does not
+        // run into the background or down the front wall.
+        return [[
+          { x: 372, y: 359.2 }, { x: 498, y: 306.2 }, { x: 498, y: 408.5 },
+          { x: 372, y: 374.7 }
+        ]];
+      }
+      if (state.step === "roof_2") {
+        return [[
+          { x: 503.3, y: 280.1 }, { x: 546, y: 262 }, { x: 696.7, y: 301.4 },
+          { x: 696.7, y: 428 }, { x: 638, y: 448 }, { x: 638, y: 454 },
+          { x: 503.3, y: 412 }
+        ]];
+      }
+      return [[
+        { x: 696.7, y: 301.4 }, { x: 890, y: 352 }, { x: 868, y: 356 },
+        { x: 696.7, y: 428 }
+      ]];
+    }
+    return [];
+  }
+
+  function frameDestOutline() {
+    if (!destOutline || destOutline.hasAttribute("hidden") || !state) return;
+    var box = stageBox();
+    destOutline.style.left = box.left + "px";
+    destOutline.style.top = box.top + "px";
+    destOutline.style.width = box.drawW + "px";
+    destOutline.style.height = box.drawH + "px";
+    destOutline.setAttribute("viewBox", "0 0 1152 864");
+    var shapes = destShapes();
+    var markup = "";
+    shapes.forEach(function (shape) {
+      var d = shape.map(function (point, index) {
+        return (index ? "L" : "M") + point.x.toFixed(1) + " " + point.y.toFixed(1);
+      }).join(" ") + " Z";
+      markup += '<path d="' + d + '" fill="rgba(232,224,208,0.10)" stroke="rgba(244,236,220,0.98)" stroke-width="4" vector-effect="non-scaling-stroke" stroke-linejoin="miter" stroke-linecap="butt" stroke-dasharray="8 5"/>';
+      markup += '<path d="' + d + '" fill="none" stroke="rgba(42,39,36,0.95)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="miter" stroke-linecap="butt" stroke-dasharray="4 5"/>';
+    });
+    destOutline.innerHTML = markup;
+    destOutline.dataset.step = state.step;
+  }
+
   function frameLifted() {
     if (!liftedPiece || liftedPiece.hidden || !lifted) return;
     var w = liftedPiece.offsetWidth || 160;
@@ -904,7 +1071,7 @@
     level1Owl.dataset.mood = name || "";
     window.setTimeout(function () {
       if (level1Owl) level1Owl.classList.remove(name);
-    }, 750);
+    }, name === "owl-land" ? 900 : 750);
   }
 
   function visibleCards() {
@@ -935,17 +1102,9 @@
       return;
     }
     showDelete(state.step === "celebrate");
-    if (state.step === "intro") {
-      planIcons.hidden = false;
-      if (planPrompt) planPrompt.hidden = false;
-      Array.prototype.forEach.call(planIcons.querySelectorAll(".plan-icon"), function (btn, index) {
-        btn.classList.toggle("is-done", index < planIndex);
-      });
-      return;
-    }
     if (state.step === "celebrate") {
-      furniture.hidden = false;
-      tinyEgg.hidden = false;
+      furniture.hidden = true;
+      tinyEgg.hidden = true;
       completeBadge.hidden = false;
       if (nestAura) nestAura.hidden = false;
       gameRoot.classList.add("is-clear");
@@ -960,9 +1119,16 @@
     if (lifted) {
       liftedPiece.hidden = false;
       liftedPiece.dataset.kind = lifted.kind;
+      var roofImg = liftedPiece.querySelector(".lift-roof");
+      if (roofImg && lifted.kind === "roof") {
+        var roofFile = state.step === "roof_1" ? "piece-roof-left.png" : state.step === "roof_3" ? "piece-roof-right.png" : "piece-roof-middle.png";
+        roofImg.setAttribute("src", "/static/owl_builders/art/" + roofFile);
+      }
       dropSpot.hidden = false;
+      if (destOutline) destOutline.removeAttribute("hidden");
       frameLifted();
       frameDropSpot();
+      frameDestOutline();
     }
     frameLevel1Owl();
   }
@@ -981,7 +1147,7 @@
     placeOnArt(document.querySelector(".leaf-bed"), 448, 456, 196, 112);
     placeOnArt(document.querySelector(".twig-table"), 628, 468, 128, 96);
     placeOnArt(document.querySelector(".firefly-lantern"), 742, 412, 92, 118);
-    placeOnArt(tinyEgg, 508, 468, 62, 76);
+    placeOnArt(tinyEgg, 424, 508, 44, 54);
   }
 
   function frameAura() {
@@ -1016,8 +1182,8 @@
   }
 
   function playClearPayoff() {
-    furniture.hidden = false;
-    tinyEgg.hidden = false;
+    furniture.hidden = true;
+    tinyEgg.hidden = true;
     completeBadge.hidden = false;
     moonDust.hidden = false;
     if (nestAura) nestAura.hidden = false;
@@ -1037,9 +1203,10 @@
   function frameCamera() {
     if (level1Art && !level1Art.hidden) {
       frameLevel1Art();
-      frameLevel1Owl();
       frameLifted();
+      frameLevel1Owl();
       frameDropSpot();
+      frameDestOutline();
       frameFurniture();
       frameAura();
     }
@@ -1075,25 +1242,193 @@
     return false;
   }
 
+  function destStageBounds() {
+    var shapes = destShapes();
+    var minX = 1152;
+    var minY = 864;
+    var maxX = 0;
+    var maxY = 0;
+    shapes.forEach(function (shape) {
+      shape.forEach(function (point) {
+        minX = Math.min(minX, point.x);
+        minY = Math.min(minY, point.y);
+        maxX = Math.max(maxX, point.x);
+        maxY = Math.max(maxY, point.y);
+      });
+    });
+    var topLeft = artToStage(minX, minY);
+    var bottomRight = artToStage(maxX, maxY);
+    return { left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y };
+  }
+
+  function parkPoint() {
+    var stage = liftedPiece && liftedPiece.parentElement;
+    var stageW = stage ? stage.clientWidth : 320;
+    var stageH = stage ? stage.clientHeight : 480;
+    // Keep the parked piece inside the visible screen, even if the stage is wider.
+    var viewW = window.innerWidth || stageW;
+    if (stage) {
+      var stageRect = stage.getBoundingClientRect();
+      viewW = Math.min(stageW, Math.max(0, viewW - stageRect.left));
+    }
+    stageW = Math.min(stageW, viewW);
+    var w = (liftedPiece && liftedPiece.offsetWidth) || 160;
+    var h = (liftedPiece && liftedPiece.offsetHeight) || 72;
+    var dest = destStageBounds();
+    var need = 64;
+    var phone = (window.innerWidth || stageW) <= 480;
+    var owlBox = null;
+    if (level1Owl && !level1Owl.hidden) {
+      owlBox = {
+        left: level1Owl.offsetLeft,
+        top: level1Owl.offsetTop,
+        right: level1Owl.offsetLeft + level1Owl.offsetWidth,
+        bottom: level1Owl.offsetTop + level1Owl.offsetHeight
+      };
+    }
+    var edge = phone ? 12 : 8;
+    function onStage(point) {
+      return point.x - w / 2 >= edge && point.x + w / 2 <= stageW - edge
+        && point.y - h / 2 >= 4 && point.y + h / 2 <= stageH - 4;
+    }
+    function clearOfDest(point) {
+      var clearX = point.x + w / 2 <= dest.left - need || point.x - w / 2 >= dest.right + need;
+      var clearY = point.y + h / 2 <= dest.top - need || point.y - h / 2 >= dest.bottom + need;
+      return clearX || clearY;
+    }
+    var phoneWall = phone && lifted && lifted.kind === "notched_wall";
+    function clearOfOwl(point) {
+      // The phone wall parks first. The owl then moves to the wall's right.
+      if (!owlBox || phoneWall) return true;
+      return point.x + w / 2 <= owlBox.left - 8 || point.x - w / 2 >= owlBox.right + 8
+        || point.y + h / 2 <= owlBox.top - 8 || point.y - h / 2 >= owlBox.bottom + 8;
+    }
+    function roomForOwl(point) {
+      if (!phoneWall) return true;
+      return point.x + w / 2 + 8 + 72 <= stageW - 8;
+    }
+    var nestTop = artToStage(148, 248);
+    var nestBottom = artToStage(1000, 730);
+    function clearOfNest(point) {
+      return point.x + w / 2 <= nestTop.x - need || point.x - w / 2 >= nestBottom.x + need
+        || point.y + h / 2 <= nestTop.y - need || point.y - h / 2 >= nestBottom.y + need;
+    }
+    var candidates = [];
+    var topY = h / 2 + 10;
+    var aboveNest = Math.max(topY, nestTop.y - need - h / 2);
+    var sideY = Math.max(topY, Math.min(stageH - h / 2 - 10, nestTop.y + h / 2));
+    var besideOwl = owlBox ? owlBox.right + 12 + w / 2 : w / 2 + 8;
+    var xs = phone
+      ? (phoneWall
+          ? [w / 2 + edge, stageW / 2, besideOwl, stageW - w / 2 - edge]
+          : [stageW - w / 2 - edge, besideOwl, stageW / 2, w / 2 + edge])
+      : [
+          nestBottom.x + need + w / 2,
+          stageW - w / 2 - edge,
+          besideOwl,
+          stageW / 2,
+          nestTop.x - need - w / 2,
+          w / 2 + edge
+        ];
+    var ys = phone
+      ? [topY, aboveNest, Math.max(topY, dest.top - need - h / 2), topY + 28]
+      : [aboveNest, topY, sideY, Math.max(topY, dest.top - need - h / 2)];
+    for (var yi = 0; yi < ys.length; yi += 1) {
+      for (var xi = 0; xi < xs.length; xi += 1) {
+        candidates.push({ x: xs[xi], y: ys[yi] });
+      }
+    }
+    var fallback = null;
+    for (var i = 0; i < candidates.length; i += 1) {
+      var point = candidates[i];
+      if (!onStage(point) || !clearOfDest(point) || !roomForOwl(point)) continue;
+      // On a narrow phone the nest fills the width, so a piece parked
+      // beside it can still sit 60 px off the dashed outline.
+      if (!phone && !clearOfNest(point)) continue;
+      if (phone && !clearOfNest(point) && point.y + h / 2 > nestTop.y - 8) continue;
+      if (clearOfOwl(point)) return point;
+      if (!fallback) fallback = point;
+    }
+    if (fallback && clearOfOwl(fallback)) return fallback;
+    var clearOwl = {
+      x: Math.min(stageW - w / 2 - edge, besideOwl),
+      y: topY
+    };
+    if (onStage(clearOwl) && clearOfDest(clearOwl) && clearOfOwl(clearOwl) && roomForOwl(clearOwl)) return clearOwl;
+    var underOwl = {
+      x: Math.min(stageW - w / 2 - edge, Math.max(w / 2 + edge, besideOwl)),
+      y: owlBox ? Math.min(stageH - h / 2 - 8, owlBox.bottom + 12 + h / 2) : topY
+    };
+    if (onStage(underOwl) && clearOfDest(underOwl) && clearOfOwl(underOwl) && roomForOwl(underOwl)) return underOwl;
+    var belowOwlLeft = {
+      x: w / 2 + 8,
+      y: owlBox ? Math.min(stageH - h / 2 - 8, owlBox.bottom + 16 + h / 2) : topY
+    };
+    if (onStage(belowOwlLeft) && clearOfDest(belowOwlLeft) && clearOfOwl(belowOwlLeft) && roomForOwl(belowOwlLeft)) return belowOwlLeft;
+    if (fallback) return fallback;
+    var sides = [
+      { x: Math.min(stageW - w / 2 - edge, nestBottom.x + need + w / 2), y: topY },
+      { x: Math.max(w / 2 + edge, nestTop.x - need - w / 2), y: topY },
+      { x: stageW - w / 2 - edge, y: topY },
+      { x: w / 2 + edge, y: topY }
+    ];
+    for (var j = 0; j < sides.length; j += 1) {
+      var side = sides[j];
+      if (onStage(side) && clearOfDest(side) && clearOfNest(side) && clearOfOwl(side) && roomForOwl(side)) return side;
+    }
+    return { x: Math.min(stageW - w / 2 - edge, w / 2 + edge), y: topY };
+  }
+
+  function cancelParkTimer() {
+    if (!parkTimer) return;
+    window.clearTimeout(parkTimer);
+    parkTimer = null;
+  }
+
   function liftToCenter(kind, roof) {
-    var center = nestCenter();
-    lifted = { kind: kind, roof: roof || "", x: center.x, y: center.y };
+    cancelParkTimer();
+    lifted = { kind: kind, roof: roof || "", x: 0, y: 0 };
     pickerOpen = false;
     settling = false;
-    syncPlayChrome();
+    // Settle the caption, stage, and owl before the first park so the piece
+    // appears on the spot it will keep.
     var coach = kind === "roof" ? COACH.roof : COACH[kind];
     speakLine(coach);
+    syncPlayChrome();
+    frameLevel1Art();
+    frameDropSpot();
+    frameDestOutline();
+    frameLevel1Owl();
+    var parked = parkPoint();
+    lifted.x = parked.x;
+    lifted.y = parked.y;
+    lifted.parkX = parked.x;
+    lifted.parkY = parked.y;
+    frameLifted();
+    frameLevel1Owl();
+    parkTimer = window.setTimeout(function () {
+      parkTimer = null;
+      if (!lifted || drag) return;
+      if (lifted.x !== lifted.parkX || lifted.y !== lifted.parkY) return;
+      var again = parkPoint();
+      lifted.x = again.x;
+      lifted.y = again.y;
+      lifted.parkX = again.x;
+      lifted.parkY = again.y;
+      frameLifted();
+      frameLevel1Owl();
+    }, 280);
     if (liftedPiece) liftedPiece.focus();
   }
 
   function returnToCenter() {
     if (!lifted) return;
-    var center = nestCenter();
+    var parked = lifted.parkX != null ? { x: lifted.parkX, y: lifted.parkY } : parkPoint();
     settling = true;
     if (picker) picker.classList.add("is-settling");
     if (!reducedMotion() && liftedPiece) liftedPiece.classList.add("is-returning");
-    lifted.x = center.x;
-    lifted.y = center.y;
+    lifted.x = parked.x;
+    lifted.y = parked.y;
     frameLifted();
     setOwlMood("owl-tilt");
     speakLine(MISS_LINE);
@@ -1127,28 +1462,12 @@
   }
 
   function openPicker() {
-    if (!state || state.step === "intro" || state.step === "celebrate" || busy || settling || lifted) return;
+    if (!state || state.step === "celebrate" || busy || settling || lifted) return;
     unlockAudio();
     pickerOpen = true;
     syncPlayChrome();
     var cards = visibleCards();
     if (cards[0]) cards[0].focus();
-  }
-
-  function choosePlan(kind) {
-    if (!state || state.step !== "intro" || busy || settling) return;
-    unlockAudio();
-    if (PLAN_ORDER[planIndex] !== kind) {
-      setOwlMood("owl-tilt");
-      speakLine(WRONG_LINE);
-      return;
-    }
-    planIndex += 1;
-    playHoot("happy");
-    syncPlayChrome();
-    if (planIndex >= PLAN_ORDER.length) {
-      send({ action: "continue" });
-    }
   }
 
   function chooseCard(button) {
@@ -1205,17 +1524,11 @@
     });
   }
 
-  if (planIcons) {
-    planIcons.addEventListener("click", function (event) {
-      var btn = event.target.closest("[data-plan]");
-      if (btn) choosePlan(btn.getAttribute("data-plan"));
-    });
-  }
-
   if (liftedPiece) {
     liftedPiece.addEventListener("pointerdown", function (event) {
       if (!lifted || settling || busy) return;
       event.preventDefault();
+      cancelParkTimer();
       liftedPiece.setPointerCapture(event.pointerId);
       var point = pointerPoint(event);
       drag = { id: event.pointerId, dx: lifted.x - point.x, dy: lifted.y - point.y };
@@ -1265,10 +1578,10 @@
       return;
     }
     if (lifted) {
-      if (key === "ArrowLeft") { event.preventDefault(); moveLifted(-KEY_STEP, 0); }
-      else if (key === "ArrowRight") { event.preventDefault(); moveLifted(KEY_STEP, 0); }
-      else if (key === "ArrowUp") { event.preventDefault(); moveLifted(0, -KEY_STEP); }
-      else if (key === "ArrowDown") { event.preventDefault(); moveLifted(0, KEY_STEP); }
+      if (key === "ArrowLeft") { event.preventDefault(); cancelParkTimer(); moveLifted(-KEY_STEP, 0); }
+      else if (key === "ArrowRight") { event.preventDefault(); cancelParkTimer(); moveLifted(KEY_STEP, 0); }
+      else if (key === "ArrowUp") { event.preventDefault(); cancelParkTimer(); moveLifted(0, -KEY_STEP); }
+      else if (key === "ArrowDown") { event.preventDefault(); cancelParkTimer(); moveLifted(0, KEY_STEP); }
       else if (key === "Enter" || key === " ") { event.preventDefault(); tryDrop(); }
       return;
     }
@@ -1342,9 +1655,7 @@
         paintStart("new");
         return;
       }
-      planIndex = 0;
-      show(started.data);
-      playList(started.data.playlist || promptsFor(started.data.step));
+      await enterPlay(started.data);
     } catch (err) {
       if (deleted) {
         paintStart("new");
@@ -1438,9 +1749,7 @@
         return;
       }
       soon.hidden = true;
-      planIndex = 0;
-      show(data);
-      playList(data.playlist || promptsFor(data.step));
+      await enterPlay(data);
     } catch (err) {
       caption.textContent = "The owl blinked. Tap Build with Owl again.";
     } finally {

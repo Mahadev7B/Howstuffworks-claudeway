@@ -164,7 +164,10 @@ def test_lines_cover_every_step_and_the_manifest_matches():
         assert line["text"] == manifest["clips"][line["id"]]["text"]
         assert line["text"]
     for step in rules.STEPS:
-        assert manifest["steps"][step]["prompt"]
+        if step == "notched_wall":
+            assert manifest["steps"][step]["prompt"] is None
+        else:
+            assert manifest["steps"][step]["prompt"]
     for key in ("wrong_spot", "off_grid", "overlap", "unoffered", "not_closed", "out_of_order", "try_again", "wrong_size"):
         assert key in manifest["hints"]
     playlist = rules.success_playlist("base", "step")

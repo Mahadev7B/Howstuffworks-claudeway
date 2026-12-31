@@ -206,20 +206,53 @@ def test_owl_builders_assets_stay_on_this_site_and_use_site_type():
     roof_1 = np.array(Image.open(art / "level1-roof-1.png").convert("RGB")).astype(np.int16)
     roof_2 = np.array(Image.open(art / "level1-roof-2.png").convert("RGB")).astype(np.int16)
     wall = np.array(Image.open(art / "level1-wall-4.png").convert("RGB")).astype(np.int16)
-    # Empty plot is the moonlit platform. The slab and stairs are not there yet.
-    assert empty[1040:1180, 800:1500].sum(axis=2).mean() > 180
-    assert empty[1480:1600, 700:1600].sum(axis=2).mean() < 140
-    assert foundation[980:1180, 640:980].sum(axis=2).mean() > empty[980:1180, 640:980].sum(axis=2).mean() + 40
-    assert empty[1360:1460, 620:900].sum(axis=2).mean() < base[1360:1460, 620:900].sum(axis=2).mean() - 20
-    assert foundation[1360:1460, 620:900].sum(axis=2).mean() < base[1360:1460, 620:900].sum(axis=2).mean() - 30
-    # Roof panels fill left to right, without a single diagonal wedge.
-    left_1 = np.abs(roof_1[620:860, 620:900] - wall[620:860, 620:900]).sum()
-    right_1 = np.abs(roof_1[620:860, 1400:1680] - wall[620:860, 1400:1680]).sum()
-    left_2 = np.abs(roof_2[620:860, 620:900] - wall[620:860, 620:900]).sum()
-    right_2 = np.abs(roof_2[620:860, 1400:1680] - wall[620:860, 1400:1680]).sum()
+    def pencil_mask(plate):
+        return (
+            (plate.sum(axis=2) > 170)
+            & (np.abs(plate[:, :, 0] - plate[:, :, 2]) < 40)
+            & (np.abs(plate[:, :, 0] - plate[:, :, 1]) < 30)
+        )
+
+    # Empty plot is the pencil platform. The slab and stairs are not there yet.
+    assert pencil_mask(empty)[1040:1180, 800:1500].mean() > 0.08
+    assert empty[1480:1600, 700:1600].sum(axis=2).mean() < 160
+    assert np.abs(foundation[980:1180, 900:1400] - empty[980:1180, 900:1400]).sum() > 200000
+    # The connected stairs sit on the base plate, in front of the deck.
+    assert np.abs(base[1128:1388, 800:1112] - empty[1128:1388, 800:1112]).sum() > 200000
+    assert np.abs(base[1128:1388, 800:1112] - foundation[1128:1388, 800:1112]).sum() > 200000
+    left_roof = np.array(Image.open(art / "piece-roof-left.png").convert("RGBA"))
+    middle_roof = np.array(Image.open(art / "piece-roof-middle.png").convert("RGBA"))
+    right_roof = np.array(Image.open(art / "piece-roof-right.png").convert("RGBA"))
+    assert np.abs(left_roof.astype(np.int16) - middle_roof.astype(np.int16)).sum() > 20000
+    assert np.abs(middle_roof.astype(np.int16) - right_roof.astype(np.int16)).sum() > 20000
+    assert np.abs(left_roof.astype(np.int16) - right_roof.astype(np.int16)).sum() > 20000
+    # Graphite, not a blue glass recolor.
+    assert pencil_mask(empty).mean() > 0.02
+    glass = (empty[:, :, 2] > empty[:, :, 0] + 28) & (empty.sum(axis=2) > 220)
+    assert glass.mean() < pencil_mask(empty).mean()
+    # Roof panels fill left to right. The right roof stays open until the last piece.
+    complete = np.array(Image.open(art / "level1-complete.png").convert("RGB")).astype(np.int16)
+    left_1 = np.abs(roof_1[560:820, 640:980] - wall[560:820, 640:980]).sum()
+    right_1 = np.abs(roof_1[620:860, 1500:1780] - wall[620:860, 1500:1780]).sum()
+    mid_2 = np.abs(roof_2[540:820, 1040:1360] - wall[540:820, 1040:1360]).sum()
+    right_2 = np.abs(roof_2[620:860, 1500:1780] - wall[620:860, 1500:1780]).sum()
+    right_done = np.abs(complete[620:860, 1500:1780] - wall[620:860, 1500:1780]).sum()
+    assert left_1 > 200000
     assert left_1 > right_1 * 2
-    assert left_2 > right_2
-    assert right_2 > right_1
+    assert mid_2 > 200000
+    assert right_2 < mid_2
+    assert right_done > right_2 + 200000
+    for name in (
+        "piece-base.png",
+        "piece-step.png",
+        "piece-wall.png",
+        "piece-round.png",
+        "piece-roof-left.png",
+        "piece-roof-middle.png",
+        "piece-roof-right.png",
+    ):
+        sprite = art / name
+        assert sprite.is_file() and sprite.stat().st_size > 1000
     assert not (ROOT / "lesson_platform/owl_builders_levels.py").exists()
     assert not (ROOT / "static/owl_builders/assets/golden-owl.glb").exists()
     assert not (ROOT / "static/owl_builders/owl-builders-scene.js").exists()

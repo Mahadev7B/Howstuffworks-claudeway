@@ -660,7 +660,7 @@ def test_start_screen_waits_for_a_choice_and_creates_no_token(game):
             with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/api/owl-builders/session")):
                 page.locator("#fresh-yes").click()
             page.wait_for_function(
-                "() => document.getElementById('start-screen').hidden && !document.getElementById('plan-icons').hidden"
+                "() => document.getElementById('start-screen').hidden && !document.getElementById('pick-piece').hidden"
             )
             fresh = game.get("/api/owl-builders/progress", headers=_headers(token)).get_json()
             assert len(fresh["homes"]) == 1
@@ -745,14 +745,14 @@ def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
             page.locator("#start-play").click()
             page.wait_for_function(
                 "() => document.getElementById('start-screen').hidden"
-                " && document.getElementById('step-label').textContent === 'Plan the nest'"
-                " && !document.getElementById('plan-icons').hidden"
+                " && document.getElementById('step-label').textContent === 'Foundation base'"
+                " && !document.getElementById('pick-piece').hidden"
             )
+            assert page.locator("#plan-icons").count() == 0
             assert page.locator("#stop-voice").is_visible()
             assert page.locator("#mute").is_visible()
             page.wait_for_function(
-                "() => document.getElementById('caption').textContent.indexOf('Moon Nest') !== -1"
-                " || document.getElementById('caption').textContent.indexOf('order we build') !== -1"
+                "() => document.getElementById('caption').textContent.indexOf('Pick a piece') !== -1"
             )
             assert not any(url.endswith((".opus", ".mp3")) for url in seen)
             assert page.evaluate("() => (window.__audios || []).length === 0")
@@ -763,16 +763,9 @@ def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
             page.locator("#mute").click()
             assert page.locator("#mute").get_attribute("aria-pressed") == "false"
             page.wait_for_function(
-                "() => document.getElementById('caption').textContent.indexOf('Moon Nest') !== -1"
-                " || document.getElementById('caption').textContent.indexOf('order we build') !== -1"
+                "() => document.getElementById('caption').textContent.indexOf('Pick a piece') !== -1"
             )
             assert not any(url.endswith((".opus", ".mp3")) for url in seen)
-            page.locator('[data-plan="wall"]').click()
-            page.wait_for_function(
-                "() => document.getElementById('level1-owl').dataset.mood === 'owl-tilt'"
-            )
-            for plan in ("base", "step", "wall"):
-                page.locator('[data-plan="%s"]' % plan).click()
             page.wait_for_function(
                 "() => document.getElementById('step-label').textContent === 'Foundation base'"
             )
@@ -821,8 +814,9 @@ def test_lets_build_reaches_the_first_wall_and_mute_pauses_audio(game):
             )
             assert page.locator("#pick-piece").is_hidden()
             assert page.locator("#complete-badge").is_visible()
-            assert page.locator("#tiny-egg").is_visible()
-            assert page.locator(".leaf-bed").is_visible()
+            assert page.locator("#tiny-egg").is_hidden()
+            assert page.locator(".leaf-bed").is_hidden()
+            assert page.locator("#furniture").is_hidden()
             assert page.locator("#own").is_visible()
             page.locator("#delete-builds").click()
             page.locator("#delete-yes").click()
